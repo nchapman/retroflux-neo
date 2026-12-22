@@ -1,12 +1,19 @@
-# Retroflux Neo — first experiment
+# Retroflux Neo — FBNeo arcade port
+
+The project covers FBNeo arcade boards, including Neo Geo, Capcom CPS,
+Sega, Konami, Cave and Toaplan. Organize coverage by hardware family and
+driver variant, not by title count. Keep firmware, memory maps, controller
+layouts and clock policies specific to the hardware that needs them.
+
+## First experiment: Neo Geo MVS
 
 Match the pinned software FBNeo core, including its quirks, from cold boot
 through a reviewed event. Follow [port verification](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/docs/port-verification.md).
 This milestone prepares recording only. The synthetic bar rejects games.
 
-## Handoff
+### Metal Slug pilot handoff
 
-- **Scope:** Neo Geo MVS, one slot, P1 digital, Metal Slug parent. Exclude
+- **This pilot only:** Neo Geo MVS, one slot, P1 digital, Metal Slug parent. Exclude
   AES, CD, other boards, clones, other regions, UniBIOS, linked/multi-slot
   cabinets, unusual peripherals, multiplayer, cheats and ROM patches. Port
   maintainer reviews scope and pin changes; independent replay reviewer pending.

@@ -1,6 +1,7 @@
 # Retroflux Neo — Arcade (FBNeo)
 
-First target: **Neo Geo MVS**, one slot, Europe/Asia. The [Metal Slug
+Retroflux Neo targets the arcade hardware families supported by FBNeo.
+The first pilot uses **Neo Geo MVS**, one slot, Europe/Asia. The [Metal Slug
 pilot](suites/gameplay/README.md#frozen-private-diagnostic) reached Mission 1
 and replayed exactly for 5,120 frames on the pinned macOS arm64 verification
 build. This private diagnostic is not an acceptance suite or candidate parity. See the [plan](PLAN.md), [upstream notices](docs/reference.md)

@@ -1,7 +1,12 @@
 # Retroflux Neo — porting Arcade (FBNeo)
 
-Start with Neo Geo MVS only. Read [the pinned source and license notes](docs/reference.md)
-and [pilot prerequisites](suites/gameplay/README.md). The `mvs` preset is not
+Target FBNeo arcade hardware across board families. Neo Geo MVS is the
+first pilot, not the project boundary. Identify each set's driver and
+hardware in the pinned source before choosing firmware, controls and
+comparison channels. Do not apply MVS assumptions to unrelated boards.
+
+Read [the pinned source and license notes](docs/reference.md) and
+[MVS pilot prerequisites](suites/gameplay/README.md). A preset is not
 an acceptance case. Do not generate without the trusted binary and firmware
 pins, an isolated authorized set and explicit player approval.
 
@@ -16,7 +21,7 @@ frozen replay to check the implementation, not as a prerequisite to understandin
 every device. Reuse existing pilots; don't wait for a full recording campaign.
 
 Read [PLAN.md](PLAN.md) for scope and [ROADMAP.md](ROADMAP.md) for the next
-milestone. Keep one Rust machine behind the native SDK and libretro export.
+milestone. Share each board's Rust implementation between the native SDK and libretro export.
 The starter bar and tone test the wiring, not the target hardware.
 
 ## Start with Retroflux Lab
