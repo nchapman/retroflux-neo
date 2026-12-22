@@ -45,8 +45,8 @@ variant, timing, peripherals and features the first two games miss.
 3. **Qualify MVS coverage.** Have another reviewer reproduce the frozen
    diagnostic offline. Enemy defeat and scrolling beyond the bridge crate
    remain uncovered. Require fresh authorization for further model play.
-4. **Lifecycle.** Compare reset to the pinned source. Repeat the MVS
-   cross-restore, invalid-state and disk checks on each additional board.
+4. **Lifecycle.** Repeat the MVS reset comparison, cross-restore,
+   invalid-state and disk checks on each additional board.
    Keep the generated board test and frozen play as separate checks.
 5. **Acceptance.** Add reviewed routes across genres and board variants only
    after the pilot. Check state, persistence and performance separately.

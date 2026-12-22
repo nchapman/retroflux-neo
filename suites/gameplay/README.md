@@ -114,9 +114,19 @@ routes:
 3. Compare the two test sessions to the witness on every step: video, PCM,
    AV, system RAM and backup RAM. Zero differences through 5,120 and 4,608.
    Final backup images contained 243 and 144 nonzero bytes respectively.
-4. Reset both test machines, confirm backup retention and replay the first
-   360 inputs. Native and export matched on all five channels. Both exports
-   rejected a damaged state. This is **not** an FBNeo reset comparison.
+4. Reset both test machines, confirm backup retention, exchange checkpoints
+   again and replay **all** inputs from the start. Native and export matched
+   on all five channels. Both exports rejected a damaged state.
+
+A separate probe ran the pinned FBNeo and native sessions from cold,
+reset each at the last step and replayed the entire recording without
+reloading. RAM matched immediately after reset and all four oracle channels
+matched every subsequent step (5,120 and 4,608). These are reset continuations,
+not new model routes. In both cases reset advances a hidden interval and
+the next AV query causes a skipped presentation. A diagnostic relink found
+938 music samples already queued just before chip reset on Metal Slug but
+only one on Puzzle Bobble. Accounting for the final Z80 synchronization
+removed the remaining 402 Metal Slug PCM differences in the first 720 steps.
 
 Snapshot v1 is 245,760 bytes, including a BLAKE3 damage check and zero
 padding. It binds the set, pinned BIOS profile and clock policy. CPU carry,
@@ -125,6 +135,22 @@ chip counters and the resampler tail travel with the machine. ROMs, derived
 palette, consumed presentation buffers and host-owned SRAM do not. Restore
 the corresponding SRAM separately to reproduce a branch. ROM-free checks:
 `tests/snapshots.rs` and `lab conformance --core "$core" --require-state --require-save`.
+
+## MVS gameplay timing
+
+For each private lock, use the Rust replay command above, replacing
+`suite run` with `suite bench --verify-first --trials 5`. On M4 Max,
+macOS arm64, alternating order, whole route, parity checked before timing:
+
+| Case | Frames per trial | Rust mean µs | Rust p99 µs | FBNeo mean µs | Rust / FBNeo mean time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Metal Slug | 5,120 | 414.71 | 661.79 | 219.61 | 1.89× |
+| Puzzle Bobble | 4,608 | 372.78 | 669.17 | 188.04 | 1.98× |
+
+The Rust export is slower than the oracle but well under the 59.18 Hz
+frame budget on this machine. This is a gameplay baseline, not a CPU
+revision comparison or a result for other boards. Candidate BLAKE3:
+`6f99eb92f872093f232496c09da9654eee6190aeeacdc61b53062c4d1b2af6c7`.
 
 ## Why the stock trials stopped
 

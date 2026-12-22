@@ -42,7 +42,8 @@ impl Sound {
     pub(super) fn load(r: &mut Reader<'_>, start: u64) -> Result<Self, CoreError> {
         let cpu = r.read::<Z80>()?;
         // A dispatch may include a full address space of DD/FD prefixes.
-        if !(start..=start + 4 * 65536 + 256).contains(&cpu.ticks) {
+        if (start == 0 && cpu.ticks != 0) || !(start..=start + 4 * 65536 + 256).contains(&cpu.ticks)
+        {
             return Err("invalid MVS sound clock".into());
         }
         let mut bus = Ports::new(Vec::new(), Ym::with_rom(Vec::new()));
@@ -78,7 +79,13 @@ impl Sound {
         Self { cpu, bus }
     }
 
-    pub(super) fn reset(&mut self, at: u64) {
+    pub(super) fn reset(&mut self, at: u64, main_cycles: u64) {
+        // NeoMapActiveCartridge synchronizes *before* the CPU reset and
+        // ZetNewFrame. Only a lagging Z80 re-enters the old frame's clock.
+        if self.cpu.ticks < main_cycles / 3 {
+            self.bus.ym.resume_previous_frame(super::video::FRAME / 3);
+            self.sync(main_cycles);
+        }
         self.cpu.reset();
         self.cpu.ticks = at;
         self.bus.banks = INITIAL_BANKS;

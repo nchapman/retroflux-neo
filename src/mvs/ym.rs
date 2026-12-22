@@ -101,6 +101,17 @@ impl Ym {
         }
     }
 
+    // BurnTimerEndFrame has rebased deadlines but ZetTotalCycles still
+    // includes the previous interval. An already-due timer is dispatched
+    // without running a (negative length) CPU segment. Timer A can thus
+    // render nearly a frame of music into the wrapper before chip reset.
+    pub(super) fn resume_previous_frame(&mut self, interval: u64) {
+        self.stream.start -= interval;
+        let now = self.last;
+        self.last -= interval;
+        self.advance(now);
+    }
+
     /// YM2610ResetChip leaves the shared address and bank latched. AY8910Reset
     /// resets its own selector and registers 0..13, but not the I/O latches.
     pub(super) fn reset(&mut self, at: u64) {
@@ -112,6 +123,7 @@ impl Ym {
         self.remaining = [0; 2];
         self.enabled = 0;
         self.status = 0;
+        self.stream.start = at;
         self.stream.reset();
     }
 

@@ -23,7 +23,7 @@ impl Core {
         w.bytes(self.board.set().as_bytes())?;
         w.write(&0_u8)?;
         w.write(&self.verification)?;
-        w.write(&self.startup)?;
+        w.write(&self.skip_image)?;
         for stick in &self.sticks {
             w.write(&[stick.last_single, stick.previous])?;
         }
@@ -53,7 +53,10 @@ impl Core {
         {
             return Err("snapshot firmware, set or clock policy mismatch".into());
         }
-        let startup = r.read()?;
+        let skip_image = r.read::<bool>()?;
+        if skip_image && !self.cartridge {
+            return Err("unexpected cartridge presentation delay".into());
+        }
         let mut sticks = [Stick::default(), Stick::default()];
         for stick in &mut sticks {
             [stick.last_single, stick.previous] = r.read()?;
@@ -67,9 +70,10 @@ impl Core {
         }
         // Nothing above changes the running core. Boot commits only after
         // validating all devices and the unused tail of the host buffer.
-        self.board.restore(r, body.len(), startup)?;
+        self.board
+            .restore(r, body.len(), self.cartridge && !skip_image)?;
         self.sticks = sticks;
-        self.startup = startup;
+        self.skip_image = skip_image;
         Ok(())
     }
 }

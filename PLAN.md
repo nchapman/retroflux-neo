@@ -109,8 +109,9 @@ check to these boards. No CPS instructions have run yet.
   Rust export: also 1 matched, 0 differing, 0 blocked on the same channels.
 - **Integration:** [Cross-restore](suites/gameplay/README.md#mvs-lifecycle-probe)
   matched an uninterrupted machine through both pilots, including separate
-  disk-backed SRAM. Native/export reset matched for 360 steps. Invalid
-  snapshots are rejected. Never compare opaque states between emulators.
-- **Next test:** compare reset with FBNeo and measure gameplay speed. Reuse the
-  frozen inputs for verification. The model did not defeat an enemy and
+  disk-backed SRAM. Reset matched FBNeo and both Rust adapters through a
+  second full replay. Invalid snapshots are rejected. Never compare opaque
+  states between emulators. See [timing results](suites/gameplay/README.md#mvs-gameplay-timing).
+- **Next test:** bring up the CPS-1 pair. Reuse the frozen MVS inputs for
+  regression checks. The model did not defeat an enemy and
   advance past the bridge crate; that coverage remains open.

@@ -176,6 +176,12 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   and `neo_run.cpp`. Timing and startup video behavior from `libretro.cpp`.
   Ordinary sessions initialize from UTC rather than FBNeo's local time.
   The fixed verification epoch is a separate, reload-only choice.
+  For warm reset follow `retro_reset` → `ForceFrameStep` → `NeoFrame` and
+  the host's subsequent `retro_get_system_av_info` call. In `neo_run.cpp`,
+  `neogeoReset` remaps the cartridge before resetting the Z80. Its last
+  synchronization can fire a timer against the previous frame's cycle count
+  (`timer.cpp`: `BurnTimerEndFrame`, `BurnTimerUpdate`). `BurnYM2610Reset`
+  doesn't discard the resulting samples in the wrapper.
 - `src/arcade/snapshot.rs` and device codecs: original Rust frame-boundary
   format. Checked the inventory of volatile state against `NeoScan` in
   `neo_run.cpp` and `BurnYM2610Scan` in `burn_ym2610.cpp`. The SDK separates

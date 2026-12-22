@@ -39,6 +39,56 @@ fn execute_cold_boot_reads_p1_and_reaches_the_sound_latch() {
 }
 
 #[test]
+fn reject_a_cold_checkpoint_with_phantom_processor_carry() {
+    let mut boot = Boot::verification(ProgramBus::self_test());
+    boot.cpu.ticks = 12;
+    let mut bytes = vec![0; 240 * 1024];
+    boot.save(&mut Writer::new(&mut bytes)).unwrap();
+    let mut fresh = Boot::verification(ProgramBus::self_test());
+    assert!(
+        fresh
+            .restore(Reader::new(&bytes), bytes.len(), false)
+            .is_err()
+    );
+}
+
+#[test]
+fn remapping_a_lagging_sound_cpu_can_render_old_audio_before_reset() {
+    // An ADPCM-A voice and a running timer A. The interrupt remains masked.
+    fn reboot(timer: bool, late: bool) -> Vec<[i16; 2]> {
+        let mut program = ProgramBus::self_test();
+        program.samples = vec![0x77; 0x10000];
+        program.sound.clear();
+        for (port, reg, data) in [
+            (4, 0x24, 255),
+            (4, 0x25, 3),
+            (4, 0x27, u8::from(timer)),
+            (6, 1, 63),
+            (6, 8, 0xdf),
+            (6, 0x20, 0xff),
+            (6, 0, 1),
+        ] {
+            program
+                .sound
+                .extend([0x3e, reg, 0xd3, port, 0x3e, data, 0xd3, port + 1]);
+        }
+        program.sound.push(0x76);
+        let mut boot = Boot::verification(program);
+        let end = boot.advance(Inputs::default()).unwrap();
+        // Arrange a reset with the Z80 exactly caught up or a cycle behind.
+        boot.cpu.ticks = 3 * (end.sound_cycles + u64::from(late));
+        boot.reset();
+        boot.advance(Inputs::default()).unwrap();
+        boot.audio().to_vec()
+    }
+
+    let caught_up = reboot(true, false);
+    let lagging = reboot(true, true);
+    assert!(caught_up != lagging);
+    assert!(reboot(false, false) == reboot(false, true));
+}
+
+#[test]
 fn mirrors_keep_word_byte_lanes_and_sram_write_protection() {
     let mut bus = main_bus();
     bus.write16(0, 0x100020, 0x3456);

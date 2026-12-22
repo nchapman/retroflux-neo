@@ -18,12 +18,21 @@ const FPS: f64 = 59.18;
 pub struct Core {
     board: Boot,
     sticks: [Stick; 2],
-    startup: bool,
+    cartridge: bool,
+    skip_image: bool,
     verification: bool,
+    reset_error: Option<String>,
 }
 
 impl Core {
-    fn start(program: ProgramBus, verification: bool, startup: bool) -> Result<Self, CoreError> {
+    fn check_reset(&self) -> Result<(), CoreError> {
+        if let Some(error) = &self.reset_error {
+            return Err(format!("MVS reset failed: {error}").into());
+        }
+        Ok(())
+    }
+
+    fn start(program: ProgramBus, verification: bool, cartridge: bool) -> Result<Self, CoreError> {
         let mut board = Boot::verification(program);
         if !verification {
             // Sample host UTC once, never in the machine's execution loop.
@@ -36,8 +45,10 @@ impl Core {
         Ok(Self {
             board,
             sticks: Default::default(),
-            startup,
+            cartridge,
+            skip_image: cartridge,
             verification,
+            reset_error: None,
         })
     }
 }
@@ -53,11 +64,14 @@ impl Emulator for Core {
     const ATOMIC_RESTORE: bool = true;
 
     fn serialize(&self, bytes: &mut [u8]) -> Result<(), CoreError> {
+        self.check_reset()?;
         self.save(bytes)
     }
 
     fn unserialize(&mut self, bytes: &[u8]) -> Result<(), CoreError> {
-        self.restore(bytes)
+        self.restore(bytes)?;
+        self.reset_error = None;
+        Ok(())
     }
 
     const SAVE_RAM_BYTES: usize = 65536;
@@ -125,6 +139,7 @@ impl Emulator for Core {
     }
 
     fn run_frame(&mut self, frame: &mut FrameContext<'_>) -> Result<Step, CoreError> {
+        self.check_reset()?;
         let mut input = Inputs::default();
         for (port, stick) in self.sticks.iter_mut().enumerate() {
             let pressed = |id| u8::from(frame.input(port as u32, pad(id)) != 0);
@@ -140,9 +155,9 @@ impl Emulator for Core {
         self.board.advance(input)?;
         frame.copy_save_ram_from(self.board.backup())?;
         frame.write_audio_pairs(self.board.audio())?;
-        // FBNeo reallocates its video buffer after the startup AV query. The
-        // first run advances both CPUs and emits audio but has no image yet.
-        if !std::mem::take(&mut self.startup) {
+        // FBNeo reallocates its video buffer after the host queries AV at
+        // load and reset. The next run emits audio but not an image.
+        if !std::mem::take(&mut self.skip_image) {
             let (width, pixels) = self.board.screen();
             frame.present_xrgb8888(pixels, width as u32, 224, width)?;
         }
@@ -152,6 +167,10 @@ impl Emulator for Core {
     fn reset(&mut self) {
         self.sticks = Default::default();
         self.board.reset();
+        // FBNeo 88e7f4a5 retro_reset calls ForceFrameStep with drawing disabled
+        // and no host callbacks. The SDK reset hook cannot return an error.
+        self.reset_error = self.board.advance(Inputs::default()).err();
+        self.skip_image = self.cartridge;
     }
 }
 
@@ -212,6 +231,20 @@ impl Stick {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cartridge_reset_rearms_the_skipped_presentation_and_preserves_it_in_state() {
+        let mut core = Core::start(ProgramBus::self_test(), true, true).unwrap();
+        core.board.advance(Inputs::default()).unwrap();
+        core.skip_image = false;
+        core.reset();
+        assert!(core.skip_image);
+        let mut checkpoint = vec![0; Core::STATE_BYTES];
+        core.serialize(&mut checkpoint).unwrap();
+        core.skip_image = false;
+        core.unserialize(&checkpoint).unwrap();
+        assert!(core.skip_image);
+    }
 
     #[test]
     fn opposing_directions_resolve_per_axis_without_releasing_buttons() {

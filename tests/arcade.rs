@@ -29,6 +29,33 @@ fn generated_board_exercises_both_cpus_and_presents_immediately() {
 }
 
 #[test]
+fn reset_executes_a_hidden_interval_without_host_output() {
+    let mut host = TestHost::<Core>::load(Content::None).unwrap();
+    let a = Control {
+        device: Device::Joypad,
+        index: 0,
+        id: 0,
+    };
+    host.input.push([((0, a), 1)].into());
+    host.run_frames(1).unwrap();
+    assert_eq!(host.session().system_ram()[0], 0xef);
+    host.reset().unwrap();
+    // The generated program has already sampled the port, but the host
+    // hasn't stepped again. The reset interval must not present AV.
+    assert_eq!(host.session().system_ram()[0], 0xff);
+    assert_eq!(host.video.presentations(), 1);
+    assert_eq!(host.audio.samples().len(), 811);
+    let state = host.capture_state().unwrap();
+    host.run_frames(1).unwrap();
+    host.restore_state(&state).unwrap();
+    host.run_frames(1).unwrap();
+    assert_eq!(
+        &host.audio.samples()[811..1622],
+        &host.audio.samples()[1622..]
+    );
+}
+
+#[test]
 fn host_owns_backup_ram_across_board_reset_and_reload() {
     let mut host = TestHost::<Core>::load(Content::None).unwrap();
     let mut save = host.save_ram().unwrap();
@@ -37,7 +64,7 @@ fn host_owns_backup_ram_across_board_reset_and_reload() {
     host.restore_save_ram(&save).unwrap();
     host.run_frames(2).unwrap();
     host.reset().unwrap();
-    assert_eq!(host.session().system_ram()[0], 0);
+    assert_eq!(host.save_ram().unwrap(), save);
     host.run_frames(2).unwrap();
     assert_eq!(host.save_ram().unwrap(), save);
     let mut fresh = TestHost::<Core>::load(Content::None).unwrap();

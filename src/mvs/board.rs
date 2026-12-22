@@ -78,7 +78,7 @@ impl Boot {
         &mut self,
         mut r: Reader<'_>,
         size: usize,
-        startup: bool,
+        already_presenting: bool,
     ) -> Result<(), CoreError> {
         let start = r.read::<u64>()?;
         let cpu = r.read::<M68k>()?;
@@ -91,7 +91,7 @@ impl Boot {
         let value = r.read::<u8>()?;
         if !start.is_multiple_of(FRAME)
             || start > i64::MAX as u64
-            || startup != (start == 0 && self.set() != "self-test")
+            || (start == 0 && (already_presenting || cpu.ticks != 0))
             || !(start..=start + LINE).contains(&cpu.ticks)
             || watchdog > 10 * FRAME
             || reply_reads > i64::MAX as u64
@@ -150,7 +150,7 @@ impl Boot {
         self.bus.writable = false;
         self.bus.ram.fill(0);
         self.bus.video.reset();
-        self.bus.sound.reset(self.start / 3);
+        self.bus.sound.reset(self.start / 3, self.cpu.ticks);
         self.bus.command = None;
         self.bus.reply_reads = 0;
         self.bus.watchdog = 0;

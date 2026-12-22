@@ -18,7 +18,7 @@ pub(super) struct Stream {
     pub(super) fm: Fm,
     pub(super) adpcm: Adpcm,
     pub(super) psg: Psg,
-    start: u64,
+    pub(super) start: u64,
     phase: usize,
     music: Vec<[i16; 2]>,
     mono: Vec<i16>,
