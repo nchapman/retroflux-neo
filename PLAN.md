@@ -31,8 +31,9 @@ execute that instruction, render a frame or run through the SDK adapters.
 Only the selected BIOS payload is backed; the rest of the BIOS aperture and
 non-ROM devices are not modeled yet. No game data is written.
 
-Next: compare generated CPU timing traces and complete the
-[CPU reuse gates](docs/architecture.md#timing-and-cpu-reuse) before wiring
+The [first CPU comparisons](docs/cpu-traces.md) show that the guest CPUs
+cannot be dropped in unchanged. Next: test the remaining fault, interrupt
+and budget cases and complete the [CPU reuse gates](docs/architecture.md#timing-and-cpu-reuse) before wiring
 a processor. Exercise a generated fixture across both adapters before
 enabling game content. Keep the fixed RTC epoch verification-only.
 

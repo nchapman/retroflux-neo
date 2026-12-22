@@ -145,6 +145,8 @@ notice includes noncommercial terms and a retroactive terms-change clause.
 Before wiring a CPU to a board, compare generated instruction/bus traces
 against both policies, including interrupt acknowledge and budget overrun.
 Common Musashi ancestry alone does not establish equivalent timing.
+The [first generated traces](cpu-traces.md) rule out unchanged reuse:
+reset cost, refresh, access timestamps and interrupt boundaries differ.
 
 If both gates pass, extract shared processor code behind timing/bus policies in
 small, independently pinned guest libraries. Keep Genesis's existing policy
