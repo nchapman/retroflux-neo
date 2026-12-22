@@ -29,6 +29,7 @@ fn generated(parent: &Set) -> Set {
     const PLDS: &[Member] = &[Member::new(3, 0x282730a8)];
     Set {
         id: parent.id,
+        wiring: parent.wiring,
         lanes: &LANES[..parent.lanes.len()],
         little_endian: parent
             .little_endian
@@ -158,6 +159,7 @@ fn reset_rejects_odd_and_unmapped_fetches() {
     for (high, low) in [(0, 1), (0x10, 0)] {
         let bus = ProgramBus {
             set: "fixture",
+            wiring: SETS[0].wiring,
             words: vec![0, 0, high, low],
         };
         assert!(bus.reset_fetch().is_err());

@@ -235,6 +235,13 @@ This is a local, noncommercial diagnostic, not distribution clearance.
 - `src/cps.rs`, `src/cps/`: CPS-1 parent listings and lane placement
   from `capcom/d_cps1.cpp` and `cps_config.cpp`; read/fetch aperture from
   `cps_mem.cpp`, `cps_run.cpp`, `burn/load.cpp` and `cpu/m68000_intf.cpp`.
+  Both parents use `DrvInit`, not the raster path. `CpsInit` in `cps.cpp`
+  truncates 10 MHz at 59.63 Hz to 167,700 cycles. `Cps1Frame` asserts a
+  held IRQ2 and runs four slices with instruction overshoot carried forward.
+  `cpu/m68k/m68kcpu.c` and `m68k_in.c` account for STOP and self-branches
+  against the current slice, not the one-cycle MVS dispatch budget.
+  Port mirrors, cabinet bits and defaults follow `cps_rw.cpp` and the parent
+  input/DIP lists. `burner/libretro/retro_memory.cpp` selects `CpsRamFF`.
 - `src/media.rs`: ZIP reading via the MIT-licensed Rust `zip` crate.
   No FBNeo archive library, source tree or binary is linked. No upstream
   source modifications for this diagnostic. Review notices anew before

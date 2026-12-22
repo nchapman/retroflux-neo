@@ -1,0 +1,168 @@
+//! CPS-1 non-raster main board. See docs/reference.md for the FBNeo sources.
+
+use super::ProgramBus;
+use crate::m68k::{Bus, M68k};
+
+// CpsInit truncates once per frame rather than accumulating fractional cycles.
+const FRAME: u64 = 10_000_000 * 100 / 5963;
+
+/// Active-high cabinet lines after opposing-direction filtering.
+#[derive(Default, Clone, Copy)]
+pub struct Inputs {
+    /// Right, left, down, up, fire 1–3 (low bit first) for P1 and P2.
+    pub players: [u8; 2],
+    /// Fire 4–6 for P1 and P2, if the extra harness is present.
+    pub kicks: [u8; 2],
+    /// P1 and P2 coin in bits 0 and 1, starts in bits 4 and 5.
+    pub buttons: u8,
+}
+
+/// Observations after the final processor slice, before the next vblank.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Boundary {
+    /// Absolute main CPU clock, including instruction overshoot.
+    pub cycles: u64,
+    /// Next program counter.
+    pub pc: u32,
+    /// Most recent sound code and its dispatch clock, if any.
+    pub command: Option<(u64, u8)>,
+}
+
+/// Cold boot of the standard 10 MHz CPS-1 main board.
+pub struct Boot {
+    cpu: M68k,
+    bus: MainBus,
+    start: u64,
+}
+
+impl Boot {
+    /// Fetch reset vectors from the assembled parent program.
+    pub fn new(program: ProgramBus) -> Self {
+        let mut bus = MainBus {
+            program,
+            ram: vec![0; 0x10000],
+            graphics: vec![0; 0x30000],
+            registers: [0; 256],
+            input: Inputs::default(),
+            command: None,
+            fade: 0,
+            vblank: false,
+        };
+        let mut cpu = M68k::default();
+        cpu.reset(&mut bus);
+        Self { cpu, bus, start: 0 }
+    }
+
+    /// CpsRamFF in the same low-byte-first order exposed by the oracle.
+    pub fn system_ram(&self) -> &[u8] {
+        &self.bus.ram
+    }
+
+    /// Assert the level-2 vblank line and run one display period.
+    ///
+    /// # Errors
+    /// Returns an error on clock exhaustion or a stalled processor.
+    pub fn advance(&mut self, input: Inputs) -> Result<Boundary, String> {
+        if self.start > i64::MAX as u64 {
+            return Err("CPS-1 clock exhausted".into());
+        }
+        self.bus.input = input;
+        self.bus.vblank = true;
+        for quarter in 1..=4 {
+            let end = self.start + FRAME * quarter / 4;
+            while self.cpu.ticks < end {
+                let before = self.cpu.ticks;
+                self.cpu.step_in_slice(&mut self.bus, end);
+                if self.cpu.ticks == before {
+                    return Err(format!("CPS-1 CPU stalled at {:06x}", self.cpu.pc()));
+                }
+            }
+        }
+        self.start += FRAME;
+        Ok(Boundary {
+            cycles: self.cpu.ticks,
+            pc: self.cpu.pc(),
+            command: self.bus.command,
+        })
+    }
+}
+
+struct MainBus {
+    program: ProgramBus,
+    ram: Vec<u8>,
+    graphics: Vec<u8>,
+    registers: [u8; 256],
+    input: Inputs,
+    command: Option<(u64, u8)>,
+    fade: u8,
+    vblank: bool,
+}
+
+impl MainBus {
+    fn port(&self, port: u16) -> u8 {
+        let wiring = self.program.wiring;
+        let input = self.input;
+        match port {
+            0 | 1 => !(input.players[(port ^ 1) as usize] & 0x7f),
+            0x018 => !(input.buttons & 0x33),
+            0x01c => !wiring.dip_b,
+            0x01e => !0x60,
+            0x177 if wiring.kick_harness => !(input.kicks[0] & 7 | (input.kicks[1] & 7) << 4),
+            p if p & !1 == wiring.id_port => wiring.board_id.to_be_bytes()[p as usize & 1],
+            _ => 0xff,
+        }
+    }
+}
+
+impl Bus for MainBus {
+    fn irq(&self) -> u8 {
+        if self.vblank { 2 } else { 0 }
+    }
+
+    fn acknowledge(&mut self, _level: u8) {
+        self.vblank = false;
+    }
+
+    fn read8(&mut self, _at: u64, addr: u32) -> u8 {
+        let a = addr & 0xffffff;
+        match a {
+            0x800000..=0x807fff => self.port((a & 0x1ff) as u16),
+            0x900000..=0x92ffff => self.graphics[(a - 0x900000) as usize ^ 1],
+            0xf1c000..=0xf1c006 => 0xff,
+            0xff0000..=0xffffff => self.ram[(a & 0xffff) as usize ^ 1],
+            _ => self.program.read_byte(a).unwrap_or(0),
+        }
+    }
+
+    fn read16(&mut self, at: u64, addr: u32) -> u16 {
+        let a = addr & 0xffffff;
+        if let Some(value) = self.program.read_word(a) {
+            return value;
+        }
+        u16::from_be_bytes([self.read8(at, a), self.read8(at, a + 1)])
+    }
+
+    fn write8(&mut self, at: u64, addr: u32, value: u8) {
+        let a = addr & 0xffffff;
+        match a {
+            0x800000..=0x807fff => match a & 0x1ff {
+                0x181 => self.command = Some((at, value)),
+                0x189 => self.fade = value,
+                0x100..=0x1ff => self.registers[(a & 0xff) as usize ^ 1] = value,
+                _ => {}
+            },
+            0x900000..=0x92ffff => self.graphics[(a - 0x900000) as usize ^ 1] = value,
+            0xff0000..=0xffffff => self.ram[(a & 0xffff) as usize ^ 1] = value,
+            _ => {}
+        }
+    }
+
+    fn write16(&mut self, at: u64, addr: u32, value: u16) {
+        let [high, low] = value.to_be_bytes();
+        self.write8(at, addr, high);
+        self.write8(at, addr.wrapping_add(1), low);
+    }
+}
+
+#[cfg(test)]
+mod tests;

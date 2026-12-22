@@ -11,7 +11,7 @@ Don't wait for the whole collection before starting a board.
 | Hardware | First game | Second game | Reference status |
 | --- | --- | --- | --- |
 | Neo Geo MVS | Metal Slug | Puzzle Bobble | Both frozen diagnostics match; acceptance open |
-| CPS-1 | Final Fight | Street Fighter II | Parent archives validated; reset vectors fetched |
+| CPS-1 | Final Fight | Street Fighter II | [Cold work RAM](PLAN.md#cps-1-main-board) matched for 5,120 steps each |
 | CPS-2 | Alien vs. Predator | Street Fighter Alpha 3 | Archive metadata checked |
 | CPS-3 | Red Earth | Street Fighter III: Third Strike | Archive metadata checked |
 

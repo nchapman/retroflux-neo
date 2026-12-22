@@ -70,13 +70,29 @@ Separately, [Lab compared the export](suites/gameplay/README.md#rust-candidate-r
 including delivery and AV metadata. Use the verification option only for
 the patched build; regular loads sample host UTC at startup.
 
-### CPS-1 reset
+### CPS-1 main board
 
 `cps::ProgramBus::load` validates the Final Fight and Street Fighter II
 parents, including present optional PLDs. Both private archives passed:
 `reset_fetch` returned SSP/PC `00ff1000/0005e7ac` for Final Fight and
 `00000000/0000040e` for Street Fighter II. Do not apply the MVS stack
-check to these boards. No CPS instructions have run yet.
+check to these boards.
+
+With the `diagnostics` feature, pass the loaded program to `cps::Boot::new`.
+For each cold boot, compare `system_ram()` after each `advance` with
+FBNeo's system memory after the corresponding step. Use the pinned
+verification build, default DIPs, no firmware, fresh save and system
+directories, 100% CPU speed, native refresh, fixed skip 0, 48 kHz sound
+and patched sets disabled. Leave the cabinet untouched for this probe.
+
+| Parent | Steps | Steps RAM changed | Steps with different RAM |
+| --- | ---: | ---: | ---: |
+| Final Fight | 5,120 | 5,018 | 0 |
+| Street Fighter II | 5,120 | 5,037 | 0 |
+
+This checks every byte of the 64 KiB work RAM, **not** gameplay, graphics,
+sound or adapter support. The private probe used separate processes per
+parent; neither diagnostic counts as a route.
 
 ### Metal Slug pilot handoff
 
@@ -112,6 +128,6 @@ check to these boards. No CPS instructions have run yet.
   disk-backed SRAM. Reset matched FBNeo and both Rust adapters through a
   second full replay. Invalid snapshots are rejected. Never compare opaque
   states between emulators. See [timing results](suites/gameplay/README.md#mvs-gameplay-timing).
-- **Next test:** bring up the CPS-1 pair. Reuse the frozen MVS inputs for
+- **Next test:** compare CPS-1 display output. Reuse the frozen MVS inputs for
   regression checks. The model did not defeat an enemy and
   advance past the bridge crate; that coverage remains open.

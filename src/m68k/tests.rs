@@ -227,6 +227,17 @@ fn stop_unmasks_pending_irq_before_charging_instruction_and_rte_returns() {
 }
 
 #[test]
+fn stop_spends_the_rest_of_the_board_slice_before_charging_its_base_cost() {
+    let (mut cpu, mut bus) = setup(&[0x4e72, 0x2000]);
+    cpu.step_in_slice(&mut bus, 300);
+    assert_eq!((cpu.pc, cpu.ticks), (0x104, 304));
+    bus.events.clear();
+    cpu.step_in_slice(&mut bus, 600);
+    assert_eq!(cpu.ticks, 600);
+    assert!(bus.events.is_empty());
+}
+
+#[test]
 fn stopped_user_waits_for_unmasked_irq_then_returns_on_the_user_stack() {
     let (mut cpu, mut bus) = setup(&[0x4e72, 0x0410, 0x7007]);
     cpu.other_sp = 0x600;

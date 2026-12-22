@@ -2,7 +2,16 @@
 
 use crate::media::Member;
 
+#[derive(Clone, Copy)]
+pub(super) struct Wiring {
+    pub id_port: u16,
+    pub board_id: u16,
+    pub dip_b: u8,
+    pub kick_harness: bool,
+}
+
 pub(super) struct Set {
+    pub wiring: Wiring,
     pub id: &'static str,
     // Each pair supplies the high and low bytes of successive 68000 words.
     pub lanes: &'static [[Member; 2]],
@@ -28,6 +37,12 @@ pub(super) const SETS: &[Set] = &[
     // Final Fight (World, set 1): CPS-B-04, S224B.
     Set {
         id: "ffight",
+        wiring: Wiring {
+            id_port: 0x160,
+            board_id: 0x0004,
+            dip_b: 0x0b,
+            kick_harness: false,
+        },
         lanes: &[pair(0xf9a5ce83, 0x65f11215), pair(0xe1033784, 0x995e968a)],
         little_endian: Some(Member::new(0x80000, 0xc747696e)),
         other: &[
@@ -47,6 +62,12 @@ pub(super) const SETS: &[Set] = &[
     // Street Fighter II: The World Warrior (World 910522): CPS-B-11, STF29.
     Set {
         id: "sf2",
+        wiring: Wiring {
+            id_port: 0x172,
+            board_id: 0x0401,
+            dip_b: 0x03,
+            kick_harness: true,
+        },
         lanes: &[
             pair(0xfe39ee33, 0xfb92cd74),
             pair(0x69a0a301, 0x5e22db70),

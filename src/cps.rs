@@ -1,9 +1,12 @@
-//! CPS-1 parent ROM diagnostic. No firmware, RAM, I/O or instruction execution.
+//! CPS-1 main processor diagnostic. No rendering or sound synthesis.
 //!
 //! Behavioral reference: FBNeo 88e7f4a5, Cps1LoadRoms, CpsMemInit and the
 //! 68000 interface's ReadWord and FetchWord. See docs/reference.md for terms.
 
+mod board;
 mod catalog;
+
+pub use board::{Boot, Boundary, Inputs};
 
 use crate::media::Archive;
 use catalog::{A_BOARD_PLDS, SETS, Set};
@@ -24,6 +27,7 @@ pub struct ResetFetch {
 /// The two reviewed boards map the same ROM for data and instruction fetches.
 pub struct ProgramBus {
     set: &'static str,
+    wiring: catalog::Wiring,
     words: Vec<u16>,
 }
 
@@ -82,7 +86,11 @@ impl ProgramBus {
             let (pairs, _) = data.as_chunks::<2>();
             words.extend(pairs.iter().copied().map(u16::from_le_bytes));
         }
-        Ok(Self { set: set.id, words })
+        Ok(Self {
+            set: set.id,
+            wiring: set.wiring,
+            words,
+        })
     }
 
     /// Read an aligned word in the 24-bit ROM window; no mirrors or open-bus values.

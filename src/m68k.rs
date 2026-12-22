@@ -146,12 +146,19 @@ impl M68k {
     /// One m68k_execute(1) boundary. A pending interrupt consumes 44 cycles,
     /// but the do-while dispatcher still retires the first handler opcode.
     pub(crate) fn step(&mut self, bus: &mut impl Bus) {
+        self.step_in_slice(bus, self.ticks + 1);
+    }
+
+    /// Retire one dispatch, allowing idle instructions to consume the rest
+    /// of this board's slice. No bus event may be scheduled before `end`.
+    pub(crate) fn step_in_slice(&mut self, bus: &mut impl Bus, end: u64) {
         let start = self.ticks;
+        debug_assert!(end > start);
         self.check_irq(bus);
         if self.stopped {
             #[cfg(feature = "diagnostics")]
             bus.trace_pc(None);
-            self.ticks += 1;
+            self.ticks = end;
             return;
         }
         // The shared table has one zero-cost transfer. Don't resample IRQs
@@ -159,14 +166,14 @@ impl M68k {
         // whole pass through the address space fails to consume any time.
         let first = self.pc & ADDRESS;
         loop {
-            self.dispatch(bus, start);
+            self.dispatch(bus, end);
             if self.ticks != start || self.pc & ADDRESS == first {
                 return;
             }
         }
     }
 
-    fn dispatch(&mut self, bus: &mut impl Bus, start: u64) {
+    fn dispatch(&mut self, bus: &mut impl Bus, end: u64) {
         let pc = self.pc;
         #[cfg(feature = "diagnostics")]
         bus.trace_pc(Some(pc & ADDRESS));
@@ -182,8 +189,8 @@ impl M68k {
         // STOP discards the remaining budget even if its SR write took an
         // interrupt. A self-looping BRA/JMP consumes only positive remainder.
         let spin = self.pc == pc && (op >> 8 == 0x60 || op & 0xffc0 == 0x4ec0);
-        if op == 0x4e72 || (spin && self.ticks == start) {
-            self.ticks = start + 1;
+        if op == 0x4e72 || (spin && self.ticks < end) {
+            self.ticks = end;
         }
         self.ticks = self.ticks.wrapping_add(u64::from(base));
     }
