@@ -22,9 +22,9 @@
       "recording": "recordings/mslug-mission1.rfr",
       "compare": "video,audio,av,system",
       "fast": true,
-      "goal": "Play Metal Slug Mission 1 as P1. Wait through boot. At INSERT COIN tap Select for a credit, release with idle, then tap Start and release. Retry coin only if no credit appeared. Do not mistake the attract demo for play. Once deployed, move right and shoot to defeat an enemy and scroll past its position. RetroPad B shoots, A jumps. Release between shots. Jump over obstacles. Do not add credits or press Start during play.",
+      "goal": "Play Metal Slug Mission 1 as P1. Select inserts a coin. At PUSH P1 START choose Start. HOW TO PLAY means you already started: try B or A to skip the tutorial, not Select. Use right+b to advance and fire as soon as possible. During Mission 1 keep moving right, defeat an enemy and scroll past it. B fires, A jumps; release B between bursts. Avoid idle when you can advance. Do not insert more coins during the tutorial or gameplay.",
       "decisions": 128,
-      "hold": 16,
+      "hold": 40,
       "choices": ["idle", "select", "start", "right", "b", "right+b", "a", "right+a"]
     }
   ]

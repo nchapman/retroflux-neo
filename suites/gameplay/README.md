@@ -1,13 +1,56 @@
 # MVS recording runbook
 
-**Blocked: clock-dependent replay.** `mise run lab -- suite list` should
+**Verification build only; no acceptance suite.** `mise run lab -- suite list` should
 show this project and no suites. `doctor:public` intentionally fails on an
 empty selection; a preset isn't acceptance. Check first for an existing
 approved lock and exact inputs. If found, skip generation and replay offline.
 The [SDK and Lab](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/docs/projects.md)
 are pinned to `b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032`.
 
-## Why generation stopped
+## Frozen private diagnostic
+
+Reuse `mvs-pilot-04` / `mslug-mission1` offline. This was a cold launch of
+the midnight verification build, **not** a state load. The approved model
+made 128 decisions × 40 steps using power-on previews. Replay review:
+
+| Frame | Observed event |
+| ---: | --- |
+| 2,321 | Start consumes the credit |
+| 2,600 | Mission 1 Start banner |
+| 3,010 | P1 has advanced to the bridge crate beside soldiers |
+| 3,050 | A soldier strikes P1 |
+| 3,230 | P1 returns with one fewer life |
+
+The model held right + B for most of the route and stalled at the crate.
+**No verified enemy defeat or advance past the crate.** Do not promote
+this case to acceptance. Inspection and freeze each replayed twice. Five
+offline self-runs (including three alternate time zones/offsets) each
+matched 1/1, 0 differing, 0 blocked through frame 5,120 on video, audio,
+AV metadata and system RAM. There were 1,666 distinct video observations.
+This is reference reproducibility, not candidate parity.
+
+Private asset checksums (SHA-256):
+
+- Parent archive: `0d09f2d95277ff63d491e36082bd417becf7e88758b1e72d24d12c6f71b1f5ef`
+- Input: `c62e65efe73e9e1b55a9e9d11c361f95ddeff3b9a68b72fa6b93f5ecc2daedf7`
+- Lock file: `aa7d0a7c31655eb152d3743f57caf8871a19ff30e84eec3b32c46e77fe581828`
+
+Lab suite checksum: `ed88be699cb944ee748a7169c3c1869201cc20db257ecfa8e183438f3cd73451`.
+Verify [build](../../retroflux.toml), [firmware](presets/mvs.json) and
+private file identities before execution. With approved `ORACLE` and `BIOS`
+paths and the existing trial layout, run in Bash:
+
+```bash
+d=.retroflux/trials/mvs-pilot-04
+self=()
+while IFS= read -r option; do
+  self+=(--candidate-option "$option")
+done < <(python3 -c 'import json,sys; print(*json.load(open(sys.argv[1]))["plan"]["reference_options"], sep="\n")' "$d/lock.json")
+mise run lab -- suite run "$d/lock.json" --reference "$ORACLE" --candidate "$ORACLE" \
+  --firmware "neogeo.zip=$BIOS" "${self[@]}" --verbose-core-logs
+```
+
+## Why the stock trials stopped
 
 Neither attempt produced an input file. Do not inspect, freeze or promote
 the partial logs. There is no Mission 1 event to label.
@@ -34,18 +77,16 @@ A clean short boot or a favorable launch time is not a fix. See the
 for the full minute sweep, shared initial-state control and separate
 checkpoint failure.
 
-Before another trial, isolate rollover with a generated guest and follow
-[RTC verification](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/docs/rtc-verification.md).
-Keep any controlled-clock experiment separately identified and approved.
-Verify across rollover with all channels, and address checkpoint previews
-or explicitly use power-on replay. The pinned project generator does not
-expose that preview switch. Pulse self-replay passed both synthetic cases;
+The [verification build](../../docs/reference.md#private-verification-build)
+fixes the initial calendar only. Follow [RTC verification](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/docs/rtc-verification.md)
+when implementing the candidate. Use power-on replay for previews: the
+pinned project generator does not expose that switch. Pulse self-replay passed both synthetic cases;
 the stride-2 negative control caught pixel (1, 0) at frame 2 as expected.
 
 ## Gates before authorizing a trial
 
 1. Read [source and license notes](../../docs/reference.md). Independently
-   trust one unmodified FBNeo software libretro build from the pinned source.
+   trust the pinned FBNeo verification build, including its published patch.
    Record OS/architecture, compiler, build target, flags, notices and binary
    SHA-256. Keep instrumented builds separate. Loading a core runs native code.
 2. Use authorized private assets only. Copy `retroflux.local.example.toml`
@@ -84,10 +125,41 @@ reports, locks and recordings private. In Bash, with the reviewed local file:
 
 ```bash
 lab() { mise run lab -- --local retroflux.local.toml "$@"; }
-trial=mvs-pilot-03
+# Run in a fresh shell. Verify hashes first; export the reviewed mappings.
+set -eu
+umask 077
+: "${DECISION_URL:?approved endpoint required}"
+for f in "${ORACLE:?}" "${BIOS:?}" "${GAME:?}"; do
+  [[ -f $f && -r $f ]]
+done
+[[ ${GAME##*/} == mslug.zip ]]
+export ORACLE BIOS GAME DECISION_URL
+trial=${NEW_TRIAL:?use a fresh trial name}
+[[ $trial =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]]
 d=.retroflux/trials/$trial
-lab suite generate --mode mvs --trial "$trial" --case mslug-mission1 \
-  --player model --endpoint "${DECISION_URL:?approved endpoint required}"
+mkdir -p .retroflux/trials
+mkdir "$d" "$d/recordings"
+ln -s "$(dirname "$(realpath "$GAME")")" "$d/roms"
+cp suites/gameplay/presets/mvs.json "$d/plan.json"
+python3 - "$d" <<'PY'
+import json, os, subprocess, sys
+from pathlib import Path
+trial = Path(sys.argv[1])
+plan = json.loads((trial / 'plan.json').read_text())
+case, = plan['cases']
+args = ['sh', 'tools/lab.sh', 'playtest', '--core', os.environ['ORACLE'],
+        '--firmware', 'neogeo.zip=' + os.environ['BIOS'],
+        '--record-input', trial / case['recording'], '--preview', 'replay',
+        '--preview-jobs', '8', '--decisions', str(case['decisions']),
+        '--hold', str(case['hold']), '--goal', case['goal'], '--player', 'model',
+        '--endpoint', os.environ['DECISION_URL']]
+for option in plan['reference_options']:
+    args.extend(['--set-option', option])
+for choice in case['choices']:
+    args.extend(['--choice', choice])
+with (trial / 'playtest.log').open('xb') as log:
+    sys.exit(subprocess.call(args + [trial / case['content']], stdout=log, stderr=log))
+PY
 lab suite inspect --trial "$trial"
 ```
 
@@ -107,7 +179,9 @@ retroflux run --core "$ORACLE" --system-dir "$sys" "${opts[@]}" \
   --replay-input "$d/recordings/mslug-mission1.rfr" "$d/roms/mslug.zip"
 ```
 
-The budget is 128 decisions × 16 steps. Verify Select → credit, release,
+The budget is 128 decisions × 40 steps. The earlier 16-step trial
+(`mvs-pilot-03`) passed inspection through frame 2,048, but never left
+How to Play. Do not count or freeze it. Verify Select → credit, release,
 Start → Mission 1, then P1 movement, fire, enemy defeat and scrolling beyond
 it. Reject menus and attract demos even if repeatable. If unsuccessful,
 revise the preset and retry in a fresh trial, never overwrite. In the trial's

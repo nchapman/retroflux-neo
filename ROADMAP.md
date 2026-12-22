@@ -1,12 +1,11 @@
 # Roadmap
 
 1. **Here — recording preparation.** ROM-free SDK machine and export only.
-   Pinned MVS boot verified. Clock-dependent replay blocks the pilot.
-2. **Qualify one reference.** Resolve [clock drift](suites/gameplay/README.md)
-   and verify repeatable fresh starts before another authorized trial.
-   Record one authorized model pilot; inspect, watch, label, freeze and
-   self-compare. Require independent offline replay and a known mismatch
-   check on the SDK's synthetic Pulse fixture before expanding coverage.
+   Pinned MVS boot and [private pilot](suites/gameplay/README.md#frozen-private-diagnostic)
+   verified on the RTC build. Pulse caught the expected mismatch.
+2. **Qualify coverage.** Have another reviewer reproduce the frozen
+   diagnostic offline. Enemy defeat and scrolling beyond the bridge crate
+   remain uncovered. Require fresh authorization for further model play.
 3. **First machine slice (later).** Test a generated board fixture through
    native and export, including input, RAM, pixels, sound, unload and
    cross-restore. Trace an instruction crossing vblank. Start reset vectors,

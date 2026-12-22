@@ -8,15 +8,18 @@ This milestone prepares recording only. The synthetic bar rejects games.
 
 - **Scope:** Neo Geo MVS, one slot, P1 digital, Metal Slug parent. Exclude
   AES, CD, other boards, clones, other regions, UniBIOS, linked/multi-slot
-  cabinets, unusual peripherals, multiplayer, cheats and patches. Port
+  cabinets, unusual peripherals, multiplayer, cheats and ROM patches. Port
   maintainer reviews scope and pin changes; independent replay reviewer pending.
-- **Reference:** libretro/FBNeo `88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab`.
+- **Reference:** libretro/FBNeo `88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab`
+  plus the [published calendar patch](docs/reference.md#private-verification-build).
   [Source map and license constraints](docs/reference.md). [Private build pin](retroflux.toml)
   for macOS arm64 only; no redistribution.
 - **Start:** Europe/Asia v6 MVS BIOS, clean storage, card disabled, default
   DIPs, Classic P1, P2 idle. [Preset](suites/gameplay/presets/mvs.json)
   requests normal CPU speed, native refresh, no fixed skip, 48 kHz audio.
-  Check resolved settings, actual BIOS and clock stability before acceptance.
+  In verification only, start the RTC at 2018-06-01 00:00:00 (Friday),
+  then tick from emulated cycles. No initial save state. Confirm the BIOS
+  selection and resolved settings before acceptance.
 - **Step:** frame 0 is loaded, before input. One Lab step is one `retro_run`.
   Track the input latch, 12 MHz 68000 cycles and synchronized 4 MHz Z80,
   raster/vblank IRQs, sprite/fix output and YM2610 drain. `NeoFrame` budgets
@@ -24,16 +27,16 @@ This milestone prepares recording only. The synthetic bar rejects games.
   Check actual presentation (driver declares 304×224, 4:3), duplicates and
   stereo sample counts. The wrapper rounds an audio segment per step and
   reports its rate using the core's centi-Hz timing, not necessarily 48000.
-- **Suite:** proposed `mvs-v1` / `mslug-mission1`; no approved lock, hashes,
-  reached events or steps. [Setup, generation, review and replay](suites/gameplay/README.md).
+- **Suite:** `mvs-pilot-04` is a private diagnostic, not the proposed
+  `mvs-v1` acceptance suite. Mission 1, bridge contact and respawn verified. [Setup, generation, review and replay](suites/gameplay/README.md).
   Reuse an approved lock if supplied; never regenerate a missing asset.
-- **Oracle and gap:** no recording to self-replay; 0 matched, 0 differing,
-  1 pilot blocked. Require exact video, audio, AV timing/geometry, system RAM
-  and shutdown from load to endpoint. No candidate comparison yet.
+- **Oracle and gap:** reference self-run: 1 matched, 0 differing, 0 blocked
+  through frame 5,120 (video, audio, AV timing/geometry and system RAM).
+  No candidate comparison yet. Keep all channels and shutdown checks.
 - **Integration:** `mise run check` and export conformance cover the starter
   only. Native/export parity, cross-restore, reset, NVRAM ownership and disk
   persistence, RTC, invalid-state rejection and performance are unmeasured
   for MVS. Test separately; never compare opaque states between emulators.
-- **Next test:** isolate clock rollover in a generated fixture. The approved
-  model reached How to Play, not verified combat. Resolve replay drift before
-  requesting another pilot.
+- **Next test:** isolate clock rollover in a generated fixture. Reuse the
+  frozen inputs for verification. The model did not defeat an enemy and
+  advance past the bridge crate; that coverage remains open.

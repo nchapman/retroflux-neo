@@ -7,13 +7,36 @@ core, ROMs or firmware are included. A commit identifies source, not a build.
 Use the software libretro core from this revision, not RetroArch behavior,
 an arbitrary nightly, another arcade emulator or hardware as the oracle.
 
-## Private reference build
+## Private verification build
 
-The [binary pin](../retroflux.toml) identifies a local arm64 Mach-O dylib
-built on macOS 27.0.1 with Apple clang 21.0.0 (clang-2100.5.3.3). From a
-fresh, unmodified checkout of the revision above, run `make -j12` in
-`src/burner/libretro/` (default Darwin `osx` target, full driver set, release
-flags from that Makefile, no overrides). Use `fbneo_libretro.dylib`. The
+The [binary pin](../retroflux.toml) is **not stock FBNeo**. Apply the
+[public RTC patch and license](https://gist.github.com/nchapman/1d39e0383b7fdc01e6aa5aa24cc76bc7/f36f3d31a03bbe5665a7b80129bf097aeab8d356)
+to the revision above. Only `uPD4990AInit` changes: initialize the calendar
+to Friday 2018-06-01 00:00:00, matching the upstream netplay epoch. The
+calendar still ticks from emulated cycles. Random seeds, input, audio,
+rendering, state handling and game files are unchanged. Use the same epoch
+in an explicit candidate verification mode, not as a user playback default.
+
+Review both repositories before building. Clone the Gist via Git (the JSON
+API can replace non-UTF-8 copyright symbols in the license). From this port,
+with local clone paths in `FBNEO_REPO` and `RTC_GIST_REPO`, run:
+
+```sh
+sh tools/build-reference.sh "$FBNEO_REPO" "$RTC_GIST_REPO"
+```
+
+The [builder](../tools/build-reference.sh) verifies the patch and full
+license digests, creates a fresh private worktree and prints the output
+SHA-256. It retains the private worktree even on failure for diagnosis.
+After reviewing a failed build, remove its worktree using `git worktree
+remove` from the source clone before deleting the private build directory.
+Keep the successful build's source, notices and license with the binary. Compare the
+digest to the pin before authorizing a local mapping. Do not repin silently.
+Use a clean build environment, no flag overrides, macOS 27.0.1 arm64,
+Apple clang 21.0.0 (clang-2100.5.3.3), Darwin `osx` target, full driver set,
+release defaults. The unmodified control built with `make -j12` under
+`src/burner/libretro/` has SHA-256
+`0df657e9e7accad84e042c693241c6b9f31915a742ff32e66cafc0748b7ce21f`. The
 `SUBSET=neogeo` experiment failed to link against the full driver table and
 was not used. A rebuild is not authorized just because the revision matches:
 check the SHA-256 before executing it. Keep the upstream notices with the
@@ -25,6 +48,23 @@ it reported 304×224, 4:3, 59.18 Hz, 65,536 bytes of system RAM and 811 stereo
 sample frames per step (47,994.98 Hz effective for the requested 48 kHz).
 Two fresh boot probes with different time zones agreed on the four channels
 for 360 steps. This is evidence about that window, not a fixed RTC.
+
+## Verification controls
+
+With the pinned Lab and the 832 logged steps described below, the midnight
+build passed **60/60** fresh launches across local seconds 00–59. A separate
+build starting at 00:00:52 (`CXXFLAGS=-DRETROFLUX_NEO_RTC_SECOND=52`,
+SHA-256 `92d478c4d49a190cb422cc50087c5b17f78f6079acc4b447f9fd7390db25ef6b`)
+also passed 60/60 against its own baseline. The two builds first differed
+in RAM at frame 490, as expected for a ticking calendar crossing a minute.
+
+Matching the host's **seconds** alone did not reproduce the full 2018 date:
+stock and verification cold starts differed in RAM at 254 and audio at 514.
+In a separate diagnostic, the frame-zero state bytes differed only in the
+calendar fields. Stock FBNeo given each verification origin reproduced all
+832 steps exactly on all four channels. No state is supplied for pilot
+recording or suite replay. Keep using power-on previews: the patch does not
+fix checkpoint rendering.
 
 ## Offline replay investigation
 

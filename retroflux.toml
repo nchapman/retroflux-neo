@@ -6,9 +6,10 @@ system = "Arcade (FBNeo)"
 workspace = ".retroflux"
 
 [reference]
-name = "FBNeo"
+name = "FBNeo-RTC-20180601"
 revision = "88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab"
-sha256 = "0df657e9e7accad84e042c693241c6b9f31915a742ff32e66cafc0748b7ce21f"
+# Upstream revision above plus the published RTC patch in docs/reference.md.
+sha256 = "f3f431af71d1b5146498ea911cac12df4b09d6975c3b3f9e4915b890d9dd9b64"
 
 [modes.mvs]
 content = "mvs"
