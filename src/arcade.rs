@@ -1,0 +1,210 @@
+//! MVS adapter for both hosts. FBNeo 88e7f4a5: retro_input.cpp (Classic),
+//! joyprocess.h (SOCD 3), libretro.cpp (AV, startup reallocation), neo_run.cpp.
+
+use crate::mvs::{Boot, Inputs, ProgramBus};
+use retroflux_sdk::{
+    AvInfo, Content, Control, CoreError, CoreInfo, CoreOption, Device, Emulator, Firmware,
+    FirmwareRequirement, FrameContext, Geometry, InputDescriptor, Step,
+};
+use std::time::SystemTime;
+
+const BIOS: &str = "neogeo.zip";
+const CLOCK: &str = "retroflux_neo_clock";
+const FPS: f64 = 59.18;
+
+/// Native arcade emulator and the implementation behind the libretro export.
+pub struct Core {
+    board: Boot,
+    sticks: [Stick; 2],
+    startup: bool,
+}
+
+impl Core {
+    fn start(program: ProgramBus, verification: bool, startup: bool) -> Result<Self, CoreError> {
+        let mut board = Boot::verification(program);
+        if !verification {
+            // Sample host UTC once, never in the machine's execution loop.
+            board.set_utc(
+                SystemTime::now()
+                    .duration_since(SystemTime::UNIX_EPOCH)?
+                    .as_secs(),
+            )?;
+        }
+        Ok(Self {
+            board,
+            sticks: Default::default(),
+            startup,
+        })
+    }
+}
+
+impl Emulator for Core {
+    const INFO: CoreInfo = CoreInfo {
+        name: env!("CARGO_PKG_NAME"),
+        version: env!("CARGO_PKG_VERSION"),
+        extensions: &["zip"],
+        supports_no_content: true,
+    };
+    const SAVE_RAM_BYTES: usize = 65536;
+    const FIRMWARE: &'static [FirmwareRequirement] = &[FirmwareRequirement {
+        name: BIOS,
+        size: 1_950_045,
+        required: false,
+    }];
+    const FIRMWARE_BLAKE3: &'static [(&'static str, [u8; 32])] = &[(
+        BIOS,
+        [
+            0xc5, 0x5f, 0x62, 0x37, 0x23, 0x96, 0x57, 0x7b, 0x15, 0xf9, 0x87, 0xf3, 0x0a, 0x28,
+            0xb1, 0x01, 0xdd, 0x94, 0xc0, 0x7e, 0x6c, 0x48, 0xfd, 0x58, 0x25, 0x13, 0x08, 0x70,
+            0x22, 0x51, 0x6c, 0x41,
+        ],
+    )];
+    const OPTIONS: &'static [CoreOption] = &[CoreOption {
+        key: CLOCK,
+        description: "MVS clock at power-on (reload required)",
+        default: "utc",
+        values: &["utc", "verification"],
+    }];
+    const STARTUP_ONLY_OPTIONS: &'static [&'static str] = &[CLOCK];
+    const INPUT_DESCRIPTORS: &'static [InputDescriptor] = &descriptors();
+
+    fn load(content: Content<'_>) -> Result<Self, CoreError> {
+        match content {
+            Content::None => Self::start(ProgramBus::self_test(), false, false),
+            Content::Bytes(_) => Err("MVS requires the pinned neogeo.zip firmware".into()),
+        }
+    }
+
+    fn load_with_firmware(
+        content: Content<'_>,
+        options: &[(&str, &str)],
+        firmware: Firmware<'_>,
+    ) -> Result<Self, CoreError> {
+        let program = match content {
+            Content::None => ProgramBus::self_test(),
+            Content::Bytes(game) => {
+                ProgramBus::load(game, firmware.get(BIOS).ok_or("MVS requires neogeo.zip")?)?
+            }
+        };
+        Self::start(
+            program,
+            options.contains(&(CLOCK, "verification")),
+            matches!(content, Content::Bytes(_)),
+        )
+    }
+
+    fn av_info(&self) -> AvInfo {
+        AvInfo {
+            geometry: Geometry {
+                width: self.board.screen().0 as u32,
+                height: 224,
+                aspect_ratio: Some(4.0 / 3.0),
+            },
+            frames_per_second: FPS,
+            sample_rate_hz: FPS * 811.0,
+        }
+    }
+
+    fn system_ram(&self) -> &[u8] {
+        self.board.system_ram()
+    }
+
+    fn run_frame(&mut self, frame: &mut FrameContext<'_>) -> Result<Step, CoreError> {
+        let mut input = Inputs::default();
+        for (port, stick) in self.sticks.iter_mut().enumerate() {
+            let pressed = |id| u8::from(frame.input(port as u32, pad(id)) != 0);
+            let mut raw = 0;
+            for (bit, id) in [4, 5, 6, 7, 0, 8, 1, 9].into_iter().enumerate() {
+                raw |= pressed(id) << bit;
+            }
+            input.players[port] = stick.filter(raw);
+            input.coins |= pressed(2) << port;
+            input.buttons |= pressed(3) << (port * 2);
+        }
+        frame.copy_save_ram_into(self.board.backup())?;
+        self.board.advance(input)?;
+        frame.copy_save_ram_from(self.board.backup())?;
+        frame.write_audio_pairs(self.board.audio())?;
+        // FBNeo reallocates its video buffer after the startup AV query. The
+        // first run advances both CPUs and emits audio but has no image yet.
+        if !std::mem::take(&mut self.startup) {
+            let (width, pixels) = self.board.screen();
+            frame.present_xrgb8888(pixels, width as u32, 224, width)?;
+        }
+        Ok(Step::Continue)
+    }
+
+    fn reset(&mut self) {
+        self.sticks = Default::default();
+        self.board.reset();
+    }
+}
+
+const fn pad(id: u32) -> Control {
+    Control {
+        device: Device::Joypad,
+        index: 0,
+        id,
+    }
+}
+
+const fn descriptors() -> [InputDescriptor; 20] {
+    let names = [
+        "A", "C", "Coin", "Start", "Up", "Down", "Left", "Right", "B", "D",
+    ];
+    let mut result = [InputDescriptor {
+        port: 0,
+        control: pad(0),
+        description: "",
+    }; 20];
+    let mut i = 0;
+    while i < result.len() {
+        result[i] = InputDescriptor {
+            port: (i / 10) as u32,
+            control: pad((i % 10) as u32),
+            description: names[i % 10],
+        };
+        i += 1;
+    }
+    result
+}
+
+#[derive(Default)]
+struct Stick {
+    last_single: u8,
+    previous: u8,
+}
+
+impl Stick {
+    fn filter(&mut self, mut raw: u8) -> u8 {
+        for axis in [3, 12] {
+            let direction = raw & axis;
+            if direction == axis {
+                raw &= !(self.last_single & axis);
+            } else if direction != 0 {
+                self.last_single = (self.last_single & !axis) | direction;
+            }
+            // Insert a neutral axis when reversing without releasing first.
+            if (raw | self.previous) & axis == axis {
+                raw &= !axis;
+            }
+        }
+        self.previous = raw;
+        raw
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opposing_directions_resolve_per_axis_without_releasing_buttons() {
+        let mut stick = Stick::default();
+        let sequence = [0x15, 0x1d, 0x1d, 0x1a, 0x1a, 0x10];
+        assert_eq!(
+            sequence.map(|raw| stick.filter(raw)),
+            [0x15, 0x11, 0x19, 0x18, 0x1a, 0x10]
+        );
+    }
+}

@@ -42,6 +42,44 @@ pub struct ProgramBus {
 }
 
 impl ProgramBus {
+    // Generated ROMs for no-content SDK and export checks. The same scheduler,
+    // input ports, sound chip and video DAC execute as for a loaded cartridge.
+    pub(crate) fn self_test() -> Self {
+        let mut bios = vec![0; 0x20000];
+        bios[..8].copy_from_slice(&[0x10, 0, 0x00, 0xff, 0xc0, 0, 0x80, 0]);
+        let words: &[u16] = &[
+            0x1039, 0x0030, 0, // MOVE.B P1,D0
+            0x13c0, 0x0010, 1, // MOVE.B D0,work RAM+1
+            0x13c0, 0x0040, 0x1fff, // MOVE.B D0,background low
+            0x13c0, 0x0030, 1,      // watchdog kick
+            0x60e6, // BRA start
+        ];
+        for (slot, word) in bios[0x80..].as_chunks_mut::<2>().0.iter_mut().zip(words) {
+            slot.copy_from_slice(&word.to_le_bytes());
+        }
+        let mut sound = Vec::new();
+        for (address, value) in [(0, 128), (7, 0x3e), (8, 12)] {
+            // LD A,reg; OUT (4),A; LD A,value; OUT (5),A
+            sound.extend([0x3e, address, 0xd3, 4, 0x3e, value, 0xd3, 5]);
+        }
+        sound.push(0x76); // HALT
+        let graphics = video::Graphics::new(
+            320,
+            vec![0; 0x20000],
+            vec![0; 0x20000],
+            vec![vec![0; 64]; 2],
+        );
+        Self::assemble(
+            "self-test",
+            Placement::Linear,
+            vec![0; BANK],
+            bios,
+            sound,
+            vec![0; 256],
+            graphics,
+        )
+    }
+
     /// Check all required streams and assemble the CPU-visible program regions.
     ///
     /// # Errors

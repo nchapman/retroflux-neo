@@ -1,0 +1,64 @@
+use native_retroflux_neo::Core;
+use retroflux_sdk::{Content, Control, Device, Emulator, NativeSession};
+use retroflux_test_host::TestHost;
+
+#[test]
+fn generated_board_exercises_both_cpus_and_presents_immediately() {
+    let mut host = TestHost::<Core>::load(Content::None).unwrap();
+    let b = Control {
+        device: Device::Joypad,
+        index: 0,
+        id: 0,
+    };
+    host.input.push([((0, b), 1)].into());
+    host.run_frames(1).unwrap();
+    assert_eq!(host.session().system_ram()[0], 0xef);
+    let av = host.session().av_info();
+    assert_eq!((av.frames_per_second, av.sample_rate_hz), (59.18, 47994.98));
+    assert_eq!(host.audio.samples().len(), 811);
+    assert!(host.audio.samples().iter().any(|s| s.left != 0));
+    let image = host
+        .video
+        .last_frame()
+        .expect("self-test has no startup reallocation");
+    assert_eq!((image.width, image.height), (320, 224));
+    let pressed = image.data[..4].to_vec();
+    host.run_frames(1).unwrap();
+    assert_eq!(host.session().system_ram()[0], 0xff);
+    assert_ne!(host.video.last_frame().unwrap().data[..4], pressed);
+}
+
+#[test]
+fn host_owns_backup_ram_across_board_reset_and_reload() {
+    let mut host = TestHost::<Core>::load(Content::None).unwrap();
+    let mut save = host.save_ram().unwrap();
+    assert_eq!(save, vec![0; 65536]);
+    save[17] = 0x67;
+    host.restore_save_ram(&save).unwrap();
+    host.run_frames(2).unwrap();
+    host.reset().unwrap();
+    assert_eq!(host.session().system_ram()[0], 0);
+    host.run_frames(2).unwrap();
+    assert_eq!(host.save_ram().unwrap(), save);
+    let mut fresh = TestHost::<Core>::load(Content::None).unwrap();
+    assert_ne!(fresh.save_ram().unwrap(), save);
+    fresh.restore_save_ram(&save).unwrap();
+    fresh.run_frames(1).unwrap();
+    assert_eq!(fresh.save_ram().unwrap(), save);
+}
+
+#[test]
+fn firmware_is_required_for_cartridges_and_the_fixed_clock_is_opt_in() {
+    assert!(NativeSession::<Core>::load(Content::Bytes(&[])).is_err());
+    assert!(
+        NativeSession::<Core>::load_with_firmware(Content::None, &[], &[("neogeo.zip", &[0])])
+            .is_err()
+    );
+    let option = Core::OPTIONS[0];
+    assert_eq!(option.default, "utc");
+    let mut session =
+        NativeSession::<Core>::load_with_options(Content::None, &[(option.key, "verification")])
+            .unwrap();
+    assert!(session.set_option(option.key, "utc").is_err());
+    assert!(!session.is_failed());
+}

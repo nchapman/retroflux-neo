@@ -1,5 +1,5 @@
 //! Capture one synthetic route for offline Lab analysis. Not a hardware benchmark.
-use native_retroflux_neo::Core;
+use native_retroflux_neo::Fixture as Core;
 use retroflux_sdk::{Content, CoreError, Step};
 use retroflux_test_host::{TestHost, bench};
 use serde_json::{Value, json};

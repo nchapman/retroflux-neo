@@ -68,6 +68,21 @@ impl Video {
         }
     }
 
+    pub(super) fn reset(&mut self) {
+        self.remap();
+        self.address = 0;
+        self.modulo = 0;
+        self.palette = 0;
+        self.board_text = false;
+        self.control = 4 << 8;
+        self.interval = 0;
+        self.timer = None;
+        self.pending = 0;
+        self.level = 0;
+        self.delay = 0;
+        self.animation = 0;
+    }
+
     pub(super) fn select(&mut self, bank: usize) {
         self.palette = bank * 0x2000;
     }

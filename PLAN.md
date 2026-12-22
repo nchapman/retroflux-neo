@@ -12,7 +12,9 @@ CPU reuse decisions and implementation gates across the first families.
 
 Match the pinned software FBNeo core, including its quirks, from cold boot
 through a reviewed event. Follow [port verification](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/docs/port-verification.md).
-The synthetic SDK fixture still rejects games.
+The SDK and libretro export share the MVS machine. No content selects a
+generated board self-test. Unsupported cartridges fail rather than falling
+back to that test.
 
 ### MVS reset probe
 
@@ -64,8 +66,9 @@ ADPCM completion and timer ordering both mattered. With synthesis but
 premature timer delivery, the first PCM differences were Metal Slug 2,673
 and Puzzle Bobble 906. Dispatching the timer after the crossing I/O
 instruction, then reloading from its completion, resolved both.
-This does not test an SDK or export presentation path or AV metadata,
-and does not qualify either game. Keep the RTC epoch verification-only.
+Separately, [Lab compared the export](suites/gameplay/README.md#rust-candidate-replay)
+including delivery and AV metadata. Use the verification option only for
+the patched build; regular loads sample host UTC at startup.
 
 ### CPS-1 reset
 
@@ -103,11 +106,11 @@ check to these boards. No CPS instructions have run yet.
   Reuse an approved lock if supplied; never regenerate a missing asset.
 - **Oracle and gap:** reference self-run: 1 matched, 0 differing, 0 blocked
   through frame 5,120 (video, audio, AV timing/geometry and system RAM).
-  No full candidate comparison yet. Keep all channels and shutdown checks.
-- **Integration:** `mise run check` and export conformance cover the starter
-  only. Native/export parity, cross-restore, reset, NVRAM ownership and disk
-  persistence, RTC, invalid-state rejection and performance are unmeasured
-  for MVS. Test separately; never compare opaque states between emulators.
-- **Next test:** isolate clock rollover in a generated fixture. Reuse the
+  Rust export: also 1 matched, 0 differing, 0 blocked on the same channels.
+- **Integration:** Native/export comparison covered both pilots and 360 steps
+  after a reset. This does not establish FBNeo reset equivalence. Cross-restore,
+  disk persistence, invalid-state rejection and gameplay performance remain
+  open. Never compare opaque states between emulators.
+- **Next test:** checkpoint and branch during gameplay. Reuse the
   frozen inputs for verification. The model did not defeat an enemy and
   advance past the bridge crate; that coverage remains open.

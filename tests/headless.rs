@@ -1,4 +1,4 @@
-use native_retroflux_neo::{Core, REVERSE};
+use native_retroflux_neo::{Fixture as Core, REVERSE};
 use retroflux_sdk::Content;
 use retroflux_test_host::TestHost;
 

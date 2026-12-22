@@ -42,8 +42,7 @@ pub struct Boundary {
     pub reply_reads: u64,
 }
 
-/// Cold-boot main processor probe with the verification-only RTC epoch.
-/// No memory card or persistence yet.
+/// Single-slot machine. Direct diagnostic construction uses the verification epoch.
 pub struct Boot {
     cpu: M68k,
     bus: MainBus,
@@ -58,6 +57,29 @@ impl Boot {
         let mut cpu = M68k::default();
         cpu.reset(&mut bus);
         Self { cpu, bus, start: 0 }
+    }
+
+    pub(crate) fn backup(&mut self) -> &mut [u8] {
+        &mut self.bus.backup
+    }
+
+    pub(crate) fn set_utc(&mut self, seconds: u64) -> Result<(), &'static str> {
+        self.bus.calendar.set_utc(seconds)
+    }
+
+    pub(crate) fn reset(&mut self) {
+        self.bus.program.board_vectors = true;
+        self.bus.writable = false;
+        self.bus.ram.fill(0);
+        self.bus.video.reset();
+        self.bus.sound.reset(self.start / 3);
+        self.bus.command = None;
+        self.bus.reply_reads = 0;
+        self.bus.watchdog = 0;
+        self.bus.kick = None;
+        self.bus.calendar.rebase(self.start);
+        self.cpu.ticks = self.start;
+        self.cpu.reset(&mut self.bus);
     }
 
     /// FBNeo's little-endian word backing as exposed by the system RAM channel.

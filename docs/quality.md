@@ -1,9 +1,10 @@
 # Checking retroflux-neo
 
-The starter machine in `src/machine.rs` generates a moving bar. The SDK
-adapter in `src/lib.rs` owns host callbacks; `libretro/` exports it. Replace
-the fixture and the no-content benchmark together. Document the CPU, bus,
-clock, cartridge, state codec and option owners as you add them.
+The SDK adapter in `src/arcade.rs` owns host callbacks; `libretro/` exports
+it. No content runs generated programs on the MVS machine. The moving bar
+in `src/machine.rs` and `src/fixture.rs` is a separate benchmark. Compare
+it only against bases with the `Fixture` API, not the former synthetic
+`Core` export. It measures no arcade work.
 
 ## Public checks
 

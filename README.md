@@ -1,16 +1,18 @@
 # Retroflux Neo — Arcade (FBNeo)
 
 Retroflux Neo targets the arcade hardware families supported by FBNeo.
-The first pilot uses **Neo Geo MVS**, one slot, Europe/Asia. The [Metal Slug
-pilot](suites/gameplay/README.md#frozen-private-diagnostic) reached Mission 1
-and replayed exactly for 5,120 frames on the pinned macOS arm64 verification
-build. This private diagnostic is not an acceptance suite or candidate parity. See the [plan](PLAN.md), [upstream notices](docs/reference.md)
-and [roadmap](ROADMAP.md).
+The first working board is **Neo Geo MVS**, one slot, Europe/Asia. The
+Rust export matched the pinned FBNeo verification build on two [frozen
+diagnostics](suites/gameplay/README.md#rust-candidate-replay): Metal Slug
+(5,120 steps) and Puzzle Bobble (4,608). These are not an acceptance suite.
+See the [plan](PLAN.md), [upstream notices](docs/reference.md) and
+[roadmap](ROADMAP.md).
 
-**Level 0:** a synthetic moving bar and stereo tone, not a system emulator.
-`src/machine.rs` owns deterministic state, `src/lib.rs` adapts it to the
-[Retroflux SDK](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/CORE_SDK.md),
-and `libretro/` exports the same implementation. No ROM or reference required.
+`src/arcade.rs` connects the board to the [Retroflux SDK](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/CORE_SDK.md);
+`libretro/` exports the same implementation. Supply a supported parent ZIP
+and the [pinned](suites/gameplay/presets/mvs.json) `neogeo.zip` via the
+host's system directory. No content runs a generated two-CPU board test,
+not a game. The separate moving-bar fixture remains a microbenchmark.
 
 Install mise and a C compiler/linker (on Linux also install `pkg-config`,
 `libasound2-dev` and `libudev-dev`). Review `mise.toml`, then run:

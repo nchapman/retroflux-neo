@@ -74,6 +74,33 @@ MVS reference pair, not the implementation or an acceptance suite.
 - Lock SHA-256: `2905e46abfeb3637caa17d6d3ef48fd187322d85be5dd6fb9e15c21ecba9ac93`
 - Lab suite checksum: `d5c68499e0f9f2ae14ef94a599e99c3f02a6caa4c59cb5d2688bd92070191620`
 
+## Rust candidate replay
+
+With the authorized files and both existing locks above, run offline:
+
+```bash
+mise run build:export
+core=target/release/libretroflux_neo_libretro.dylib
+for trial in mvs-pilot-04 puzzle-pilot-01; do
+  mise run lab -- suite run ".retroflux/trials/$trial/lock.json" \
+    --reference "$ORACLE" --candidate "$core" --firmware "neogeo.zip=$BIOS" \
+    --candidate-option retroflux_neo_clock=verification
+done
+```
+
+On macOS arm64 the Rust export matched both diagnostics on every step:
+`mslug-mission1` through 5,120 and `pbobblen-round1` through 4,608, each
+1 passed, 0 failed, 0 blocked on video, audio, AV and system RAM. The
+candidate has its own option namespace. Do not pass FBNeo flags to it.
+Use fresh storage. The verification clock starts at the patched epoch,
+not at host UTC; both modes tick from CPU cycles.
+
+A private host comparison also matched native and exported output, system
+RAM and the 64 KiB backup image during both routes, then after resetting
+each machine and replaying the first 360 inputs. This is not a comparison
+of FBNeo reset behavior. Snapshots are not implemented. Do not promote
+the trials or count them as coverage for other hardware.
+
 ## Why the stock trials stopped
 
 Neither attempt produced an input file. Do not inspect, freeze or promote
@@ -238,7 +265,7 @@ private access to the exact inputs; regenerating does not recover a lock.
 shasum -a 256 suites/gameplay/acceptance/mvs-v1.json \
   .retroflux/gameplay/mvs-v1/lock.json > suites/gameplay/acceptance/mvs-v1.sha256
 mise run doctor:public
-# Only once there is an actual MVS candidate:
+# After configuring a trusted candidate and verification clock:
 mise run build:export
 mise run doctor
 lab suite run --suite mvs-v1 --fast

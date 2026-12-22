@@ -55,6 +55,39 @@ impl Calendar {
         }
     }
 
+    // Decode host UTC independently of the emulated chip's month-table quirk.
+    pub(super) fn set_utc(&mut self, seconds: u64) -> Result<(), &'static str> {
+        let mut days = seconds / 86400;
+        let weekday = ((days + 4) % 7) as u8;
+        for year in 1970..=2099 {
+            let february = if year % 4 == 0 { 29 } else { 28 };
+            for (month, length) in [31, february, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+                .into_iter()
+                .enumerate()
+            {
+                if days < length {
+                    self.time = Time {
+                        year: (year % 100) as u8,
+                        month: month as u8 + 1,
+                        weekday,
+                        day: days as u8 + 1,
+                        hour: (seconds / 3600 % 24) as u8,
+                        minute: (seconds / 60 % 60) as u8,
+                        second: (seconds % 60) as u8,
+                    };
+                    return Ok(());
+                }
+                days -= length;
+            }
+        }
+        Err("host UTC is outside 1970–2099")
+    }
+
+    // A board reset clears CPU overshoot but does not rewind the calendar.
+    pub(super) fn rebase(&mut self, at: u64) {
+        self.last = at;
+    }
+
     /// One device update, including at frame end. The pin uses 32-bit counters
     /// and takes at most one calendar carry per update, even after a long gap.
     pub(super) fn advance(&mut self, cycles: u64) {
@@ -244,6 +277,18 @@ mod tests {
             send(rtc, at, 0, 1);
         }
         bits
+    }
+
+    #[test]
+    fn host_epoch_handles_leap_day_and_rollover_without_the_chip_month_quirk() {
+        let mut rtc = Calendar::verification();
+        rtc.set_utc(0).unwrap();
+        assert_eq!(snapshot(&mut rtc, 0), 0x7014_0100_0000);
+        rtc.set_utc(951_782_400).unwrap();
+        assert_eq!(snapshot(&mut rtc, 0), 0x0022_2900_0000);
+        rtc.set_utc(1_527_811_200).unwrap();
+        assert_eq!(snapshot(&mut rtc, 0), 0x1865_0100_0000);
+        assert!(rtc.set_utc(u64::MAX).is_err());
     }
 
     #[test]

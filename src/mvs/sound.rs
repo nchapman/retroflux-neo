@@ -32,6 +32,17 @@ impl Sound {
         Self { cpu, bus }
     }
 
+    pub(super) fn reset(&mut self, at: u64) {
+        self.cpu.reset();
+        self.cpu.ticks = at;
+        self.bus.banks = INITIAL_BANKS;
+        self.bus.ym.reset(at);
+        self.bus.latch = 0;
+        self.bus.pending = false;
+        self.bus.reply = 0;
+        self.bus.nmi_enabled = false;
+    }
+
     pub(super) fn position(&self) -> (u64, u16) {
         (self.cpu.ticks, self.cpu.pc())
     }

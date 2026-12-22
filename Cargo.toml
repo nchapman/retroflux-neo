@@ -26,7 +26,7 @@ publish.workspace = true
 name = "native_retroflux_neo"
 
 [features]
-diagnostics = ["dep:retroflux-trace", "dep:zip"]
+diagnostics = ["dep:retroflux-trace"]
 profile = []
 
 [[example]]
@@ -36,7 +36,7 @@ required-features = ["diagnostics"]
 
 [dependencies]
 retroflux-cpu.workspace = true
-zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"], optional = true }
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 retroflux-state.workspace = true
 retroflux-trace = { workspace = true, optional = true }
 retroflux-sdk.workspace = true

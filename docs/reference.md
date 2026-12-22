@@ -171,6 +171,11 @@ This is a local, noncommercial diagnostic, not distribution clearance.
 
 - `src/catalog.rs`: factual sizes and CRCs checked against
   `d_neogeo.cpp` (the two parent definitions and board indices 0, 37, 38).
+- `src/arcade.rs`: SDK and export startup, Classic pad wiring and opposing
+  directions from `retro_input.cpp`, `retro_common.cpp`, `devices/joyprocess.h`
+  and `neo_run.cpp`. Timing and startup video behavior from `libretro.cpp`.
+  Ordinary sessions initialize from UTC rather than FBNeo's local time.
+  The fixed verification epoch is a separate, reload-only choice.
 - `src/mvs.rs`: independent Rust layout and bus logic informed by
   `neogeo.cpp` (`NeoLoadCode`), `neo_run.cpp` (code-size rounding,
   `NeoMapActiveCartridge`, `NeoUpdateVector`, `MapVectorTable`, `WriteIO2`),

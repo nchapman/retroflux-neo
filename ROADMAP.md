@@ -10,7 +10,7 @@ Don't wait for the whole collection before starting a board.
 
 | Hardware | First game | Second game | Reference status |
 | --- | --- | --- | --- |
-| Neo Geo MVS | Metal Slug | Puzzle Bobble | Two frozen diagnostics; no candidate parity |
+| Neo Geo MVS | Metal Slug | Puzzle Bobble | Both frozen diagnostics match; acceptance open |
 | CPS-1 | Final Fight | Street Fighter II | Parent archives validated; reset vectors fetched |
 | CPS-2 | Alien vs. Predator | Street Fighter Alpha 3 | Archive metadata checked |
 | CPS-3 | Red Earth | Street Fighter III: Third Strike | Archive metadata checked |
@@ -25,9 +25,9 @@ variant, timing, peripherals and features the first two games miss.
 
 ## Work plan
 
-1. **Here — board diagnostics.** ROM-free SDK machine and export only.
-   The [separate Rust diagnostic](PLAN.md#mvs-reset-probe) matches the MVS
-   pilots' RAM, pixels and PCM through the last step; no SDK parity claim.
+1. **Here — MVS pilots.** The [Rust export](suites/gameplay/README.md#rust-candidate-replay)
+   matches both routes through the final step on video, audio, AV and system
+   RAM. Save states and the other arcade boards are not ready.
    Pinned MVS boot and [private pilot](suites/gameplay/README.md#frozen-private-diagnostic)
    verified on the RTC build. Pulse caught the expected mismatch.
 2. **Validate the board map.** The [pair ledger](docs/board-pairs.md)
@@ -44,11 +44,9 @@ variant, timing, peripherals and features the first two games miss.
 3. **Qualify MVS coverage.** Have another reviewer reproduce the frozen
    diagnostic offline. Enemy defeat and scrolling beyond the bridge crate
    remain uncovered. Require fresh authorization for further model play.
-4. **First machine slice (later).** Test a generated board fixture through
-   native and export, including input, RAM, pixels, sound, unload and
-   cross-restore. Trace an instruction crossing vblank. Start reset vectors,
-   mapping and scheduler against the pinned source; work from the first
-   failing boundary to the pilot, not from game-specific shortcuts.
+4. **Lifecycle.** Implement native ↔ export cross-restore and invalid-state
+   rejection, check disk persistence, and compare reset to the pinned source.
+   Keep the generated board test and frozen play as separate checks.
 5. **Acceptance.** Add reviewed routes across genres and board variants only
    after the pilot. Check state, persistence and performance separately.
    Report every frozen case and every blocker. No extrapolation to other
