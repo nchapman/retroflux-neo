@@ -37,8 +37,8 @@ cannot be dropped in unchanged. The diagnostic now uses an arcade-specific
 models work and backup RAM, input wires, palette and video ports, IRQs,
 the watchdog deadline and the ticking verification calendar. It stops on
 watchdog expiry rather than pretending to reset. It renders the standard fixed and sprite layers in XRGB8888
-but does not synthesize audio. The 4 MHz Z80 now runs M1, including bank changes, NMI, YM2610
-control ports, timers and IRQ delivery. ADPCM end flags are missing.
+and synthesizes YM2610 audio. The 4 MHz Z80 runs M1, including bank changes,
+NMI, timers, ADPCM end flags and IRQ delivery.
 
 For a focused offline check, replayed every recorded input of each frozen
 pilot against the trusted reference with fresh directories. In a separate
@@ -46,10 +46,10 @@ process, advanced Rust from cold boot with those same P1 inputs. Compared
 the complete 65,536-byte system RAM after each step, without injection of
 any reference bytes into the guest:
 
-| Pilot | Steps | RAM mismatches | 68000 PC/clock mismatches | First Z80 PC/clock mismatch |
+| Pilot | Steps | RAM mismatches | 68000 PC/clock mismatches | Z80 PC/clock mismatches |
 | --- | ---: | ---: | ---: | ---: |
-| Metal Slug | 5,120 | 0 | 0 | 1,027 |
-| Puzzle Bobble | 4,608 | 0 | 0 | 678 |
+| Metal Slug | 5,120 | 0 | 0 | 0 |
+| Puzzle Bobble | 4,608 | 0 | 0 | 0 |
 
 The CPU positions are an additional diagnostic using a separate local
 relink of the same build objects with a read-only clock and PC observer.
@@ -58,9 +58,14 @@ compared BLAKE3 of Lab's canonical video (width, height, presentation count
 and RGBA) at every step. It modeled FBNeo's startup buffer reallocation as
 an empty first presentation, then converted the board raster on each step:
 zero differences for Metal Slug (304×224) and Puzzle Bobble (320×224).
-This does not test an SDK or export presentation path, PCM or AV metadata,
-and does not qualify either game. Next: resolve sound CPU drift and implement
-audio. Keep the fixed RTC epoch verification-only.
+The same diagnostic matched BLAKE3 of all 811 signed stereo pairs per
+step against the pinned binary: zero PCM differences on either route.
+ADPCM completion and timer ordering both mattered. With synthesis but
+premature timer delivery, the first PCM differences were Metal Slug 2,673
+and Puzzle Bobble 906. Dispatching the timer after the crossing I/O
+instruction, then reloading from its completion, resolved both.
+This does not test an SDK or export presentation path or AV metadata,
+and does not qualify either game. Keep the RTC epoch verification-only.
 
 ### CPS-1 reset
 

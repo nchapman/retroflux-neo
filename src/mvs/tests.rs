@@ -15,7 +15,15 @@ pub(super) fn fixture(placement: Placement) -> ProgramBus {
         vec![0; 0x20000],
         vec![vec![0; 64]; 2],
     );
-    ProgramBus::assemble("fixture", placement, cart, bios, Vec::new(), graphics)
+    ProgramBus::assemble(
+        "fixture",
+        placement,
+        cart,
+        bios,
+        Vec::new(),
+        vec![0; 256],
+        graphics,
+    )
 }
 
 #[test]

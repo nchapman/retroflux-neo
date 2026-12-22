@@ -195,7 +195,16 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   `neo_run.cpp`, timer scheduling from `burn/timer.cpp`,
   `snd/burn_ym2610.cpp`, `snd/fm.c` (Jarek Burczynski and Tatsuyuki Satoh)
   and `snd/ay8910.c` (MAME and contributors; see module credits).
-  Timer reload starts when the Z80 returns, not at the nominal deadline.
+  Timer delivery and reload happen when the Z80 returns, not at a
+  nominal deadline inside IN/OUT. An instrumented relink confirmed the
+  event order; compare PCM against the pinned build, not the observer.
+- `src/mvs/ym/`: independent YM2610 four-channel FM, PSG, ADPCM-A,
+  Delta-T and stream mixer. See module credits and the above sources,
+  plus `snd/ymdeltat.c` (Tatsuyuki Satoh and contributors),
+  `burn_sound.cpp` and `burn_sound.h`. Both pilots use 4-point FM
+  interpolation, 55,555 Hz internally and a requested 48 kHz output.
+  FM/ADPCM and PSG advance lazily on separate update requests. Preserve
+  the Q16 phase and four-sample history across output segments.
 - `src/mvs/`: main bus, video registers, scheduler and verification
   calendar informed by `neo_run.cpp` (single-slot cartridge, 100% speed),
   `neo_palette.cpp`, `neo_upd4990a.cpp` and `d_neogeo.cpp`.

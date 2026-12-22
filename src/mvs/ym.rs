@@ -1,6 +1,4 @@
-//! MVS YM2610 control-plane diagnostic, not an audio implementation.
-//! FM/PSG synthesis and ADPCM playback are absent, so extended status cannot
-//! report sample ends. Do not infer playback completion from a zero read.
+//! YM2610 ports, timers and lazy audio stream requests for the MVS pilots.
 //!
 //! Behavioral sources: libretro/FBNeo 88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab,
 //! src/burn/{drv/neogeo/neo_run.cpp, timer.{cpp,h}, snd/burn_ym2610.{cpp,h},
@@ -10,6 +8,13 @@
 //! Copyright (C) 1998 Tatsuyuki Satoh , MultiArcadeMachineEmulator development
 //! MAME AY-3-8910/YM2149 credits: Ville Hallik, Michael Cuddy, Tatsuyuki Satoh,
 //! Fabrice Frances, Nicola Salmoria; FBNeo modifications include dink.
+
+mod adpcm;
+mod fm;
+mod psg;
+mod stream;
+
+use stream::Stream;
 
 // 144 clocks at 8 MHz per OPN count, expressed in 4 MHz Z80 cycles.
 const COUNT: u64 = 72;
@@ -25,11 +30,18 @@ pub(super) struct Ym {
     remaining: [u64; 2], // zero means stopped
     enabled: u8,
     status: u8,
+    stream: Stream,
 }
 
 impl Ym {
-    pub(super) fn new() -> Self {
+    #[cfg(test)]
+    fn new() -> Self {
+        Self::with_rom(vec![0; 256])
+    }
+
+    pub(super) fn with_rom(rom: Vec<u8>) -> Self {
         Self {
+            stream: Stream::new(rom),
             address: 0,
             upper_bank: false,
             psg_address: 0,
@@ -46,19 +58,28 @@ impl Ym {
     /// YM2610ResetChip leaves the shared address and bank latched. AY8910Reset
     /// resets its own selector and registers 0..13, but not the I/O latches.
     pub(super) fn reset(&mut self, at: u64) {
-        let mut psg = self.psg;
-        psg[..14].fill(0);
-        *self = Self {
-            psg,
-            last: at,
-            address: self.address,
-            upper_bank: self.upper_bank,
-            ..Self::new()
-        };
+        self.psg_address = 0;
+        self.psg[..14].fill(0);
+        self.last = at;
+        self.timer_a = 0;
+        self.timer_b = 0;
+        self.remaining = [0; 2];
+        self.enabled = 0;
+        self.status = 0;
+        self.stream.reset();
     }
 
-    pub(super) fn read(&mut self, at: u64, port: u8) -> u8 {
-        self.update(at, false);
+    pub(super) fn finish(&mut self, next: u64) {
+        self.stream.finish(next);
+    }
+
+    pub(super) fn audio(&self) -> &[[i16; 2]] {
+        &self.stream.pcm
+    }
+
+    // Ports run inside ZetRun. A deadline crossed by this instruction
+    // has not been dispatched when its IN/OUT callback is made.
+    pub(super) fn input(&self, port: u8) -> u8 {
         match port {
             // The YM2610 write path never asserts the FM busy flag.
             0 => self.status,
@@ -68,14 +89,13 @@ impl Ym {
                 0xff => 1,
                 _ => 0,
             },
-            2 => 0, // ADPCM end flags unavailable without playback
+            2 => self.stream.adpcm.status(),
             3 => 0, // unmapped on MVS
             _ => unreachable!("invalid YM2610 port"),
         }
     }
 
-    pub(super) fn write(&mut self, at: u64, port: u8, value: u8) {
-        self.update(at, false);
+    pub(super) fn output(&mut self, at: u64, port: u8, value: u8) {
         match port {
             0 | 2 => {
                 self.address = value;
@@ -84,22 +104,40 @@ impl Ym {
                     self.psg_address = value;
                 }
             }
-            1 if !self.upper_bank => match self.address {
-                0..=15 => {
-                    let mask = match self.psg_address {
-                        1 | 3 | 5 | 13 => 0x0f,
-                        6 | 8..=10 => 0x1f,
-                        _ => 0xff, // includes both unconnected I/O ports
-                    };
-                    self.psg[usize::from(self.psg_address)] = value & mask;
+            1 if !self.upper_bank && self.address < 16 => {
+                let addr = self.psg_address;
+                if addr < 14 && (addr == 13 || self.psg[usize::from(addr)] != value) {
+                    self.stream.flush_psg(at);
                 }
-                0x24 => self.timer_a = (u16::from(value) << 2) | (self.timer_a & 3),
-                0x25 => self.timer_a = (self.timer_a & !3) | u16::from(value & 3),
-                0x26 => self.timer_b = value,
-                0x27 => self.control(value),
-                _ => {} // synthesis and ADPCM registers
-            },
-            1 | 3 => {} // mismatched bank or upper-bank audio data
+                self.stream.psg.write(addr, value);
+                let mask = match self.psg_address {
+                    1 | 3 | 5 | 13 => 0x0f,
+                    6 | 8..=10 => 0x1f,
+                    _ => 0xff, // includes both unconnected I/O ports
+                };
+                self.psg[usize::from(self.psg_address)] = value & mask;
+            }
+            1 | 3 if self.upper_bank == (port == 3) => {
+                // EOS flags become visible only when the synthesis stream
+                // runs. In particular neither status reads nor AY writes flush it.
+                self.stream.flush_music(at);
+                let addr = self.address;
+                if (self.upper_bank && addr < 0x30) || (!self.upper_bank && addr < 0x20) {
+                    self.stream.adpcm.write(self.upper_bank, addr, value);
+                } else {
+                    self.stream.fm.write(self.upper_bank, addr, value);
+                }
+                if !self.upper_bank {
+                    match addr {
+                        0x24 => self.timer_a = (u16::from(value) << 2) | (self.timer_a & 3),
+                        0x25 => self.timer_a = (self.timer_a & !3) | u16::from(value & 3),
+                        0x26 => self.timer_b = value,
+                        0x27 => self.control(at, value),
+                        _ => {}
+                    }
+                }
+            }
+            1 | 3 => {} // mismatched bank
             _ => unreachable!("invalid YM2610 port"),
         }
     }
@@ -111,7 +149,7 @@ impl Ym {
         ]
     }
 
-    fn control(&mut self, value: u8) {
+    fn control(&mut self, at: u64, value: u8) {
         // Enable gates future flag setting, not IRQ delivery for latched flags.
         self.status &= !(value >> 4);
         self.enabled = (value >> 2) & 3;
@@ -119,7 +157,9 @@ impl Ym {
             if value & (1 << i) == 0 {
                 self.remaining[i] = 0;
             } else if self.remaining[i] == 0 {
-                self.remaining[i] = period;
+                // advance() will charge the entire instruction, but a new
+                // timer starts at its OUT callback, not at opcode fetch.
+                self.remaining[i] = period + (at - self.last);
             }
         }
     }
@@ -127,10 +167,6 @@ impl Ym {
     /// BurnTimerUpdate calls TimerA/BOver after ZetRun returns. The callback
     /// reloads from the completed instruction, not the ideal expiry time.
     pub(super) fn advance(&mut self, at: u64) {
-        self.update(at, true);
-    }
-
-    fn update(&mut self, at: u64, instruction_end: bool) {
         let elapsed = at - self.last;
         self.last = at;
         for (i, period) in self.periods().into_iter().enumerate() {
@@ -141,14 +177,12 @@ impl Ym {
             self.remaining[i] = if elapsed < left {
                 left - elapsed
             } else {
-                self.status |= self.enabled & (1 << i);
-                // The running interval survives preset changes. Only reloads
-                // use the new period, even across a long gap between accesses.
-                if instruction_end {
-                    period
-                } else {
-                    period - (elapsed - left) % period
+                if i == 0 {
+                    self.stream.flush_music(at);
+                    self.stream.fm.timer_a_over();
                 }
+                self.status |= self.enabled & (1 << i);
+                period
             };
         }
     }
@@ -162,9 +196,41 @@ impl Ym {
 mod tests {
     use super::Ym;
 
+    // Standalone device probes access the bus between completed instructions.
+    impl Ym {
+        fn read(&mut self, at: u64, port: u8) -> u8 {
+            self.advance(at);
+            self.input(port)
+        }
+
+        fn write(&mut self, at: u64, port: u8, value: u8) {
+            self.advance(at);
+            self.output(at, port, value);
+        }
+    }
+
     fn reg(ym: &mut Ym, at: u64, address: u8, value: u8) {
         ym.write(at, 0, address);
         ym.write(at, 1, value);
+    }
+
+    #[test]
+    fn adpcm_end_is_latched_by_stream_update_not_status_poll() {
+        let mut ym = Ym::new();
+        // Play ADPCM-A channel 0, one 256-byte page from the test ROM.
+        for address in [0x10, 0x18, 0x20, 0x28, 0] {
+            ym.write(0, 2, address);
+            ym.write(0, 3, u8::from(address == 0));
+        }
+        assert_eq!(ym.read(120_000, 2), 0);
+        // A bank mismatch and an AY write do not flush ADPCM.
+        ym.write(120_000, 1, 0);
+        reg(&mut ym, 120_000, 8, 7);
+        assert_eq!(ym.read(120_000, 2), 0);
+        reg(&mut ym, 120_000, 0x24, 1);
+        assert_eq!(ym.read(120_000, 2), 1);
+        reg(&mut ym, 120_000, 0x1c, 1);
+        assert_eq!(ym.read(120_000, 2), 0);
     }
 
     #[test]
@@ -263,6 +329,7 @@ mod tests {
         reg(&mut ym, 0, 0x26, 254);
         reg(&mut ym, 0, 0x27, 2);
         reg(&mut ym, 200, 0x26, 255);
+        ym.advance(2304); // first disabled overflow, reload with the new preset
         reg(&mut ym, 2500, 0x27, 10);
         assert_eq!(ym.read(3455, 0), 0);
         assert_eq!(ym.read(3456, 0), 2);
@@ -282,6 +349,7 @@ mod tests {
         reg(&mut ym, 0, 0x25, 3);
         reg(&mut ym, 0, 0x27, 5);
         let last = u64::MAX / 72 * 72;
+        ym.advance(last - 72);
         ym.write(last - 1, 1, 0x15);
         assert!(!ym.irq());
         assert_eq!(ym.read(last, 0), 1);

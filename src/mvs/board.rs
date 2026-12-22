@@ -43,7 +43,7 @@ pub struct Boundary {
 }
 
 /// Cold-boot main processor probe with the verification-only RTC epoch.
-/// No audio synthesis, memory card or persistence yet.
+/// No memory card or persistence yet.
 pub struct Boot {
     cpu: M68k,
     bus: MainBus,
@@ -71,6 +71,11 @@ impl Boot {
         (self.bus.program.graphics.width, &self.bus.video.pixels)
     }
 
+    /// Latest stereo segment at the verification profile's requested 48 kHz.
+    pub fn audio(&self) -> &[[i16; 2]] {
+        self.bus.sound.audio()
+    }
+
     /// Run a full 264-line interval, carrying excess cycles across boundaries.
     ///
     /// # Errors
@@ -95,7 +100,7 @@ impl Boot {
         }
         self.start += FRAME;
         self.bus.video.vblank(self.start);
-        self.bus.sound.sync(self.start);
+        self.bus.sound.finish(self.start);
         let (sound_cycles, sound_pc) = self.bus.sound.position();
         self.bus.calendar.advance(self.cpu.ticks);
         Ok(Boundary {
@@ -142,7 +147,10 @@ struct MainBus {
 impl MainBus {
     fn new(mut program: ProgramBus) -> Self {
         let width = program.graphics.width;
-        let sound = Sound::new(std::mem::take(&mut program.sound));
+        let sound = Sound::new(
+            std::mem::take(&mut program.sound),
+            std::mem::take(&mut program.samples),
+        );
         Self {
             sound,
             program,

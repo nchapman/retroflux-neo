@@ -27,7 +27,7 @@ variant, timing, peripherals and features the first two games miss.
 
 1. **Here — board diagnostics.** ROM-free SDK machine and export only.
    The [separate Rust diagnostic](PLAN.md#mvs-reset-probe) matches the MVS
-   pilots' RAM and pixels through the last step; no SDK or audio parity claim.
+   pilots' RAM, pixels and PCM through the last step; no SDK parity claim.
    Pinned MVS boot and [private pilot](suites/gameplay/README.md#frozen-private-diagnostic)
    verified on the RTC build. Pulse caught the expected mismatch.
 2. **Validate the board map.** The [pair ledger](docs/board-pairs.md)

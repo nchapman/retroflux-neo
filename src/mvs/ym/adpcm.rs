@@ -1,0 +1,467 @@
+//! YM2610 ROM playback for the single-V-region MVS pilots. Behavioral sources:
+//! libretro/FBNeo 88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab, src/burn/snd/
+//! fm.{c,h}, ymdeltat.{c,h}, burn_ym2610.cpp and drv/neogeo/neo_run.cpp.
+//! fm.c: Copyright (C) 2001, 2002, 2003 Jarek Burczynski (bujar at mame dot net)
+//! Copyright (C) 1998 Tatsuyuki Satoh , MultiArcadeMachineEmulator development
+//! Delta-T: Tatsuyuki Satoh, based on Hiromitsu Shioya's YM2610 emulator,
+//! improved by Jarek Burczynski; interpolation by ElSemi, EOS by Acho A. Tang.
+//! Retain LICENSE-FBNeo for full terms, notices and disclaimers (Team FB Neo
+//! © 2004–2025, Final Burn © 2001 Dave, MAME and contributors).
+
+// Default libretro FM interpolation: 8 MHz / 144 truncated to 55,555 Hz.
+// The resulting frequency base is 100000/99999. In Q16 the A increment
+// truncates to 21845 and every possible Delta-N still truncates to itself.
+const A_INCREMENT: u16 = 21845;
+const CENTER: u8 = 0xc0;
+
+pub(super) struct Adpcm {
+    rom: Vec<u8>,
+    voices: [Voice; 6],
+    attenuation: u8,
+    delta: Delta,
+    ended: u8,
+    masked: u8,
+}
+
+impl Adpcm {
+    pub(super) fn new(rom: Vec<u8>) -> Self {
+        let mut chip = Self {
+            rom,
+            voices: Default::default(),
+            attenuation: 0,
+            delta: Delta::default(),
+            ended: 0,
+            masked: 0,
+        };
+        chip.reset();
+        chip
+    }
+
+    pub(super) fn reset(&mut self) {
+        // YM2610ResetChip resets effective addresses, not the register bytes
+        // used by subsequent partial writes. Instrument attenuation survives too.
+        for voice in &mut self.voices {
+            *voice = Voice {
+                pages: voice.pages.reset(),
+                attenuation: voice.attenuation,
+                pan: CENTER,
+                ..Voice::default()
+            };
+        }
+        self.attenuation = 63;
+        self.delta = Delta {
+            pages: self.delta.pages.reset(),
+            rate_bytes: self.delta.rate_bytes,
+            pan: CENTER,
+            ..Delta::default()
+        };
+        self.ended = 0;
+        // Only Init, not ResetChip, initializes the Delta-T EOS enable.
+        self.masked &= 0x80;
+    }
+
+    pub(super) fn status(&self) -> u8 {
+        self.ended
+    }
+
+    pub(super) fn write(&mut self, upper: bool, addr: u8, value: u8) {
+        if !upper {
+            if addr == 0x1c {
+                self.masked = value;
+                self.ended &= !value;
+            } else {
+                self.delta.write(addr, value, self.rom.len());
+            }
+            return;
+        }
+        match addr {
+            0 => {
+                for (index, voice) in self.voices.iter_mut().enumerate() {
+                    if value & (1 << index) != 0 {
+                        voice.playing = value & 0x80 == 0 && voice.pages.start < self.rom.len();
+                        if voice.playing {
+                            voice.cursor = voice.pages.start * 2;
+                            voice.phase = 0;
+                            voice.predictor = 0;
+                            voice.index = 0;
+                        }
+                    }
+                }
+            }
+            1 => self.attenuation = !value & 63,
+            0x08..=0x2f => {
+                let Some(voice) = self.voices.get_mut(usize::from(addr & 7)) else {
+                    return;
+                };
+                if addr < 0x10 {
+                    voice.pan = value & CENTER;
+                    voice.attenuation = !value & 31;
+                } else {
+                    voice.pages.write(usize::from((addr - 0x10) / 8), value);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// One internal stereo frame, before clipping: A directly, Delta-T >> 9.
+    /// Add panned FM channels (each >> 1) before clamping the sum to i16.
+    pub(super) fn sample(&mut self) -> [i32; 2] {
+        let mut mix = [0; 2];
+        if self.delta.playing {
+            if let Some(level) = self.delta.sample(&self.rom) {
+                route(&mut mix, self.delta.pan, level >> 9);
+            } else {
+                self.delta.playing = false;
+                self.ended |= 0x80 & !self.masked;
+            }
+        }
+        for (index, voice) in self.voices.iter_mut().enumerate() {
+            if voice.playing {
+                if let Some(level) = voice.sample(&self.rom, self.attenuation) {
+                    route(&mut mix, voice.pan, level);
+                } else {
+                    voice.playing = false;
+                    self.ended |= (1 << index) & !self.masked;
+                }
+            }
+        }
+        mix
+    }
+}
+
+fn route(mix: &mut [i32; 2], pan: u8, level: i32) {
+    if pan & 0x80 != 0 {
+        mix[0] += level;
+    }
+    if pan & 0x40 != 0 {
+        mix[1] += level;
+    }
+}
+
+#[derive(Default, Clone, Copy)]
+struct Pages {
+    bytes: [u8; 4],
+    start: usize,
+    end: usize,
+}
+
+impl Pages {
+    fn reset(self) -> Self {
+        Self {
+            bytes: self.bytes,
+            ..Self::default()
+        }
+    }
+
+    fn write(&mut self, index: usize, value: u8) {
+        self.bytes[index] = value;
+        let [a, b, c, d] = self.bytes;
+        if index < 2 {
+            self.start = usize::from(u16::from_le_bytes([a, b])) << 8;
+        } else {
+            // Both engines test equality *before* decoding this byte.
+            self.end = (usize::from(u16::from_le_bytes([c, d])) << 8) | 255;
+        }
+    }
+}
+
+fn nibble(rom: &[u8], cursor: usize) -> Option<u8> {
+    let byte = *rom.get(cursor / 2)?;
+    Some(if cursor & 1 == 0 {
+        byte >> 4
+    } else {
+        byte & 15
+    })
+}
+
+fn difference(code: u8, step: i32) -> i32 {
+    let magnitude = (2 * i32::from(code & 7) + 1) * step / 8;
+    if code & 8 == 0 { magnitude } else { -magnitude }
+}
+
+#[derive(Default)]
+struct Voice {
+    pages: Pages,
+    playing: bool,
+    pan: u8,
+    attenuation: u8,
+    cursor: usize, // nibbles
+    phase: u16,
+    predictor: i32,
+    index: usize,
+}
+
+impl Voice {
+    const STEPS: [i32; 49] = {
+        let mut table = [0; 49];
+        let mut size = 16.0;
+        let mut i = 0;
+        while i < table.len() {
+            table[i] = size as i32;
+            size *= 1.1;
+            i += 1;
+        }
+        table
+    };
+
+    fn sample(&mut self, rom: &[u8], total: u8) -> Option<i32> {
+        let (phase, advance) = self.phase.overflowing_add(A_INCREMENT);
+        self.phase = phase;
+        if advance {
+            // The comparator ignores the bank nibble. Don't clamp A end to ROM.
+            if (self.cursor ^ (self.pages.end * 2)) & 0x1f_ffff == 0 {
+                return None;
+            }
+            // Fail closed if a malformed range runs off ROM (unchecked in fm.c).
+            let code = nibble(rom, self.cursor)?;
+            self.cursor += 1;
+            self.predictor += difference(code, Self::STEPS[self.index]);
+            // FBNeo tests *all* bits above bit 10, not just bit 11. Large
+            // negative excursions therefore differ from normal 12-bit wrap.
+            if !(0..2048).contains(&self.predictor) {
+                self.predictor |= !0xfff;
+            }
+            let change = [-1, -1, -1, -1, 2, 5, 7, 9][usize::from(code & 7)];
+            self.index = self.index.saturating_add_signed(change).min(48);
+        }
+        let loss = total + self.attenuation;
+        if loss >= 63 {
+            return Some(0);
+        }
+        let gain = 15 - i32::from(loss & 7);
+        Some(((self.predictor * gain) >> (1 + loss / 8)) & !3)
+    }
+}
+
+#[derive(Default)]
+struct Delta {
+    pages: Pages,
+    playing: bool,
+    repeat: bool,
+    pan: u8,
+    volume: i32,
+    rate_bytes: [u8; 2],
+    rate: u16,
+    phase: u16,
+    cursor: usize,
+    previous: i32,
+    predictor: i32,
+    step: i32,
+}
+
+impl Delta {
+    fn write(&mut self, addr: u8, value: u8, size: usize) {
+        match addr {
+            0x10 => {
+                // External ROM is forced; record and reset inhibit synthesis.
+                self.playing = value & 0xc1 == 0x80 && self.pages.start < size;
+                self.repeat = value & 0x10 != 0;
+                self.pages.end = self.pages.end.min(size.saturating_sub(1));
+                self.phase = 0;
+                self.restart();
+            }
+            0x11 => self.pan = value & CENTER,
+            0x12..=0x15 => self.pages.write(usize::from(addr - 0x12), value),
+            0x19..=0x1a => {
+                self.rate_bytes[usize::from(addr - 0x19)] = value;
+                self.rate = u16::from_le_bytes(self.rate_bytes);
+            }
+            0x1b => self.volume = i32::from(value),
+            _ => {}
+        }
+    }
+
+    fn restart(&mut self) {
+        self.cursor = self.pages.start * 2;
+        self.previous = 0;
+        self.predictor = 0;
+        self.step = 127;
+    }
+
+    fn sample(&mut self, rom: &[u8]) -> Option<i32> {
+        let (phase, advance) = self.phase.overflowing_add(self.rate);
+        self.phase = phase;
+        if advance {
+            if self.cursor / 2 >= rom.len() {
+                return None;
+            }
+            if self.cursor == self.pages.end * 2 {
+                if !self.repeat {
+                    return None;
+                }
+                self.restart(); // keep fractional phase, decode immediately
+            }
+            let code = nibble(rom, self.cursor)?;
+            self.cursor = (self.cursor + 1) & 0x1ff_ffff;
+            self.previous = self.predictor;
+            self.predictor = (self.predictor + difference(code, self.step)).clamp(-32768, 32767);
+            let factor = [57, 57, 57, 57, 77, 102, 128, 153][usize::from(code & 7)];
+            self.step = (self.step * factor / 64).clamp(127, 24576);
+        }
+        let weight = i32::from(phase);
+        let interpolated = self.previous * (65536 - weight) + self.predictor * weight;
+        Some((interpolated >> 16) * self.volume)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Adpcm;
+
+    fn advance(chip: &mut Adpcm, count: usize) -> [i32; 2] {
+        let mut last = [0; 2];
+        for _ in 0..count {
+            last = chip.sample();
+        }
+        last
+    }
+
+    fn delta(chip: &mut Adpcm, rate: u16, control: u8) {
+        let [lo, hi] = rate.to_le_bytes();
+        for (addr, value) in [
+            (0x14, 0),
+            (0x19, lo),
+            (0x1a, hi),
+            (0x1b, 255),
+            (0x10, control),
+        ] {
+            chip.write(false, addr, value);
+        }
+    }
+
+    #[test]
+    fn a_predictor_excursions_hold_and_relevel() {
+        let mut chip = Adpcm::new(vec![0x77; 256]);
+        chip.write(true, 1, 63);
+        chip.write(true, 0x20, 0);
+        chip.write(true, 0, 1);
+        assert_eq!(advance(&mut chip, 3), [0; 2]);
+        assert_eq!(chip.sample(), [224; 2]);
+        chip.write(true, 8, 0x97);
+        assert_eq!(chip.sample(), [112, 0]);
+        chip.write(true, 8, 0x5f);
+        assert_eq!(chip.sample(), [0, 224]);
+        for level in [740, 1980, 4912, 11856, -2468, -11364, 10460, -29156, -7328] {
+            assert_eq!(chip.sample(), [0, level]);
+            advance(&mut chip, 2);
+        }
+        chip.write(true, 0, 0x81);
+        assert_eq!(advance(&mut chip, 1600), [0; 2]);
+        assert_eq!(chip.status(), 0);
+    }
+
+    #[test]
+    fn all_six_a_voices_mix_unclipped_and_compare_only_low_twenty_address_bits() {
+        let mut chip = Adpcm::new(vec![0x77; 256]);
+        chip.write(true, 1, 63);
+        for channel in 0..6 {
+            chip.write(true, 0x28 + channel, 0x10);
+        }
+        chip.write(true, 0, 0x3f);
+        assert_eq!(advance(&mut chip, 16), [71136; 2]);
+        advance(&mut chip, 1533 - 16);
+        assert_eq!(chip.status(), 0);
+        assert_eq!(chip.sample(), [0; 2]);
+        assert_eq!(chip.status(), 0x3f);
+        chip.write(true, 0, 0x3f);
+        assert_eq!(chip.status(), 0x3f);
+        chip.write(false, 0x1c, 0x25);
+        assert_eq!(chip.status(), 0x1a);
+        advance(&mut chip, 1534);
+        chip.write(false, 0x1c, 0);
+        assert_eq!(chip.status(), 0x1a);
+    }
+
+    #[test]
+    fn delta_high_nibble_first_signed_interpolation_and_clamped_end() {
+        let mut chip = Adpcm::new(vec![0x7f, 0x08, 0x5d, 0x2a, 0xff]);
+        delta(&mut chip, 0x8000, 0x80);
+        chip.write(false, 0x11, 0x40);
+        for level in [
+            0, 0, 59, 118, -23, -165, -142, -120, -140, -160, 36, 232, -81, -393, -167, 60,
+        ] {
+            assert_eq!(chip.sample(), [0, level]);
+        }
+        chip.sample();
+        assert_eq!(chip.status(), 0);
+        assert_eq!(chip.sample(), [0; 2]);
+        assert_eq!(chip.status(), 0x80);
+        chip.write(false, 0x10, 1);
+        assert_eq!(chip.status(), 0x80);
+    }
+
+    #[test]
+    fn delta_loop_restarts_predictor_without_discarding_phase() {
+        let mut chip = Adpcm::new(vec![0x77; 256]);
+        delta(&mut chip, 0xffff, 0x90);
+        assert_eq!(advance(&mut chip, 511), [16319; 2]);
+        assert_eq!(chip.sample(), [117; 2]);
+        assert_eq!(chip.status(), 0);
+        chip.write(false, 0x10, 0x81);
+        assert_eq!(advance(&mut chip, 600), [0; 2]);
+        assert_eq!(chip.status(), 0);
+    }
+
+    #[test]
+    fn reset_restores_only_a_flags_and_preserves_partial_rate_writes() {
+        let mut chip = Adpcm::new(vec![0x77; 256]);
+        delta(&mut chip, 0x8000, 0x80);
+        chip.write(false, 0x1c, 0xff);
+        chip.reset();
+        chip.write(true, 0, 0x3f);
+        chip.write(false, 0x19, 0);
+        chip.write(false, 0x10, 0x80);
+        advance(&mut chip, 4);
+        assert_eq!(chip.status(), 0x3f);
+        chip.write(false, 0x1c, 0);
+        chip.write(false, 0x10, 0x80);
+        chip.sample();
+        assert_eq!(chip.status(), 0x3f);
+        chip.sample();
+        assert_eq!(chip.status(), 0xbf);
+        chip.reset();
+        assert_eq!(chip.status(), 0);
+    }
+
+    #[test]
+    fn reset_drops_effective_a_addresses_but_keeps_page_bytes_and_level() {
+        let mut rom = vec![0; 512];
+        rom[256] = 0x70;
+        let mut chip = Adpcm::new(rom);
+        chip.write(true, 8, 0x97);
+        chip.write(true, 0x10, 1);
+        chip.write(true, 0x20, 1);
+        chip.reset();
+        chip.write(true, 0, 1);
+        advance(&mut chip, 4);
+        assert_eq!(chip.status(), 1);
+        chip.write(true, 1, 63);
+        chip.write(true, 0x18, 0);
+        chip.write(true, 0x28, 0);
+        chip.write(true, 0, 1);
+        assert_eq!(advance(&mut chip, 4), [112; 2]);
+    }
+
+    #[test]
+    fn both_engines_read_the_same_page_and_ignore_unmapped_starts() {
+        let mut rom = vec![0; 512];
+        rom[256] = 0x7f;
+        let mut chip = Adpcm::new(rom);
+        chip.write(true, 1, 63);
+        chip.write(true, 0x10, 1);
+        chip.write(true, 0x20, 1);
+        chip.write(true, 0, 1);
+        chip.write(false, 0x12, 1);
+        delta(&mut chip, 0x8000, 0xa0);
+        chip.write(false, 0x14, 1);
+        chip.write(false, 0x11, 0x80);
+        assert_eq!(advance(&mut chip, 4), [342, 224]);
+        chip.write(true, 0x10, 2);
+        chip.write(true, 0, 1);
+        chip.write(false, 0x12, 2);
+        chip.write(false, 0x10, 0xa0);
+        assert_eq!(advance(&mut chip, 1600), [0; 2]);
+        assert_eq!(chip.status(), 0);
+    }
+}

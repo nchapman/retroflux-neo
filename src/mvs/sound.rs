@@ -11,13 +11,13 @@ pub(super) struct Sound {
 }
 
 impl Sound {
-    pub(super) fn new(mut rom: Vec<u8>) -> Self {
+    pub(super) fn new(mut rom: Vec<u8>, samples: Vec<u8>) -> Self {
         // The M1 chip occupies the beginning of a zero-filled cartridge ROM
         // allocation. A bank beyond the chip is not a wrap to bank zero.
         rom.resize(0x80000, 0);
         let mut cpu = Z80::default();
         cpu.reset();
-        let mut ym = Ym::new();
+        let mut ym = Ym::with_rom(samples);
         ym.reset(0);
         let bus = Ports {
             rom,
@@ -43,6 +43,15 @@ impl Sound {
             self.cpu.step(&mut self.bus);
             self.bus.ym.advance(self.cpu.ticks);
         }
+    }
+
+    pub(super) fn finish(&mut self, main_cycles: u64) {
+        self.sync(main_cycles);
+        self.bus.ym.finish(main_cycles / 3);
+    }
+
+    pub(super) fn audio(&self) -> &[[i16; 2]] {
+        self.bus.ym.audio()
     }
 
     pub(super) fn remap(&mut self, at: u64) {
@@ -103,14 +112,14 @@ impl Bus for Ports {
         }
     }
 
-    fn input(&mut self, at: u64, port: u16) -> u8 {
+    fn input(&mut self, _at: u64, port: u16) -> u8 {
         let [lo, hi] = port.to_le_bytes();
         match lo {
             0 => {
                 self.pending = false;
                 self.latch
             }
-            4..=6 => self.ym.read(at, lo - 4),
+            4..=6 => self.ym.input(lo - 4),
             8..=11 => {
                 let bank = usize::from(lo - 8);
                 self.banks[bank] = (usize::from(hi) << (11 + bank)) & 0x3ffff;
@@ -123,7 +132,7 @@ impl Bus for Ports {
     fn output(&mut self, at: u64, port: u16, value: u8) {
         match port as u8 {
             0 => self.latch = 0,
-            4..=7 => self.ym.write(at, port as u8 & 3, value),
+            4..=7 => self.ym.output(at, port as u8 & 3, value),
             8 => self.nmi_enabled = true,
             0x18 => self.nmi_enabled = false,
             0x0c => self.reply = value,
@@ -138,7 +147,10 @@ mod tests {
 
     #[test]
     fn banks_switch_independently_on_input_and_remap_to_linear_rom() {
-        let mut sound = Sound::new((0..0x20000).map(|i| (i >> 11) as u8).collect());
+        let mut sound = Sound::new(
+            (0..0x20000).map(|i| (i >> 11) as u8).collect(),
+            vec![0; 256],
+        );
         for (i, start) in INITIAL_BANKS.into_iter().enumerate() {
             let bus = &mut sound.bus;
             assert_eq!(bus.read(0, start as u16), (start >> 11) as u8);
@@ -155,8 +167,29 @@ mod tests {
     }
 
     #[test]
+    fn port_instruction_finishes_before_timer_delivery_and_reload() {
+        // Sixteen NOPs and an IN cross the 72-cycle Timer A deadline.
+        let mut rom = vec![0; 32];
+        rom[16..20].copy_from_slice(&[0xdb, 4, 0xd3, 12]);
+        let mut sound = Sound::new(rom, vec![0; 256]);
+        for (address, value) in [(0x24, 255), (0x25, 3), (0x27, 5)] {
+            sound.bus.output(0, 4, address);
+            sound.bus.output(0, 5, value);
+        }
+        sound.sync(75 * 3);
+        assert!(sound.bus.irq());
+        sound.bus.output(75, 5, 0x15);
+        assert_eq!(sound.reply(86 * 3), 0);
+        // Reload from 75, not 72. NOPs land at 146 then 150.
+        sound.sync(146 * 3);
+        assert!(!sound.bus.irq());
+        sound.sync(150 * 3);
+        assert!(sound.bus.irq());
+    }
+
+    #[test]
     fn pending_masks_reply_until_command_read_not_clear() {
-        let mut sound = Sound::new(Vec::new());
+        let mut sound = Sound::new(Vec::new(), vec![0; 256]);
         sound.bus.output(0, 12, 0xaa);
         sound.command(0, 0x12);
         assert_eq!(sound.reply(0), 0x2a);
@@ -173,7 +206,7 @@ mod tests {
         rom[..6].copy_from_slice(&[0x31, 0xff, 0xff, 0xd3, 8, 0x76]);
         // IN A,($00); XOR $55; OUT ($0c),A; RETN
         rom[0x66..0x6e].copy_from_slice(&[0xdb, 0, 0xee, 0x55, 0xd3, 12, 0xed, 0x45]);
-        let mut sound = Sound::new(rom);
+        let mut sound = Sound::new(rom, vec![0; 256]);
         sound.command(75, 0x91);
         assert_eq!(sound.position().0, 25);
         assert_eq!(sound.reply(77), 0);

@@ -35,6 +35,7 @@ pub struct ProgramBus {
     set: &'static str,
     cart: Vec<u8>,
     sound: Vec<u8>,
+    samples: Vec<u8>,
     graphics: video::Graphics,
     bios: Vec<u8>,
     board_vectors: bool,
@@ -52,8 +53,15 @@ impl ProgramBus {
             return Err(format!("{}: unexpected parent member count", set.id));
         }
         let sound = game.read(set.sound)?;
+        // Both boards share the V region between A and Delta-T. NeoLoadADPCM
+        // places chips at V1 strides, leaving the short final socket padded.
+        let stride = set.samples[0].size;
+        let mut samples = vec![0; set.samples.len() * stride];
+        for (slot, &member) in samples.chunks_exact_mut(stride).zip(set.samples) {
+            slot[..member.size].copy_from_slice(&game.read(member)?);
+        }
         let cart = game
-            .program(set.program, set.samples, false)
+            .read(set.program)
             .map_err(|e| format!("{}: {e}", set.id))?;
         let mut board = Archive::open(firmware).map_err(|e| format!("neogeo.zip: {e}"))?;
         let bios = board.program(catalog::MVS_EUR, &[catalog::SM1], false)?;
@@ -74,6 +82,7 @@ impl ProgramBus {
             cart,
             bios,
             sound,
+            samples,
             graphics,
         ))
     }
@@ -84,6 +93,7 @@ impl ProgramBus {
         mut cart: Vec<u8>,
         bios: Vec<u8>,
         sound: Vec<u8>,
+        samples: Vec<u8>,
         graphics: video::Graphics,
     ) -> Self {
         if matches!(placement, Placement::ExchangeHalves) {
@@ -97,6 +107,7 @@ impl ProgramBus {
             set,
             cart,
             sound,
+            samples,
             graphics,
             bios,
             board_vectors: true,
