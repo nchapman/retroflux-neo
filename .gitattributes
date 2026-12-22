@@ -1,0 +1,2 @@
+# Preserve the upstream mixed-encoding notice byte-for-byte, including whitespace.
+/LICENSE-FBNeo -text -diff

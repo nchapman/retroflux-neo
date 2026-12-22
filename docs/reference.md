@@ -161,6 +161,26 @@ and each relevant file. This summary does not replace the license.
 avoids obligations. Resolve applicable terms, compatibility and authorization
 before deriving code or distributing anything; do not publish from this setup.
 
+## Reset diagnostic provenance
+
+The private source/build tree is read-only for port development. The
+[verbatim FBNeo license](../LICENSE-FBNeo) at the revision above covers
+the upstream notices, including Team FB Neo © 2004–2025, Final Burn ©
+2001 Dave and the MAME notices. Preserve the original file bytes.
+This is a local, noncommercial diagnostic, not distribution clearance.
+
+- `src/catalog.rs`: factual sizes and CRCs checked against
+  `d_neogeo.cpp` (the two parent definitions and board indices 0, 37, 38).
+- `src/mvs.rs`: independent Rust layout and bus logic informed by
+  `neogeo.cpp` (`NeoLoadCode`), `neo_run.cpp` (code-size rounding,
+  `NeoMapActiveCartridge`, `NeoUpdateVector`, `MapVectorTable`, `WriteIO2`),
+  `burn_memory.cpp` (zeroed allocation) and `cpu/m68k/m68kcpu.c`
+  (`m68k_pulse_reset`, stack before PC). No processor source imported.
+- `src/media.rs`: ZIP reading via the MIT-licensed Rust `zip` crate.
+  No FBNeo archive library, source tree or binary is linked. No upstream
+  source modifications for this diagnostic. Review notices anew before
+  extracting code or distributing builds.
+
 ## Source map (paths under `src/`)
 
 - `burn/drv/neogeo/d_neogeo.cpp`: `BurnDrvMslug` is Nazca's 1996 parent

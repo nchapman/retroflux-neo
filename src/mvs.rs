@@ -1,0 +1,137 @@
+//! MVS reset bus probe for the two reviewed parent sets. No instruction execution.
+//!
+//! Behavioral reference: FBNeo 88e7f4a5, NeoLoadCode, NeoUpdateVector,
+//! MapVectorTable and NeoMapActiveCartridge. See docs/reference.md for terms.
+
+use crate::catalog::{self, Placement};
+use crate::media::Archive;
+
+const BANK: usize = 0x100000;
+const BIOS_BASE: u32 = 0xc00000;
+const VECTOR_BYTES: u32 = 0x80;
+
+/// 68000 registers and first instruction word observed on the reset bus.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ResetFetch {
+    /// Parent set ID from the validated cartridge, not the archive filename.
+    pub set: &'static str,
+    /// Initial supervisor stack pointer.
+    pub stack: u32,
+    /// Initial program counter.
+    pub pc: u32,
+    /// Word fetched from the initial PC. Not decoded or executed.
+    pub word: u16,
+}
+
+/// Diagnostic view of one slot's program and vector mapping, not a playable core.
+pub struct ProgramBus {
+    set: &'static str,
+    cart: Vec<u8>,
+    bios: Vec<u8>,
+    board_vectors: bool,
+}
+
+impl ProgramBus {
+    /// Check all required streams and assemble the CPU-visible program regions.
+    ///
+    /// # Errors
+    /// Rejects unsupported, incomplete, ambiguous or corrupt pilot media.
+    pub fn load(parent: &[u8], firmware: &[u8]) -> Result<Self, String> {
+        let mut game = Archive::open(parent).map_err(|e| format!("parent: {e}"))?;
+        let set = catalog::identify(&game)?;
+        let cart = game
+            .program(set.program, set.other, true)
+            .map_err(|e| format!("{}: {e}", set.id))?;
+        let bios = Archive::open(firmware)
+            .and_then(|mut archive| archive.program(catalog::MVS_EUR, catalog::BOARD_ROMS, false))
+            .map_err(|e| format!("neogeo.zip: {e}"))?;
+        Ok(Self::assemble(set.id, set.placement, cart, bios))
+    }
+
+    fn assemble(set: &'static str, placement: Placement, mut cart: Vec<u8>, bios: Vec<u8>) -> Self {
+        if matches!(placement, Placement::ExchangeHalves) {
+            let half = cart.len() / 2;
+            cart.rotate_left(half);
+        }
+        // FBNeo rounds the allocation up before choosing the mapping. A 512 KiB
+        // P1 has a zero-filled upper half, not a second copy of its first half.
+        cart.resize(cart.len().next_multiple_of(BANK), 0);
+        Self {
+            set,
+            cart,
+            bios,
+            board_vectors: true,
+        }
+    }
+
+    /// Restore the board vector latch and sample the two vectors and first word.
+    ///
+    /// # Errors
+    /// Returns an error on an odd PC or a fetch outside the modeled ROMs.
+    pub fn reset_fetch(&mut self) -> Result<ResetFetch, String> {
+        self.board_vectors = true;
+        let stack = self.vector(0)?;
+        let pc = self.vector(4)?;
+        let word = self
+            .read_word(pc)
+            .ok_or("invalid reset instruction address")?;
+        Ok(ResetFetch {
+            set: self.set,
+            stack,
+            pc,
+            word,
+        })
+    }
+
+    fn vector(&self, address: u32) -> Result<u32, String> {
+        let high = self.read_word(address).ok_or("missing vector high word")?;
+        let low = self
+            .read_word(address + 2)
+            .ok_or("missing vector low word")?;
+        Ok(u32::from(high) << 16 | u32::from(low))
+    }
+
+    /// Read an aligned 68000 ROM word. Unmodeled addresses return `None`.
+    pub fn read_word(&self, address: u32) -> Option<u16> {
+        let address = address & 0xffffff;
+        if address & 1 != 0 {
+            return None;
+        }
+        // Only the first 128 bytes trade places; the rest of both pages stay put.
+        let (region, offset) = match address {
+            0..VECTOR_BYTES if self.board_vectors => (&self.bios, address as usize),
+            0..=0x0fffff => (&self.cart, address as usize),
+            0x200000..=0x2fffff => {
+                let bank = if self.cart.len() > BANK { BANK } else { 0 };
+                (&self.cart, bank + (address as usize - 0x200000))
+            }
+            BIOS_BASE..=0xc7ffff => {
+                let offset = address - BIOS_BASE;
+                if self.board_vectors && offset < VECTOR_BYTES {
+                    (&self.cart, offset as usize)
+                } else {
+                    (&self.bios, offset as usize)
+                }
+            }
+            _ => return None,
+        };
+        // P1 and SP1 dumps store the low byte of each 68000 word first.
+        Some(u16::from_le_bytes([
+            *region.get(offset)?,
+            *region.get(offset + 1)?,
+        ]))
+    }
+
+    /// Write a vector-select strobe. Returns false for unmodeled registers.
+    pub fn write_byte(&mut self, address: u32, _value: u8) -> bool {
+        match address & 0xff001f {
+            0x3a0003 => self.board_vectors = true,
+            0x3a0013 => self.board_vectors = false,
+            _ => return false,
+        }
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,7 +1,13 @@
 //! Native SDK adapter for the synthetic machine.
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "diagnostics")]
+mod catalog;
 mod machine;
+#[cfg(feature = "diagnostics")]
+mod media;
+#[cfg(feature = "diagnostics")]
+pub mod mvs;
 #[cfg(feature = "profile")]
 pub mod profile;
 

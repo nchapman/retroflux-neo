@@ -25,10 +25,16 @@ publish.workspace = true
 name = "native_retroflux_neo"
 
 [features]
-diagnostics = ["dep:retroflux-trace"]
+diagnostics = ["dep:retroflux-trace", "dep:zip"]
 profile = []
 
+[[example]]
+name = "mvs_reset"
+test = true
+required-features = ["diagnostics"]
+
 [dependencies]
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"], optional = true }
 retroflux-state.workspace = true
 retroflux-trace = { workspace = true, optional = true }
 retroflux-sdk.workspace = true

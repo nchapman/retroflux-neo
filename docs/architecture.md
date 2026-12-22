@@ -4,7 +4,9 @@
 Keep the native SDK and libretro entry points in this repository. Share the
 loader and actual devices, not a universal machine loop. Start with MVS and
 use CPS-1 as the first independent test of the design. No board is implemented
-yet; the [roadmap](../ROADMAP.md) tracks reference coverage, not Rust support.
+yet. A [diagnostic reset bus](../PLAN.md#mvs-reset-probe) checks the first
+fetch separately. The [roadmap](../ROADMAP.md) tracks reference coverage,
+not Rust support.
 
 ## Where to draw the boundaries
 
@@ -136,9 +138,15 @@ the selected backends. Specific incompatibilities to test:
 - Its Z80 multiplies cycles by 15 and assumes Sega drives `0xff` on interrupt
   acknowledge. Check vector selection, EI delay, HALT, NMI and port timestamps.
 
-First run generated instruction/bus traces against both policies. If the
-semantics and [file-specific terms](reference.md#terms-before-implementation-or-redistribution)
-permit, extract shared processor code behind separate timing/bus policies in
+**Do not extract a CPU yet.** Before sharing any source, require a written
+per-file rights review covering the original CPU, GX changes, notices,
+source availability and intended distribution. In particular, the Z80
+notice includes noncommercial terms and a retroactive terms-change clause.
+Before wiring a CPU to a board, compare generated instruction/bus traces
+against both policies, including interrupt acknowledge and budget overrun.
+Common Musashi ancestry alone does not establish equivalent timing.
+
+If both gates pass, extract shared processor code behind timing/bus policies in
 small, independently pinned guest libraries. Keep Genesis's existing policy
 and replay it unchanged. Otherwise implement the differing behavior inside
 Neo with the same decoder toolkit. Don't depend on the whole Genesis core,

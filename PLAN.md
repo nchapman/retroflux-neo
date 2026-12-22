@@ -12,7 +12,29 @@ CPU reuse decisions and implementation gates across the first families.
 
 Match the pinned software FBNeo core, including its quirks, from cold boot
 through a reviewed event. Follow [port verification](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/docs/port-verification.md).
-This milestone prepares recording only. The synthetic bar rejects games.
+The synthetic SDK fixture still rejects games.
+
+### MVS reset probe
+
+With authorized files from the [two pilots](suites/gameplay/README.md),
+run once for each parent. Use the reviewed parent and firmware hashes;
+member CRC checks identify a layout, not a trusted archive.
+
+```sh
+mise exec -- cargo run --locked --release --features diagnostics --example mvs_reset -- "$PARENT" "$BIOS"
+```
+
+The diagnostic validates the complete parent and the three required board
+members, assembles the 68000 program and checks reset SSP, PC and first fetch.
+Both private parents reached the Europe/Asia v6 BIOS entry. It does **not**
+execute that instruction, render a frame or run through the SDK adapters.
+Only the selected BIOS payload is backed; the rest of the BIOS aperture and
+non-ROM devices are not modeled yet. No game data is written.
+
+Next: compare generated CPU timing traces and complete the
+[CPU reuse gates](docs/architecture.md#timing-and-cpu-reuse) before wiring
+a processor. Exercise a generated fixture across both adapters before
+enabling game content. Keep the fixed RTC epoch verification-only.
 
 ### Metal Slug pilot handoff
 
