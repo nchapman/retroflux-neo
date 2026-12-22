@@ -50,6 +50,30 @@ mise run lab -- suite run "$d/lock.json" --reference "$ORACLE" --candidate "$ORA
   --firmware "neogeo.zip=$BIOS" "${self[@]}" --verbose-core-logs
 ```
 
+## Second MVS diagnostic: Puzzle Bobble
+
+Use the same offline command above with `d=.retroflux/trials/puzzle-pilot-01`.
+The isolated `pbobblen` parent matched all 13 members of the pinned
+`BurnDrvPbobblen` definition. Same BIOS, RTC verification build and core
+options as Metal Slug; 320×224 rather than 304×224.
+
+The approved model selected Start after two credits. Round 1 appeared at
+936. Most decisions were idle; do not attribute the automatic shots or
+score to model skill. Decision 121 selected right + B. At frame 4,335 the
+red bubble is in flight and aim is rotating right; at 4,356 it has attached
+below a green bubble. No round clear claimed.
+
+Inspection, freeze and offline self-comparison passed through all 4,608
+steps (3,885 distinct video observations; 1 matched, 0 differing, 0 blocked).
+Seven additional fresh launches with varied local time offsets matched every
+step of video, audio, AV metadata and system RAM. This completes the initial
+MVS reference pair, not the implementation or an acceptance suite.
+
+- Parent SHA-256: `fe120e71d02c89e94a2c780853baaa0232d296aaea1836f968cb965aca045838`
+- Input SHA-256: `0e67938048950206fef0663d88ce0f74b1fc61180136393d302b65e4f706c96c`
+- Lock SHA-256: `2905e46abfeb3637caa17d6d3ef48fd187322d85be5dd6fb9e15c21ecba9ac93`
+- Lab suite checksum: `d5c68499e0f9f2ae14ef94a599e99c3f02a6caa4c59cb5d2688bd92070191620`
+
 ## Why the stock trials stopped
 
 Neither attempt produced an input file. Do not inspect, freeze or promote

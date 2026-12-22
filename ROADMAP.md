@@ -1,18 +1,39 @@
 # Roadmap
 
-Target FBNeo's arcade hardware families in this repository. Neo Geo is
-the first family under test. A second MVS title adds game coverage, not
-another board family.
+Target FBNeo's arcade hardware families in this repository. Start with
+**two distinct games per hardware family** before adding depth. Use the
+first for power-on and initial implementation, the second to catch
+title-specific assumptions. Freeze and verify each reference independently.
+Don't wait for the whole collection before starting a board.
+
+## First pairs
+
+| Hardware | First game | Second game | Reference status |
+| --- | --- | --- | --- |
+| Neo Geo MVS | Metal Slug | Puzzle Bobble | Two frozen diagnostics; no candidate parity |
+| CPS-1 | Final Fight | Street Fighter II | Next; archive metadata checked |
+| CPS-2 | Alien vs. Predator | Street Fighter Alpha 3 | Archive metadata checked |
+| CPS-3 | Red Earth | Street Fighter III: Third Strike | Archive metadata checked |
+
+The next three pairs matched the pinned arcade DAT by size and CRC in the
+ZIP directories, not by boot or replay. Before recording, confirm the
+driver, parent, BIOS and control layout. Inspect and replay the first game
+before starting the second. Use distinct parent titles, not regional sets.
+When only one title is available, record the gap rather than filling it
+with a game from unrelated hardware. Broaden coverage later by board
+variant, timing, peripherals and features the first two games miss.
+
+## Work plan
 
 1. **Here — recording preparation.** ROM-free SDK machine and export only.
    Pinned MVS boot and [private pilot](suites/gameplay/README.md#frozen-private-diagnostic)
    verified on the RTC build. Pulse caught the expected mismatch.
-2. **Map board coverage.** Match authorized sets against the pinned FBNeo
-   driver definitions, including parent and BIOS dependencies, hardware flags,
-   initialization paths and shared devices. Track missing sets and untested
-   variants. Select a non-MVS pilot from a different family, such as CPS-1,
-   before expanding the MVS campaign. Verify each family's cold starts,
-   controls, gameplay event and exact offline replay independently.
+2. **Validate the board map.** The private first pass matched 585 game
+   ZIP names and one BIOS to the pinned arcade DAT. It proposes 81 pairs
+   and leaves 150 singleton groups. These are planning groups, **not** a
+   hardware count. Review FBNeo hardware flags and shared driver files
+   against initialization paths, CPU maps and devices. Split or merge
+   groups accordingly. Do not treat a manufacturer or misc flag as a board.
 3. **Qualify MVS coverage.** Have another reviewer reproduce the frozen
    diagnostic offline. Enemy defeat and scrolling beyond the bridge crate
    remain uncovered. Require fresh authorization for further model play.
