@@ -1,11 +1,43 @@
 # MVS recording runbook
 
-**Status: blocked before recording.** `mise run lab -- suite list` should
+**Blocked: clock-dependent replay.** `mise run lab -- suite list` should
 show this project and no suites. `doctor:public` intentionally fails on an
 empty selection; a preset isn't acceptance. Check first for an existing
 approved lock and exact inputs. If found, skip generation and replay offline.
 The [SDK and Lab](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/docs/projects.md)
 are pinned to `b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032`.
+
+## Why generation stopped
+
+Neither attempt produced an input file. Do not inspect, freeze or promote
+the partial logs. There is no Mission 1 event to label.
+
+- `mvs-pilot-01`: resumed checkpoint preview differed in video at frame 17.
+- `mvs-pilot-02`: standalone playtest with the same preset and approved
+  model, `--preview replay --preview-jobs 8`. After 52 decisions (832 steps),
+  Lab rejected the power-on prefix at frame 514. Offline replay of the
+  logged inputs showed one credit at 512, Start consuming it at 513, then
+  How to Play at 528 and still at 832. This is not controlled combat.
+
+The pinned Lab did not identify the failing channel for the second attempt.
+Offline probes replayed only those logged decisions in fresh workers. All
+240 ordinary repeats matched the baseline video, audio and AV metadata.
+Varying worker-local time offsets reproduced **audio** drift in 9 of 120
+runs: 56 differing frames, first at 514 and last at 777, with identical
+video and AV metadata. This reproduces the frame, not proof of the original
+channel. A separate RAM probe found the first difference at frames 670,
+609, 550 and 490 for launches near local seconds 49, 50, 51 and 52
+respectively. At 490 only system RAM byte `0xf2fa` differed (`86` vs
+`8c` hex); audio diverged at 514. See the [clock source](../../docs/reference.md).
+A clean short boot or a favorable launch time is not a fix.
+
+Before another trial, isolate rollover with a generated guest and follow
+[RTC verification](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/docs/rtc-verification.md).
+Keep any controlled-clock experiment separately identified and approved.
+Verify across rollover with all channels, and address checkpoint previews
+or explicitly use power-on replay. The pinned project generator does not
+expose that preview switch. Pulse self-replay passed both synthetic cases;
+the stride-2 negative control caught pixel (1, 0) at frame 2 as expected.
 
 ## Gates before authorizing a trial
 
@@ -27,11 +59,11 @@ are pinned to `b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032`.
    mise run lab -- firmware --firmware "neogeo.zip=$BIOS"
    ```
 
-   Merge the returned top-level `firmware` object (size + BLAKE3) into
+   Check the returned `firmware` object (size + BLAKE3) against
    [presets/mvs.json](presets/mvs.json). A local mapping alone **does not**
    stage a file. Lab gives each worker a clean save directory and a fresh
-   system directory with only pinned firmware. Then activate `[reference]`
-   in `retroflux.toml` with the real library SHA-256. Never use a source hash,
+   system directory with only pinned firmware. Check `[reference]`
+   in `retroflux.toml` against the real library SHA-256. Never use a source hash,
    placeholder or digest of an untrusted download. Review both pins together.
 4. Confirm real boot rather than an FBNeo error screen, `mslug` driver,
    `sp-s3.sp1` selected, no fallback, fresh NVRAM, default DIPs and P1
@@ -49,7 +81,7 @@ reports, locks and recordings private. In Bash, with the reviewed local file:
 
 ```bash
 lab() { mise run lab -- --local retroflux.local.toml "$@"; }
-trial=mvs-pilot-01
+trial=mvs-pilot-03
 d=.retroflux/trials/$trial
 lab suite generate --mode mvs --trial "$trial" --case mslug-mission1 \
   --player model --endpoint "${DECISION_URL:?approved endpoint required}"

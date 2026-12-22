@@ -1,9 +1,9 @@
 # Retroflux Neo — Arcade (FBNeo)
 
 First target: **Neo Geo MVS**, one slot, Europe/Asia. The [Metal Slug
-pilot](suites/gameplay/README.md) is a recording preset, not a recording.
-The reference source is pinned; the binary and BIOS are not. No frozen
-suite or emulator parity yet. See the [plan](PLAN.md), [upstream notices](docs/reference.md)
+pilot](suites/gameplay/README.md) is blocked by clock-dependent replay.
+The reference source, macOS arm64 binary and BIOS archive are pinned.
+There is no recording, frozen suite or emulator parity yet. See the [plan](PLAN.md), [upstream notices](docs/reference.md)
 and [roadmap](ROADMAP.md).
 
 **Level 0:** a synthetic moving bar and stereo tone, not a system emulator.

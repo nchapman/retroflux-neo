@@ -1,9 +1,9 @@
 # Roadmap
 
 1. **Here — recording preparation.** ROM-free SDK machine and export only.
-   One source-reviewed MVS configuration and pilot preset. No gameplay yet.
-2. **Qualify one reference.** Review rights, build and archive identities.
-   Verify BIOS selection, Classic controls and repeatable fresh starts.
+   Pinned MVS boot verified. Clock-dependent replay blocks the pilot.
+2. **Qualify one reference.** Resolve [clock drift](suites/gameplay/README.md)
+   and verify repeatable fresh starts before another authorized trial.
    Record one authorized model pilot; inspect, watch, label, freeze and
    self-compare. Require independent offline replay and a known mismatch
    check on the SDK's synthetic Pulse fixture before expanding coverage.

@@ -7,6 +7,25 @@ core, ROMs or firmware are included. A commit identifies source, not a build.
 Use the software libretro core from this revision, not RetroArch behavior,
 an arbitrary nightly, another arcade emulator or hardware as the oracle.
 
+## Private reference build
+
+The [binary pin](../retroflux.toml) identifies a local arm64 Mach-O dylib
+built on macOS 27.0.1 with Apple clang 21.0.0 (clang-2100.5.3.3). From a
+fresh, unmodified checkout of the revision above, run `make -j12` in
+`src/burner/libretro/` (default Darwin `osx` target, full driver set, release
+flags from that Makefile, no overrides). Use `fbneo_libretro.dylib`. The
+`SUBSET=neogeo` experiment failed to link against the full driver table and
+was not used. A rebuild is not authorized just because the revision matches:
+check the SHA-256 before executing it. Keep the upstream notices with the
+private checkout; this repository distributes neither build nor archives.
+
+The full build selected `mslug` and logged `sp-s3.sp1` (CRC32 `91b64be3`)
+without fallback. With default DIPs and the [preset](../suites/gameplay/presets/mvs.json)
+it reported 304×224, 4:3, 59.18 Hz, 65,536 bytes of system RAM and 811 stereo
+sample frames per step (47,994.98 Hz effective for the requested 48 kHz).
+Two fresh boot probes with different time zones agreed on the four channels
+for 360 steps. This is evidence about that window, not a fixed RTC.
+
 ## Terms before implementation or redistribution
 
 `LICENSE.md` points at a moving branch. Review the pinned

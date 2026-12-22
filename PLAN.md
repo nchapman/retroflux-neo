@@ -11,8 +11,8 @@ This milestone prepares recording only. The synthetic bar rejects games.
   cabinets, unusual peripherals, multiplayer, cheats and patches. Port
   maintainer reviews scope and pin changes; independent replay reviewer pending.
 - **Reference:** libretro/FBNeo `88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab`.
-  [Source map and license constraints](docs/reference.md). Binary SHA-256,
-  host, compiler, flags and build notices pending; no binary authorized.
+  [Source map and license constraints](docs/reference.md). [Private build pin](retroflux.toml)
+  for macOS arm64 only; no redistribution.
 - **Start:** Europe/Asia v6 MVS BIOS, clean storage, card disabled, default
   DIPs, Classic P1, P2 idle. [Preset](suites/gameplay/presets/mvs.json)
   requests normal CPU speed, native refresh, no fixed skip, 48 kHz audio.
@@ -27,13 +27,13 @@ This milestone prepares recording only. The synthetic bar rejects games.
 - **Suite:** proposed `mvs-v1` / `mslug-mission1`; no approved lock, hashes,
   reached events or steps. [Setup, generation, review and replay](suites/gameplay/README.md).
   Reuse an approved lock if supplied; never regenerate a missing asset.
-- **Oracle and gap:** self-replay unrun; 0 matched, 0 differing, 1 proposed
-  pilot blocked. Require exact video, audio, AV timing/geometry, system RAM
-  and shutdown from load to endpoint. No first difference or last match yet.
+- **Oracle and gap:** no recording to self-replay; 0 matched, 0 differing,
+  1 pilot blocked. Require exact video, audio, AV timing/geometry, system RAM
+  and shutdown from load to endpoint. No candidate comparison yet.
 - **Integration:** `mise run check` and export conformance cover the starter
   only. Native/export parity, cross-restore, reset, NVRAM ownership and disk
   persistence, RTC, invalid-state rejection and performance are unmeasured
   for MVS. Test separately; never compare opaque states between emulators.
-- **Next test:** confirm observed boot mode, initial system bytes and first
-  frame/sample counts on fresh reference instances; then verify credit →
-  Start → controlled movement and enemy defeat, not the attract sequence.
+- **Next test:** isolate clock rollover in a generated fixture. The approved
+  model reached How to Play, not verified combat. Resolve replay drift before
+  requesting another pilot.

@@ -5,11 +5,10 @@ name = "retroflux-neo"
 system = "Arcade (FBNeo)"
 workspace = ".retroflux"
 
-# Enable only after reviewing the build AND pinning neogeo.zip in the preset.
-# [reference]
-# name = "FBNeo"
-# revision = "88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab"
-# sha256 = "<actual binary SHA-256>"
+[reference]
+name = "FBNeo"
+revision = "88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab"
+sha256 = "0df657e9e7accad84e042c693241c6b9f31915a742ff32e66cafc0748b7ce21f"
 
 [modes.mvs]
 content = "mvs"

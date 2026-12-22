@@ -1,5 +1,11 @@
 {
   "version": 1,
+  "firmware": {
+    "neogeo.zip": {
+      "blake3": "c55f62372396577b15f987f30a28b101dd94c07e6c48fd582513087022516c41",
+      "size": 1950045
+    }
+  },
   "reference_options": [
     "fbneo-neogeo-mode=MVS_EUR",
     "fbneo-memcard-mode=disabled",
