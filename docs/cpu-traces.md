@@ -64,9 +64,10 @@ Trace from `m68k_pulse_reset` and `m68k_execute` in `m68k/m68kcpu.c`,
 
 ## File review and limits
 
-For this diagnostic only, the Rust CPUs are built unmodified in a private
-local noncommercial comparison. No guest CPU is vendored, extracted into a
-library or shipped. [FBNeo notices and restrictions](reference.md#terms-before-implementation-or-redistribution)
+The trace tool still builds both Genesis CPUs unmodified in a private
+noncommercial comparison. Separately, Neo's [board diagnostic](reference.md#board-diagnostic-provenance)
+now uses a local fork of the reviewed 68000 files. No CPU has been
+extracted into a shared library or shipped. [FBNeo notices and restrictions](reference.md#terms-before-implementation-or-redistribution)
 apply to the pinned source, including the CPU-specific notices. The generated
 programs and diagnostic buses are new. This review is not release clearance.
 

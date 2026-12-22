@@ -3,6 +3,7 @@ members = ["libretro"]
 resolver = "3"
 
 [workspace.dependencies]
+retroflux-cpu = { git = "https://github.com/nchapman/retroflux.git", rev = "b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032" }
 retroflux-core = { git = "https://github.com/nchapman/retroflux.git", rev = "b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032" }
 retroflux-state = { git = "https://github.com/nchapman/retroflux.git", rev = "b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032" }
 retroflux-trace = { git = "https://github.com/nchapman/retroflux.git", rev = "b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032" }
@@ -34,6 +35,7 @@ test = true
 required-features = ["diagnostics"]
 
 [dependencies]
+retroflux-cpu.workspace = true
 zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"], optional = true }
 retroflux-state.workspace = true
 retroflux-trace = { workspace = true, optional = true }

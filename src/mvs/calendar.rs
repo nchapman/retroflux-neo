@@ -1,0 +1,324 @@
+//! MVS NEC uPD4990A module (real-time clock/calendar).
+//!
+//! Behavioral sources: libretro/FBNeo 88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab,
+//! src/burn/drv/neogeo/{neo_upd4990a.cpp, neo_run.cpp}. No separate author or
+//! license in the RTC file; © 2004–2025 Team FB Neo. See LICENSE-FBNeo for
+//! full terms and docs/reference.md for the verification-only epoch patch.
+
+const SECOND: u32 = 12_000_000;
+const CLK: u8 = 2;
+const STB: u8 = 4;
+
+#[derive(PartialEq, Eq)]
+enum Output {
+    Clock,
+    Shift,
+    Set,
+}
+
+#[derive(PartialEq, Eq)]
+enum Pulse {
+    Running,
+    HighUntilWrap,
+    Stopped,
+}
+
+pub(super) struct Calendar {
+    last: u64,
+    fraction: u32,
+    time: Time,
+    pins: u8,
+    command: u8,
+    register: u64,
+    output: Output,
+    pulse: Pulse,
+    period: u32,
+    phase: u32,
+    tp: bool,
+}
+
+impl Calendar {
+    /// Cold start for the pinned verification build, not a playback default.
+    pub(super) fn verification() -> Self {
+        Self {
+            last: 0,
+            fraction: 0,
+            time: Time::decode(0x1865_0100_0000), // Friday, June 1, 2018, midnight
+            pins: 0,
+            command: 0,
+            register: 0,
+            output: Output::Clock,
+            pulse: Pulse::Running,
+            period: SECOND / 64,
+            phase: 0,
+            tp: false,
+        }
+    }
+
+    /// One device update, including at frame end. The pin uses 32-bit counters
+    /// and takes at most one calendar carry per update, even after a long gap.
+    pub(super) fn advance(&mut self, cycles: u64) {
+        let elapsed = cycles - self.last;
+        self.last = cycles;
+        let ticks = elapsed as u32;
+        if self.pulse != Pulse::Stopped {
+            self.phase = self.phase.wrapping_add(ticks);
+            if self.phase >= self.period {
+                self.phase %= self.period;
+                self.pulse = Pulse::Running;
+            }
+            if self.pulse == Pulse::Running {
+                self.tp = self.phase >= self.period / 2;
+            }
+        }
+
+        self.fraction = self.fraction.wrapping_add(ticks);
+        if self.fraction >= SECOND {
+            // Deliberately the TP period, not SECOND, in the pinned device.
+            self.fraction %= self.period;
+            self.time.tick();
+        }
+    }
+
+    pub(super) fn read(&mut self, cycles: u64) -> u8 {
+        self.advance(cycles);
+        let data = match self.output {
+            Output::Clock => self.fraction >= SECOND / 2,
+            Output::Shift | Output::Set => self.register & 1 != 0,
+        };
+        (u8::from(data) << 1) | u8::from(self.tp)
+    }
+
+    pub(super) fn write(&mut self, cycles: u64, value: u8) {
+        self.advance(cycles);
+        let rising = value & !self.pins;
+        self.pins = value;
+        if rising & STB != 0 {
+            self.execute();
+        } else if value & STB == 0 && rising & CLK != 0 {
+            // DATA passes through the four command bits before entering bit 47.
+            if self.output == Output::Shift {
+                self.register = (self.register >> 1) | (u64::from(self.command & 1) << 47);
+            }
+            self.command = (self.command >> 1) | ((value & 1) << 3);
+        }
+    }
+
+    fn execute(&mut self) {
+        let index = usize::from(self.command & 3);
+        match self.command {
+            0 | 4..=7 => {
+                if self.command == 0 {
+                    self.output = Output::Clock;
+                }
+                self.period = SECOND / [64, 256, 2048, 4096][index];
+                self.phase %= self.period;
+                self.pulse = Pulse::Running;
+            }
+            1 => self.output = Output::Shift,
+            2 => {
+                self.output = Output::Set;
+                self.time = Time::decode(self.register);
+            }
+            3 => {
+                self.output = Output::Clock;
+                self.register = self.time.encode();
+            }
+            8..=11 => {
+                self.period = SECOND * [1, 10, 30, 60][index];
+                self.phase = 0;
+                self.pulse = Pulse::Running;
+            }
+            12 => {
+                self.pulse = Pulse::HighUntilWrap;
+                self.tp = true;
+            }
+            13 => self.pulse = Pulse::Running,
+            14 => self.pulse = Pulse::Stopped,
+            _ => {} // Test mode has no effect in the pin.
+        }
+    }
+}
+
+struct Time {
+    second: u8,
+    minute: u8,
+    hour: u8,
+    day: u8,
+    weekday: u8,
+    month: u8,
+    year: u8,
+}
+
+impl Time {
+    fn decode(register: u64) -> Self {
+        let [second, minute, hour, day, date, year, ..] = register.to_le_bytes();
+        let decimal = |b: u8| (b >> 4) * 10 + (b & 15);
+        Self {
+            second: decimal(second),
+            minute: decimal(minute),
+            hour: decimal(hour),
+            day: decimal(day),
+            weekday: date & 15,
+            month: date >> 4,
+            year: decimal(year),
+        }
+    }
+
+    fn encode(&self) -> u64 {
+        let bcd = |n: u8| ((n / 10) << 4) | (n % 10);
+        u64::from_le_bytes([
+            bcd(self.second),
+            bcd(self.minute),
+            bcd(self.hour),
+            bcd(self.day),
+            (self.month << 4) | self.weekday,
+            bcd(self.year),
+            0,
+            0,
+        ])
+    }
+
+    fn tick(&mut self) {
+        for (field, limit) in [
+            (&mut self.second, 60),
+            (&mut self.minute, 60),
+            (&mut self.hour, 24),
+        ] {
+            *field += 1;
+            if *field < limit {
+                return;
+            }
+            *field = 0;
+        }
+        self.weekday += 1;
+        if self.weekday >= 7 {
+            self.weekday = 0;
+        }
+        // The pin indexes a January-first table with a one-based month and
+        // adds leap day at index 2. December is out of bounds there; use 31.
+        let days = match self.month {
+            1 => 28,
+            2 if self.year & 3 == 0 => 32,
+            3 | 5 | 8 | 10 => 30,
+            _ => 31,
+        };
+        self.day += 1;
+        if self.day > days {
+            self.day = 1;
+            self.month += 1;
+            if self.month > 12 {
+                self.month = 1;
+                self.year = if self.year >= 99 { 0 } else { self.year + 1 };
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HZ: u64 = 12_000_000;
+
+    fn send(rtc: &mut Calendar, at: u64, bits: u64, count: u32) {
+        for i in 0..count {
+            let data = u8::from(bits & (1 << i) != 0);
+            rtc.write(at, data);
+            rtc.write(at, data | 2);
+        }
+    }
+
+    fn command(rtc: &mut Calendar, at: u64, code: u64) {
+        send(rtc, at, code, 4);
+        rtc.write(at, 4);
+        rtc.write(at, 0);
+    }
+
+    fn snapshot(rtc: &mut Calendar, at: u64) -> u64 {
+        command(rtc, at, 3);
+        command(rtc, at, 1);
+        let mut bits = 0;
+        for i in 0..48 {
+            bits |= u64::from(rtc.read(at) >> 1) << i;
+            send(rtc, at, 0, 1);
+        }
+        bits
+    }
+
+    #[test]
+    fn verification_epoch_and_irregular_updates_keep_the_pinned_fraction() {
+        let mut rtc = Calendar::verification();
+        assert_eq!(snapshot(&mut rtc, 0), 0x1865_0100_0000);
+        command(&mut rtc, 0, 0);
+        for (at, pins) in [
+            (93_749, 0),
+            (93_750, 1),
+            (187_500, 0),
+            (5_999_999, 1),
+            (6_000_000, 2),
+            (HZ - 1, 3),
+            (HZ + 200_000, 0),
+        ] {
+            assert_eq!(rtc.read(at), pins, "cycle {at}");
+        }
+        // 200,000 late leaves only 12,500 after reduction by the TP period.
+        assert_eq!(rtc.read(HZ + 6_187_499) >> 1, 0);
+        assert_eq!(rtc.read(HZ + 6_187_500) >> 1, 1);
+        rtc.advance(4 * HZ);
+        assert_eq!(snapshot(&mut rtc, 4 * HZ), 0x1865_0100_0002);
+    }
+
+    #[test]
+    fn strobe_masks_clock_and_only_rising_edges_count() {
+        let mut rtc = Calendar::verification();
+        rtc.advance(HZ);
+        command(&mut rtc, HZ, 3);
+        send(&mut rtc, HZ, 1, 4);
+        for value in [0, 6, 4, 6, 2, 3, 0xfa] {
+            rtc.write(HZ, value);
+            assert_eq!(rtc.read(HZ) >> 1, u8::from(value != 0));
+        }
+        // The latched second stays 01 even after the live clock ticks again.
+        assert_eq!(rtc.read(2 * HZ) >> 1, 1);
+        rtc.write(2 * HZ, 0);
+        rtc.write(2 * HZ, 2);
+        assert_eq!(rtc.read(2 * HZ) >> 1, 0);
+    }
+
+    #[test]
+    fn serial_set_preserves_fraction_and_rolls_through_midnight() {
+        for (before, after) in [
+            (0x1866_3023_5959, 0x1860_3100_0000), // June has 31 days in the pin.
+            (0x1865_3123_5959, 0x1876_0100_0000),
+            (0x2021_3123_5959, 0x2022_3200_0000),
+            (0x99c6_3123_5959, 0x0010_0100_0000),
+        ] {
+            let mut rtc = Calendar::verification();
+            command(&mut rtc, HZ - 1, 1);
+            send(&mut rtc, HZ - 1, before, 48);
+            command(&mut rtc, HZ - 1, 2);
+            assert_eq!(rtc.read(HZ) >> 1, 1); // Set still exposes the old LSB.
+            assert_eq!(snapshot(&mut rtc, HZ), after);
+        }
+    }
+
+    #[test]
+    fn pulse_periods_truncate_and_stop_and_reset_preserve_phase() {
+        let mut rtc = Calendar::verification();
+        command(&mut rtc, 0, 7); // 4096 Hz: 2929 cycles, half at 1464.
+        assert_eq!(rtc.read(1463), 0);
+        assert_eq!(rtc.read(1464), 1);
+        command(&mut rtc, 1500, 14);
+        assert_eq!(rtc.read(3000), 1);
+        command(&mut rtc, 3000, 13);
+        assert_eq!(rtc.read(4428), 1);
+        assert_eq!(rtc.read(4429), 0);
+        command(&mut rtc, 4500, 12);
+        assert_eq!(rtc.read(4500), 1);
+        assert_eq!(rtc.read(7358), 0);
+        command(&mut rtc, 8000, 8);
+        assert_eq!(rtc.read(8000 + HZ / 2 - 1) & 1, 0);
+        assert_eq!(rtc.read(8000 + HZ / 2) & 1, 1);
+    }
+}

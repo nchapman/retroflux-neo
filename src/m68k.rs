@@ -1,0 +1,292 @@
+//! MC68000, ported from Genesis Plus GX core/m68k (Musashi 3.32,
+//! Karl Stenerud, modified by Eke-Eke), 51348f65738b0c75f4b8b4488fbc67645e3769af.
+//! Rust decoder and per-instance state; see m68k/NOTICE for license terms.
+//! Neo-local fork of retroflux-genesis 4713de3f1a4f70e5087cd4d49ed01344845599e6
+//! (this file and m68k/*). NOTICE and its embedding are unchanged.
+//! Execution policy, EA transfers, instruction timing, exceptions, state and
+//! tests adapted for FBNeo 88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab,
+//! src/cpu/{m68k,m68000_intf.cpp}. No native backend. Times are CPU cycles;
+//! all accesses within an instruction share its dispatch timestamp.
+
+mod alu;
+mod control;
+mod decode;
+mod ea;
+#[cfg(test)]
+mod tests;
+mod timing;
+
+use ea::{Ea, Size, Size::*};
+use retroflux_state::{Reader, State, Writer};
+
+#[used]
+static MUSASHI_NOTICE: &[u8; include_bytes!("m68k/NOTICE").len()] = include_bytes!("m68k/NOTICE");
+
+pub(crate) trait Bus {
+    #[cfg(feature = "diagnostics")]
+    fn trace_pc(&mut self, _pc: Option<u32>) {}
+    fn read8(&mut self, at: u64, addr: u32) -> u8;
+    fn read16(&mut self, at: u64, addr: u32) -> u16;
+    fn write8(&mut self, at: u64, addr: u32, value: u8);
+    fn write16(&mut self, at: u64, addr: u32, value: u16);
+    fn irq(&self) -> u8;
+    fn acknowledge(&mut self, level: u8);
+}
+
+const ADDRESS: u32 = 0xff_ffff;
+const SP: usize = 15;
+const S: u16 = 0x2000;
+const X: u16 = 16;
+const N: u16 = 8;
+const Z: u16 = 4;
+const V: u16 = 2;
+const C: u16 = 1;
+const CCR: u16 = X | N | Z | V | C;
+
+pub(crate) struct M68k {
+    pub(crate) ticks: u64,
+    // D0..D7, A0..A7. A7 always holds the active stack pointer.
+    r: [u32; 16],
+    other_sp: u32,
+    pc: u32,
+    sr: u16,
+    pref_addr: u32,
+    pref_word: u16,
+    stopped: bool,
+    irq_level: u8,
+}
+
+impl Default for M68k {
+    fn default() -> Self {
+        Self {
+            ticks: 0,
+            r: [0; 16],
+            other_sp: 0,
+            pc: 0,
+            // Musashi initializes its inverted zero flag to zero.
+            sr: Z,
+            pref_addr: u32::MAX,
+            pref_word: 0,
+            stopped: false,
+            irq_level: 0,
+        }
+    }
+}
+
+impl State for M68k {
+    const SIZE: usize = u64::SIZE + 19 * u32::SIZE + 2 * u16::SIZE + bool::SIZE + u8::SIZE;
+    fn encode(&self, w: &mut Writer<'_>) -> retroflux_state::Result<()> {
+        w.write(&self.ticks)?;
+        w.write(&self.r)?;
+        w.write(&self.other_sp)?;
+        w.write(&self.pc)?;
+        w.write(&self.sr)?;
+        w.write(&self.pref_addr)?;
+        w.write(&self.pref_word)?;
+        w.write(&self.stopped)?;
+        w.write(&self.irq_level)
+    }
+
+    fn decode(r: &mut Reader<'_>) -> retroflux_state::Result<Self> {
+        let cpu = Self {
+            ticks: r.read()?,
+            r: r.read()?,
+            other_sp: r.read()?,
+            pc: r.read()?,
+            sr: r.read()?,
+            pref_addr: r.read()?,
+            pref_word: r.read()?,
+            stopped: r.read()?,
+            irq_level: r.read()?,
+        };
+        if cpu.sr & !0xa71f != 0 || cpu.irq_level > 7 {
+            return Err(retroflux_state::Error::new(
+                r.position(),
+                retroflux_state::Kind::Invariant("invalid MC68000 state"),
+            ));
+        }
+        Ok(cpu)
+    }
+}
+
+#[derive(Debug)]
+enum Fault {
+    Illegal,
+    DivideByZero,
+    Check,
+    TrapV,
+    Privilege,
+    LineA,
+    LineF,
+    Trap(u8),
+}
+type Exec = Result<(), Fault>;
+
+impl M68k {
+    pub(crate) fn reset(&mut self, bus: &mut impl Bus) {
+        #[cfg(feature = "diagnostics")]
+        bus.trace_pc(None);
+        self.stopped = false;
+        self.irq_level = 0;
+        self.set_sr((self.sr & CCR) | 0x2700);
+        self.pref_addr = u32::MAX;
+        self.pc = 0;
+        self.r[SP] = self.immediate(bus, Long);
+        self.pc = self.immediate(bus, Long);
+    }
+
+    pub(crate) fn pc(&self) -> u32 {
+        self.pc
+    }
+
+    pub(crate) fn stack(&self) -> u32 {
+        self.r[SP]
+    }
+
+    /// One m68k_execute(1) boundary. A pending interrupt consumes 44 cycles,
+    /// but the do-while dispatcher still retires the first handler opcode.
+    pub(crate) fn step(&mut self, bus: &mut impl Bus) {
+        let start = self.ticks;
+        self.check_irq(bus);
+        if self.stopped {
+            #[cfg(feature = "diagnostics")]
+            bus.trace_pc(None);
+            self.ticks += 1;
+            return;
+        }
+        // The shared table has one zero-cost transfer. Don't resample IRQs
+        // between it and the next opcode. Return a stall to the board if a
+        // whole pass through the address space fails to consume any time.
+        let first = self.pc & ADDRESS;
+        loop {
+            self.dispatch(bus, start);
+            if self.ticks != start || self.pc & ADDRESS == first {
+                return;
+            }
+        }
+    }
+
+    fn dispatch(&mut self, bus: &mut impl Bus, start: u64) {
+        let pc = self.pc;
+        #[cfg(feature = "diagnostics")]
+        bus.trace_pc(Some(pc & ADDRESS));
+        let op = self.fetch(bus);
+        let Some(base) = timing::cycles(op) else {
+            self.handle_fault(bus, pc, Fault::Illegal, 0);
+            return;
+        };
+        if let Err(fault) = self.execute(bus, op) {
+            self.handle_fault(bus, pc, fault, base);
+            return;
+        }
+        // STOP discards the remaining budget even if its SR write took an
+        // interrupt. A self-looping BRA/JMP consumes only positive remainder.
+        let spin = self.pc == pc && (op >> 8 == 0x60 || op & 0xffc0 == 0x4ec0);
+        if op == 0x4e72 || (spin && self.ticks == start) {
+            self.ticks = start + 1;
+        }
+        self.ticks = self.ticks.wrapping_add(u64::from(base));
+    }
+
+    fn set_sr(&mut self, value: u16) {
+        if (self.sr ^ value) & S != 0 {
+            std::mem::swap(&mut self.r[SP], &mut self.other_sp);
+        }
+        self.sr = value & 0xa71f;
+    }
+
+    // SR writes (including STOP and RTE) poll before the base cycle charge.
+    fn load_sr(&mut self, bus: &mut impl Bus, sr: u16) {
+        self.set_sr(sr);
+        self.check_irq(bus);
+    }
+
+    fn supervisor(&self) -> Exec {
+        if self.sr & S != 0 {
+            Ok(())
+        } else {
+            Err(Fault::Privilege)
+        }
+    }
+
+    fn flag(&mut self, mask: u16, on: bool) {
+        if on {
+            self.sr |= mask;
+        } else {
+            self.sr &= !mask;
+        }
+    }
+
+    fn condition(&self, cc: u8) -> bool {
+        let negative = self.sr & N != 0;
+        let overflow = self.sr & V != 0;
+        let yes = match (cc >> 1) & 7 {
+            0 => true,
+            1 => self.sr & (C | Z) == 0,
+            2 => self.sr & C == 0,
+            3 => self.sr & Z == 0,
+            4 => !overflow,
+            5 => !negative,
+            6 => negative == overflow,
+            _ => negative == overflow && self.sr & Z == 0,
+        };
+        yes ^ (cc & 1 != 0)
+    }
+
+    // Save the pre-exception SR, disable tracing and select the supervisor
+    // stack. Unlike an explicit SR write, entry must not poll for an IRQ.
+    fn enter_exception(&mut self) -> u16 {
+        let sr = self.sr;
+        self.set_sr((sr & !0x8000) | S);
+        sr
+    }
+
+    fn check_irq(&mut self, bus: &mut impl Bus) {
+        let level = bus.irq() & 7;
+        let rising_seven = level == 7 && self.irq_level != 7;
+        self.irq_level = level;
+        if !rising_seven && u16::from(level) <= (self.sr >> 8) & 7 {
+            return;
+        }
+        self.stopped = false;
+        #[cfg(feature = "diagnostics")]
+        bus.trace_pc(None);
+        bus.acknowledge(level);
+        self.irq_level = bus.irq() & 7;
+        let sr = self.enter_exception();
+        self.sr = (self.sr & !0x0700) | (u16::from(level) << 8);
+        // Sek's default acknowledge autovectors; a null vector falls back
+        // to the uninitialized interrupt vector. IRQs read before stacking.
+        let mut target = self.read(bus, (24 + u32::from(level)) * 4, Long);
+        if target == 0 {
+            target = self.read(bus, 15 * 4, Long);
+        }
+        self.frame(bus, self.pc, sr);
+        self.pc = target;
+        self.ticks += 44;
+    }
+
+    fn handle_fault(&mut self, bus: &mut impl Bus, restart: u32, fault: Fault, base: u8) {
+        // Restart faults replace the instruction cost; traps resume at the
+        // current PC and retain the base cost, including any EA cycles.
+        let (vector, pc, cycles) = match fault {
+            Fault::Illegal => (4, restart, 34),
+            Fault::Privilege => (8, restart, 34),
+            Fault::LineA => (10, restart, 4),
+            Fault::LineF => (11, restart, 4),
+            Fault::DivideByZero => (5, self.pc, 38 + base),
+            Fault::Check => (6, self.pc, 40 + base),
+            Fault::TrapV => (7, self.pc, 34 + base),
+            Fault::Trap(n) => (32 + n, self.pc, 34 + base),
+        };
+        let sr = self.enter_exception();
+        self.frame(bus, pc, sr);
+        self.pc = self.read(bus, 4 * u32::from(vector), Long);
+        self.ticks += u64::from(cycles);
+    }
+
+    fn frame(&mut self, bus: &mut impl Bus, pc: u32, sr: u16) {
+        self.push(bus, Long, pc);
+        self.push(bus, Word, sr.into());
+    }
+}

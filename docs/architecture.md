@@ -3,9 +3,9 @@
 **One core, one machine per loaded board, two games per family to start.**
 Keep the native SDK and libretro entry points in this repository. Share the
 loader and actual devices, not a universal machine loop. Start with MVS and
-use CPS-1 as the first independent test of the design. No board is implemented
-yet. A [diagnostic reset bus](../PLAN.md#mvs-reset-probe) checks the first
-fetch separately. The [roadmap](../ROADMAP.md) tracks reference coverage,
+use CPS-1 as the first independent test of the design. The [board diagnostics](../PLAN.md#mvs-reset-probe) now execute the
+MVS main processor and check CPS-1 reset fetches outside the SDK.
+Neither is playable. The [roadmap](../ROADMAP.md) tracks reference coverage,
 not Rust support.
 
 ## Where to draw the boundaries

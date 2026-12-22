@@ -75,7 +75,11 @@ impl<'a> Archive<'a> {
         Ok(program)
     }
 
-    fn read(&mut self, member: Member) -> Result<Vec<u8>, String> {
+    pub(crate) fn len(&self) -> usize {
+        self.members.len()
+    }
+
+    pub(crate) fn read(&mut self, member: Member) -> Result<Vec<u8>, String> {
         let mut matches = self
             .members
             .iter()

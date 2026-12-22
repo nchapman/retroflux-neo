@@ -3,6 +3,10 @@
 
 #[cfg(feature = "diagnostics")]
 mod catalog;
+#[cfg(feature = "diagnostics")]
+pub mod cps;
+#[cfg(feature = "diagnostics")]
+mod m68k;
 mod machine;
 #[cfg(feature = "diagnostics")]
 mod media;

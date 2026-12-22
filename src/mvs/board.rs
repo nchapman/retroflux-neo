@@ -1,0 +1,229 @@
+//! Single-slot MVS main bus. Behavioral source: FBNeo 88e7f4a5 neo_run.cpp
+//! (NeoInitCommon, neogeoReset, NeoFrame and handlers); see docs/reference.md.
+
+use super::{
+    ProgramBus,
+    calendar::Calendar,
+    video::{FRAME, LINE, Video},
+};
+use crate::m68k::{Bus, M68k};
+
+#[cfg(test)]
+mod tests;
+
+/// Active-high standard joystick wires, after opposing-direction processing.
+#[derive(Clone, Copy, Default)]
+pub struct Inputs {
+    /// Up, down, left, right, A, B, C, D from bit 0 to bit 7, per player.
+    pub players: [u8; 2],
+    /// Start and select for P1 followed by start and select for P2.
+    pub buttons: u8,
+    /// Coin 1 and 2 in the low two bits.
+    pub coins: u8,
+}
+
+/// Main processor diagnostics, not an audio/video frame or a save state.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Boundary {
+    /// Absolute CPU cycles, including instruction overshoot.
+    pub cycles: u64,
+    /// Next program counter.
+    pub pc: u32,
+    /// Active stack pointer.
+    pub stack: u32,
+    /// Last unconsumed sound command and timestamp, if any. No Z80 yet.
+    pub command: Option<(u64, u8)>,
+    /// Number of sound reply reads so far. The unconnected latch stays at reset.
+    pub reply_reads: u64,
+}
+
+/// Cold-boot main processor probe with the verification-only RTC epoch.
+/// No display, sound CPU, audio synthesis, memory card or persistence yet.
+pub struct Boot {
+    cpu: M68k,
+    bus: MainBus,
+    start: u64,
+}
+
+impl Boot {
+    /// Start at the actual BIOS vectors, not a host-supplied register snapshot.
+    pub fn verification(mut program: ProgramBus) -> Self {
+        program.board_vectors = true;
+        let mut bus = MainBus::new(program);
+        let mut cpu = M68k::default();
+        cpu.reset(&mut bus);
+        Self { cpu, bus, start: 0 }
+    }
+
+    /// FBNeo's little-endian word backing as exposed by the system RAM channel.
+    pub fn system_ram(&self) -> &[u8] {
+        &self.bus.ram
+    }
+
+    /// Run a full 264-line interval, carrying excess cycles across boundaries.
+    ///
+    /// # Errors
+    /// Stops on an unsupported watchdog reset or a stalled processor.
+    pub fn advance(&mut self, input: Inputs) -> Result<Boundary, String> {
+        if self.bus.watchdog > 8 * FRAME {
+            return Err("MVS watchdog expired before next frame".into());
+        }
+        self.bus.input = input;
+        self.run_to(self.start + 16 * LINE)?;
+        self.bus.video.line_zero();
+        self.run_to(self.start + FRAME)?;
+        // The pin accumulates SekTotalCycles (including carry), but a kick
+        // subtracts the elapsed part of this frame before it is charged.
+        if let Some(kick) = self.bus.kick.take() {
+            self.bus.watchdog = self.cpu.ticks - kick;
+        } else {
+            self.bus.watchdog += self.cpu.ticks - self.start;
+        }
+        self.start += FRAME;
+        self.bus.video.vblank(self.start);
+        self.bus.calendar.advance(self.cpu.ticks);
+        Ok(Boundary {
+            cycles: self.cpu.ticks,
+            pc: self.cpu.pc(),
+            stack: self.cpu.stack(),
+            command: self.bus.command,
+            reply_reads: self.bus.reply_reads,
+        })
+    }
+
+    fn run_to(&mut self, until: u64) -> Result<(), String> {
+        while self.cpu.ticks < until {
+            let before = self.cpu.ticks;
+            self.bus.video.poll(before);
+            self.cpu.step(&mut self.bus);
+            if self.cpu.ticks <= before {
+                return Err("68000 failed to advance".into());
+            }
+        }
+        Ok(())
+    }
+}
+
+struct MainBus {
+    program: ProgramBus,
+    ram: Vec<u8>,
+    backup: Vec<u8>,
+    writable: bool,
+    input: Inputs,
+    video: Video,
+    calendar: Calendar,
+    command: Option<(u64, u8)>,
+    reply_reads: u64,
+    watchdog: u64,
+    kick: Option<u64>,
+}
+
+impl MainBus {
+    fn new(program: ProgramBus) -> Self {
+        Self {
+            program,
+            ram: vec![0; 65536],
+            backup: vec![0; 65536],
+            writable: false,
+            input: Inputs::default(),
+            video: Video::new(),
+            calendar: Calendar::verification(),
+            command: None,
+            reply_reads: 0,
+            watchdog: 0,
+            kick: None,
+        }
+    }
+
+    fn strobe(&mut self, addr: u32, value: u8) {
+        match addr & 31 {
+            1 | 17 => self.video.dark = addr & 16 != 0,
+            3 | 19 => {
+                self.program.write_byte(addr, value);
+            }
+            11 | 27 => self.video.board_text = addr & 16 == 0,
+            13 | 29 => self.writable = addr & 16 != 0,
+            15 | 31 => self.video.select(usize::from(addr & 16 == 0)),
+            _ => {}
+        }
+    }
+}
+
+impl Bus for MainBus {
+    fn irq(&self) -> u8 {
+        self.video.level
+    }
+
+    // Device acknowledge is a separate software write to the video controller.
+    fn acknowledge(&mut self, _level: u8) {}
+
+    fn read8(&mut self, at: u64, addr: u32) -> u8 {
+        let addr = addr & 0xffffff;
+        let offset = (addr as usize & 0xffff) ^ 1;
+        let high = addr & 1 == 0;
+        match addr {
+            0x100000..=0x1fffff => self.ram[offset],
+            0xd00000..=0xdfffff => self.backup[offset],
+            0x300000..=0x31ffff => match addr & 255 {
+                0 => !self.input.players[0],
+                0x81 => 0xbf, // single slot, diagnostic switch off
+                _ => 0xff,
+            },
+            0x320000..=0x33ffff if high => {
+                self.reply_reads += 1;
+                0
+            }
+            0x320000..=0x33ffff => (self.calendar.read(at) << 6) | (0x1f & !(self.input.coins & 3)),
+            0x340000..=0x35ffff if high => !self.input.players[1],
+            0x380000..=0x39ffff if high => !(self.input.buttons & 15),
+            0x3c0000..=0x3dffff if high => (self.video.read(at, addr) >> 8) as u8,
+            0x400000..=0x401fff | 0x420000..=0x7fffff => self.video.color(addr as usize),
+            0xc20000..=0xc7ffff => 0, // unused tail of the board ROM allocation
+            _ => self
+                .program
+                .read_word(addr & !1)
+                .unwrap_or(0xffff)
+                .to_be_bytes()[addr as usize & 1],
+        }
+    }
+
+    fn read16(&mut self, at: u64, addr: u32) -> u16 {
+        let addr = addr & 0xffffff;
+        if let Some(word) = self.program.read_word(addr) {
+            return word;
+        }
+        if (0x3c0000..=0x3dffff).contains(&addr) {
+            return self.video.read(at, addr);
+        }
+        u16::from_be_bytes([self.read8(at, addr), self.read8(at, addr + 1)])
+    }
+
+    fn write8(&mut self, at: u64, addr: u32, value: u8) {
+        let addr = addr & 0xffffff;
+        let offset = (addr as usize & 0xffff) ^ 1;
+        match addr {
+            0x100000..=0x1fffff => self.ram[offset] = value,
+            0xd00000..=0xdfffff if self.writable => self.backup[offset] = value,
+            0x300000..=0x30ffff if addr & 1 != 0 => self.kick = Some(at),
+            0x320000..=0x32ffff if addr & 1 == 0 => self.command = Some((at, value)),
+            0x380000..=0x38ffff if addr & 0x7f == 0x51 => self.calendar.write(at, value),
+            0x3a0000..=0x3affff => self.strobe(addr, value),
+            0x3c0000..=0x3dffff if addr & 1 == 0 => {
+                self.video.write(at, addr, u16::from_be_bytes([value; 2]))
+            }
+            0x400000..=0x7fffff => self.video.paint(addr as usize, value),
+            _ => {}
+        }
+    }
+
+    fn write16(&mut self, at: u64, addr: u32, value: u16) {
+        let addr = addr & 0xffffff;
+        if (0x3c0000..=0x3dffff).contains(&addr) {
+            self.video.write(at, addr, value);
+        } else {
+            let [hi, lo] = value.to_be_bytes();
+            self.write8(at, addr, hi);
+            self.write8(at, addr + 1, lo);
+        }
+    }
+}

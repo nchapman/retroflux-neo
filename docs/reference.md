@@ -161,7 +161,7 @@ and each relevant file. This summary does not replace the license.
 avoids obligations. Resolve applicable terms, compatibility and authorization
 before deriving code or distributing anything; do not publish from this setup.
 
-## Reset diagnostic provenance
+## Board diagnostic provenance
 
 The private source/build tree is read-only for port development. The
 [verbatim FBNeo license](../LICENSE-FBNeo) at the revision above covers
@@ -176,6 +176,22 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   `NeoMapActiveCartridge`, `NeoUpdateVector`, `MapVectorTable`, `WriteIO2`),
   `burn_memory.cpp` (zeroed allocation) and `cpu/m68k/m68kcpu.c`
   (`m68k_pulse_reset`, stack before PC). No processor source imported.
+- `src/m68k.rs`, `src/m68k/`: local noncommercial arcade fork of
+  retroflux-genesis `4713de3f1a4f70e5087cd4d49ed01344845599e6`.
+  See [component review](cpu-traces.md#file-review-and-limits),
+  [GX credits](../NOTICE-Genesis-source.md) and
+  [full GX terms](../LICENSE-Genesis-Plus-GX.txt). Retain the embedded
+  [Musashi notice](../src/m68k/NOTICE) in source **and binaries**.
+  Reviewed FBNeo `src/cpu/m68k/` and `m68000_intf.cpp` for behavior;
+  did not import FBNeo code. Changed the Rust processor's clock, reset,
+  exception and interrupt policy, dispatch, bus accesses, timing tables,
+  state and tests. This fork is not checkpoint-compatible with Genesis.
+- `src/mvs/`: main bus, video registers, scheduler and verification
+  calendar informed by `neo_run.cpp` (single-slot cartridge, 100% speed),
+  `neo_palette.cpp`, `neo_upd4990a.cpp` and `d_neogeo.cpp`.
+- `src/cps.rs`, `src/cps/`: CPS-1 parent listings and lane placement
+  from `capcom/d_cps1.cpp` and `cps_config.cpp`; read/fetch aperture from
+  `cps_mem.cpp`, `cps_run.cpp`, `burn/load.cpp` and `cpu/m68000_intf.cpp`.
 - `src/media.rs`: ZIP reading via the MIT-licensed Rust `zip` crate.
   No FBNeo archive library, source tree or binary is linked. No upstream
   source modifications for this diagnostic. Review notices anew before

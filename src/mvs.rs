@@ -1,10 +1,15 @@
-//! MVS reset bus probe for the two reviewed parent sets. No instruction execution.
+//! MVS main processor diagnostics for the two reviewed parent sets.
 //!
 //! Behavioral reference: FBNeo 88e7f4a5, NeoLoadCode, NeoUpdateVector,
 //! MapVectorTable and NeoMapActiveCartridge. See docs/reference.md for terms.
 
+mod board;
+mod calendar;
+mod video;
+
 use crate::catalog::{self, Placement};
 use crate::media::Archive;
+pub use board::{Boot, Boundary, Inputs};
 
 const BANK: usize = 0x100000;
 const BIOS_BASE: u32 = 0xc00000;

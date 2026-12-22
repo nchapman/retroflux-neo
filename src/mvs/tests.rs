@@ -1,6 +1,6 @@
 use super::*;
 
-fn fixture(placement: Placement) -> ProgramBus {
+pub(super) fn fixture(placement: Placement) -> ProgramBus {
     let mut bios = vec![0; 0x20000];
     // SSP 0x0010_ff00, PC 0x00c0_0080, first word NOP.
     bios[..8].copy_from_slice(&[0x10, 0, 0x00, 0xff, 0xc0, 0x00, 0x80, 0]);

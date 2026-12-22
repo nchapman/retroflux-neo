@@ -1,0 +1,114 @@
+use super::*;
+use crate::{catalog::Placement, mvs::tests::fixture};
+
+fn main_bus() -> MainBus {
+    MainBus::new(fixture(Placement::Linear))
+}
+
+fn program(words: &[u16]) -> Boot {
+    let mut bus = fixture(Placement::Linear);
+    for (slot, op) in bus.bios[0x80..]
+        .as_chunks_mut::<2>()
+        .0
+        .iter_mut()
+        .zip(words)
+    {
+        slot.copy_from_slice(&op.to_le_bytes());
+    }
+    Boot::verification(bus)
+}
+
+#[test]
+fn execute_cold_boot_reads_p1_and_reaches_the_sound_latch() {
+    let mut boot = program(&[
+        0x1039, 0x0030, 0x0000, // MOVE.B P1,D0
+        0x13c0, 0x0010, 0x0001, // MOVE.B D0,work RAM+1
+        0x13c0, 0x0032, 0x0000, // MOVE.B D0,sound command
+        0x60ec, // BRA start
+    ]);
+    let mut input = Inputs::default();
+    for (n, buttons) in [0x81, 0, 0x18].into_iter().enumerate() {
+        input.players[0] = buttons;
+        let end = boot.advance(input).unwrap();
+        let budget = FRAME * (n as u64 + 1);
+        assert!((budget..budget + 16).contains(&end.cycles));
+        assert_eq!(end.stack, 0x10ff00);
+        assert_eq!(boot.system_ram()[..2], [!buttons, 0]);
+        assert_eq!(end.command.unwrap().1, !buttons);
+    }
+}
+
+#[test]
+fn mirrors_keep_word_byte_lanes_and_sram_write_protection() {
+    let mut bus = main_bus();
+    bus.write16(0, 0x100020, 0x3456);
+    assert_eq!(bus.read8(0, 0x1a0020), 0x34);
+    assert_eq!(bus.read8(0, 0x1f0021), 0x56);
+    assert_eq!(&bus.ram[32..34], &[0x56, 0x34]);
+    bus.write16(0, 0xd00020, 0x3456);
+    assert_eq!(bus.read16(0, 0xdf0020), 0);
+    bus.write8(0, 0x3a001d, 0);
+    bus.write16(0, 0xdf0020, 0xabcd);
+    bus.write8(0, 0x3a000d, 0xff);
+    bus.write8(0, 0xd00020, 0xff);
+    assert_eq!(bus.read16(0, 0xd00020), 0xabcd);
+}
+
+#[test]
+fn video_ports_wrap_within_bank_and_only_smear_the_even_byte() {
+    let mut bus = main_bus();
+    bus.write16(0, 0x3c0000, 0x8000);
+    bus.write16(0, 0x3c0004, 0xffff);
+    bus.write8(0, 0x3c0002, 0x12);
+    bus.write8(0, 0x3c0003, 0x23);
+    bus.write16(0, 0x3c0002, 0x4567);
+    for (address, value) in [(0x8000, 0x1212), (0xffff, 0x4567), (0x7fff, 0)] {
+        bus.write16(0, 0x3c0000, address);
+        assert_eq!(bus.read16(0, 0x3c0002), value);
+        assert_eq!(bus.read8(0, 0x3c0003), 0xff);
+    }
+}
+
+#[test]
+fn palette_bank_does_not_retarget_high_mirrors() {
+    let mut bus = main_bus();
+    bus.write16(0, 0x400022, 0x9876);
+    bus.write8(0, 0x3a000f, 0);
+    bus.write16(0, 0x420022, 0xabcd);
+    assert_eq!(bus.read16(0, 0x400022), 0xabcd);
+    assert_eq!(bus.read16(0, 0x420022), 0x9876);
+    assert_eq!(bus.read16(0, 0x402022), 0xffff);
+    bus.write8(0, 0x3a001f, 0);
+    assert_eq!(bus.read16(0, 0x400022), 0x9876);
+}
+
+#[test]
+fn display_status_rolls_over_and_irq_lines_require_device_acknowledge() {
+    let mut bus = main_bus();
+    assert_eq!(bus.read16(0, 0x3c0006), 496 << 7);
+    assert_eq!(bus.read16(16 * LINE, 0x3c0006), 248 << 7);
+    bus.write16(0, 0x3c0006, 0x30);
+    bus.write16(0, 0x3c000a, 2);
+    bus.video.poll(19);
+    assert_eq!(bus.irq(), 0);
+    bus.video.poll(20);
+    assert_eq!(bus.irq(), 2);
+    bus.acknowledge(2);
+    assert_eq!(bus.irq(), 2);
+    bus.video.vblank(FRAME);
+    assert_eq!(bus.irq(), 1);
+    bus.write16(FRAME, 0x3c000c, 4);
+    assert_eq!(bus.irq(), 2);
+    bus.write16(FRAME, 0x3c000c, 2);
+    assert_eq!(bus.irq(), 0);
+}
+
+#[test]
+fn watchdog_counts_only_the_time_after_the_last_kick() {
+    let mut boot = program(&[
+        0x13fc, 0, 0x0030, 1,      // MOVE.B #0,watchdog
+        0x60f6, // BRA start
+    ]);
+    boot.advance(Inputs::default()).unwrap();
+    assert!(boot.bus.watchdog <= 30);
+}

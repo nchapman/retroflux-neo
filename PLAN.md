@@ -28,14 +28,39 @@ The diagnostic validates the complete parent and the three required board
 members, assembles the 68000 program and checks reset SSP, PC and first fetch.
 Both private parents reached the Europe/Asia v6 BIOS entry. It does **not**
 execute that instruction, render a frame or run through the SDK adapters.
-Only the selected BIOS payload is backed; the rest of the BIOS aperture and
-non-ROM devices are not modeled yet. No game data is written.
+The separate `mvs::Boot::verification` diagnostic consumes that bus and
+executes the BIOS. No game data is written.
 
 The [first CPU comparisons](docs/cpu-traces.md) show that the guest CPUs
-cannot be dropped in unchanged. Next: test the remaining fault, interrupt
-and budget cases and complete the [CPU reuse gates](docs/architecture.md#timing-and-cpu-reuse) before wiring
-a processor. Exercise a generated fixture across both adapters before
-enabling game content. Keep the fixed RTC epoch verification-only.
+cannot be dropped in unchanged. The diagnostic now uses an arcade-specific
+68000 fork with its own tests. It clocks 264 lines at 768 cycles per line,
+models work and backup RAM, input wires, palette and video ports, IRQs,
+the watchdog deadline and the ticking verification calendar. It stops on
+watchdog expiry rather than pretending to reset. It does not render or
+synthesize audio. The sound command latch has no consumer yet.
+
+For a focused offline check, replayed the first 600 inputs of each frozen
+pilot against the trusted reference with fresh directories. In a separate
+process, advanced Rust from cold boot with those same P1 inputs. Compared
+the complete 65,536-byte system RAM after each step, without injection of
+any reference bytes into the guest:
+
+| Pilot | Matching prefix | First different step | Different bytes there |
+| --- | ---: | ---: | ---: |
+| Metal Slug | 249 | 250 | 30 |
+| Puzzle Bobble | 250 | 251 | 28 |
+
+Both programs start polling the sound reply on step 250. Next: connect
+the Z80 and YM2610. These measurements do **not** qualify either game.
+Keep the fixed RTC epoch verification-only.
+
+### CPS-1 reset
+
+`cps::ProgramBus::load` validates the Final Fight and Street Fighter II
+parents, including present optional PLDs. Both private archives passed:
+`reset_fetch` returned SSP/PC `00ff1000/0005e7ac` for Final Fight and
+`00000000/0000040e` for Street Fighter II. Do not apply the MVS stack
+check to these boards. No CPS instructions have run yet.
 
 ### Metal Slug pilot handoff
 

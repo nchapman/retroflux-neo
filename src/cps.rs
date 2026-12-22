@@ -1,0 +1,131 @@
+//! CPS-1 parent ROM diagnostic. No firmware, RAM, I/O or instruction execution.
+//!
+//! Behavioral reference: FBNeo 88e7f4a5, Cps1LoadRoms, CpsMemInit and the
+//! 68000 interface's ReadWord and FetchWord. See docs/reference.md for terms.
+
+mod catalog;
+
+use crate::media::Archive;
+use catalog::{A_BOARD_PLDS, SETS, Set};
+
+/// 68000 vectors and first instruction word sampled at reset.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ResetFetch {
+    /// Validated parent ID, independent of archive and member names.
+    pub set: &'static str,
+    /// Initial supervisor stack pointer.
+    pub stack: u32,
+    /// Initial program counter, before masking to the 24-bit bus.
+    pub pc: u32,
+    /// First instruction word, not decoded or executed.
+    pub word: u16,
+}
+
+/// The two reviewed boards map the same ROM for data and instruction fetches.
+pub struct ProgramBus {
+    set: &'static str,
+    words: Vec<u16>,
+}
+
+impl ProgramBus {
+    /// Validate a self-contained `ffight` or `sf2` parent ZIP by size and CRC.
+    /// Only the 68000 program stays resident. Listed PLDs may be omitted.
+    ///
+    /// # Errors
+    /// Rejects unsupported, incomplete, ambiguous, mixed or corrupt archives.
+    pub fn load(parent: &[u8]) -> Result<Self, String> {
+        Self::load_from(parent, SETS)
+    }
+
+    fn load_from(parent: &[u8], sets: &[Set]) -> Result<Self, String> {
+        let mut archive = Archive::open(parent).map_err(|e| format!("parent: {e}"))?;
+        let mut candidates = sets.iter().filter(|s| archive.contains(s.lanes[0][0]));
+        let set = candidates
+            .next()
+            .ok_or("unsupported CPS-1 parent program")?;
+        if candidates.next().is_some() {
+            return Err("multiple CPS-1 parent programs".into());
+        }
+        Self::assemble(&mut archive, set).map_err(|e| format!("{}: {e}", set.id))
+    }
+
+    fn assemble(archive: &mut Archive<'_>, set: &Set) -> Result<Self, String> {
+        let mut expected =
+            set.lanes.len() * 2 + usize::from(set.little_endian.is_some()) + set.other.len();
+        for &member in A_BOARD_PLDS.iter().chain(set.optional) {
+            if archive.contains(member) {
+                archive.read(member)?;
+                expected += 1;
+            }
+        }
+        if archive.len() != expected {
+            return Err("unexpected parent member count".into());
+        }
+        for &member in set.other {
+            archive.read(member)?;
+        }
+
+        // FBNeo places the first chip at odd offsets of a low-byte-first buffer.
+        // Build logical words directly, without a host-endian memory overlay.
+        let mut words = Vec::with_capacity(0x80000);
+        for &[high, low] in set.lanes {
+            let high = archive.read(high)?;
+            let low = archive.read(low)?;
+            words.extend(
+                high.into_iter()
+                    .zip(low)
+                    .map(|(h, l)| u16::from_be_bytes([h, l])),
+            );
+        }
+        if let Some(member) = set.little_endian {
+            let data = archive.read(member)?;
+            let (pairs, _) = data.as_chunks::<2>();
+            words.extend(pairs.iter().copied().map(u16::from_le_bytes));
+        }
+        Ok(Self { set: set.id, words })
+    }
+
+    /// Read an aligned word in the 24-bit ROM window; no mirrors or open-bus values.
+    pub fn read_word(&self, address: u32) -> Option<u16> {
+        let address = address & 0xffffff;
+        if address & 1 != 0 {
+            return None;
+        }
+        self.words.get((address / 2) as usize).copied()
+    }
+
+    /// Read one ROM byte in 68000 address order.
+    pub fn read_byte(&self, address: u32) -> Option<u8> {
+        let word = self.read_word(address & !1)?;
+        Some(word.to_be_bytes()[(address & 1) as usize])
+    }
+
+    /// Sample the supervisor stack pointer, initial PC and first instruction.
+    ///
+    /// # Errors
+    /// Rejects an odd PC or a fetch outside program ROM.
+    pub fn reset_fetch(&self) -> Result<ResetFetch, String> {
+        let stack = self.vector(0)?;
+        let pc = self.vector(4)?;
+        let word = self
+            .read_word(pc)
+            .ok_or("invalid reset instruction address")?;
+        Ok(ResetFetch {
+            set: self.set,
+            stack,
+            pc,
+            word,
+        })
+    }
+
+    fn vector(&self, address: u32) -> Result<u32, String> {
+        let high = self.read_word(address).ok_or("missing vector high word")?;
+        let low = self
+            .read_word(address + 2)
+            .ok_or("missing vector low word")?;
+        Ok(u32::from(high) << 16 | u32::from(low))
+    }
+}
+
+#[cfg(test)]
+mod tests;
