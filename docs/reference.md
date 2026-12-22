@@ -1,0 +1,65 @@
+# FBNeo reference and rights review
+
+Read directly from a temporary checkout of
+[libretro/FBNeo at 88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab](https://github.com/libretro/FBNeo/tree/88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab).
+This is source-guided port work, not clean-room research. No upstream code,
+core, ROMs or firmware are included. A commit identifies source, not a build.
+Use the software libretro core from this revision, not RetroArch behavior,
+an arbitrary nightly, another arcade emulator or hardware as the oracle.
+
+## Terms before implementation or redistribution
+
+`LICENSE.md` points at a moving branch. Review the pinned
+[full src/license.txt](https://github.com/libretro/FBNeo/blob/88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab/src/license.txt)
+and each relevant file. This summary does not replace the license.
+
+- Team FB Neo © 2004–2025 (material not otherwise credited): no selling,
+  leasing, renting or seeking monetary profit; no donation requests for work
+  on projects using its source. Changes to source must be public. Include the
+  full license verbatim; no distribution with ROMs without legal rights.
+- Final Burn © 2001 Dave: noncommercial only, retain the notice, distribute
+  or link the source when using the code and distribute source improvements.
+- FBNeo also invokes MAME terms. Check both the MAMEdev/contributors BSD
+  conditions (retain notices, conditions and disclaimers, including in binary
+  documentation; no endorsement) and the older Nicola Salmoria/MAME team
+  terms (no sales or commercial use, notices and complete source for modified
+  distributions including components subject to the stated system exception).
+- Audit the actual build and files separately, including Musashi (Karl
+  Stenerud), Z80 (Juergen Buchmueller), YM2610 (Jarek Burczynski and Tatsuyuki
+  Satoh), YMFM (Aaron Giles), archive libraries and libretro dependencies.
+  Preserve applicable credits, disclaimers and source obligations. Games,
+  artwork, audio and BIOS have independent rights.
+
+`NOTICE-Retroflux` covers starter material only. Do not assume a translation
+avoids obligations. Resolve applicable terms, compatibility and authorization
+before deriving code or distributing anything; do not publish from this setup.
+
+## Source map (paths under `src/`)
+
+- `burn/drv/neogeo/d_neogeo.cpp`: `BurnDrvMslug` is Nazca's 1996 parent
+  `mslug`, using `neogeo`, standard inputs/DIPs and swapped program layout.
+  Check `mslugRomDesc` sizes and CRCs for 201-P1, S1, C1–4, M1 and V1–2;
+  do not substitute a clone, patched set or a different DAT revision.
+- `burner/libretro/libretro.cpp`: full path, extraction blocked. Keep the
+  shortname `mslug.zip` intact. The pinned [SDK loader](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/crates/retroflux-libretro/src/content.rs)
+  honors this. FBNeo searches the ROM directory before system/fbneo and the
+  system root. Never let a neighboring set or embedded BIOS shadow the pin.
+- `burner/libretro/retro_common.cpp`: `MVS_EUR` takes the first available
+  matching BIOS, not a guaranteed image. Require the log to identify
+  `sp-s3.sp1` (CRC32 `91b64be3`, Asia/Europe v6, one slot), not another
+  revision or DIP fallback. Check the board set including `sm1.sm1` and
+  `sfix.sfix` against the driver. CRCs identify members, not archive pins.
+- `burner/libretro/retro_input.cpp` and `neogeoInputList`: default Classic
+  RetroPad P1 Select inserts a coin, Start starts, D-pad moves. B/A/Y/X
+  correspond to cabinet A/B/C/D. Modern and six-panel mappings differ.
+- `burn/drv/neogeo/neo_run.cpp`: `NeoInit`, `NeoFrame`, `NeoScan`, mirrored
+  68K work RAM, banked program, Z80 sound commands, interrupts, watchdog,
+  backup RAM and clock. Follow `neo_sprite.cpp`, `neo_text.cpp` and
+  `neo_palette.cpp` for rendering. `burner/libretro/retro_memory.cpp`
+  exposes the scanned **68K RAM** as system memory (normally 64 KiB), not
+  the whole bus, Z80 RAM, VRAM or battery store.
+- `burn/drv/neogeo/neo_upd4990a.cpp`, `burn/burn.cpp` and `burn/burnint.h`:
+  calendar initialization calls `BurnGetLocalTime`; ordinary non-netplay
+  paths can use host time and time-based random seeds. Lab input replay is
+  not FBNeo netplay. Test cold launches separated in time. If observations
+  drift, isolate the clock/seed and report blocked, not a weaker pass.

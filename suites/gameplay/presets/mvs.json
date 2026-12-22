@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "reference_options": [
+    "fbneo-neogeo-mode=MVS_EUR",
+    "fbneo-memcard-mode=disabled",
+    "fbneo-cpu-speed-adjust=100%",
+    "fbneo-force-60hz=disabled",
+    "fbneo-fixed-frameskip=0",
+    "fbneo-samplerate=48000",
+    "fbneo-allow-patched-romsets=disabled"
+  ],
+  "cases": [
+    {
+      "id": "mslug-mission1",
+      "content": "roms/mslug.zip",
+      "recording": "recordings/mslug-mission1.rfr",
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "goal": "Play Metal Slug Mission 1 as P1. Wait through boot. At INSERT COIN tap Select for a credit, release with idle, then tap Start and release. Retry coin only if no credit appeared. Do not mistake the attract demo for play. Once deployed, move right and shoot to defeat an enemy and scroll past its position. RetroPad B shoots, A jumps. Release between shots. Jump over obstacles. Do not add credits or press Start during play.",
+      "decisions": 128,
+      "hold": 16,
+      "choices": ["idle", "select", "start", "right", "b", "right+b", "a", "right+a"]
+    }
+  ]
+}

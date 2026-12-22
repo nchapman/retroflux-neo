@@ -1,0 +1,119 @@
+# MVS recording runbook
+
+**Status: blocked before recording.** `mise run lab -- suite list` should
+show this project and no suites. `doctor:public` intentionally fails on an
+empty selection; a preset isn't acceptance. Check first for an existing
+approved lock and exact inputs. If found, skip generation and replay offline.
+The [SDK and Lab](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/docs/projects.md)
+are pinned to `b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032`.
+
+## Gates before authorizing a trial
+
+1. Read [source and license notes](../../docs/reference.md). Independently
+   trust one unmodified FBNeo software libretro build from the pinned source.
+   Record OS/architecture, compiler, build target, flags, notices and binary
+   SHA-256. Keep instrumented builds separate. Loading a core runs native code.
+2. Use authorized private assets only. Copy `retroflux.local.example.toml`
+   to ignored `retroflux.local.toml` and review every path. Set `ORACLE` and
+   `BIOS` in your local shell to those same reference and firmware files.
+   `paths.content/mvs/` must contain only the matching parent `mslug.zip`,
+   without BIOS members. Keep `neogeo.zip` separate. Do not unzip, rename,
+   repack or use single-member selection. Inventory both archives and their
+   member names, sizes and CRCs privately; hash the actual container bytes.
+3. Run these **only after approval**, from the port root:
+
+   ```sh
+   shasum -a 256 "$ORACLE" "$BIOS" "$GAME"  # GAME is the isolated mslug.zip
+   mise run lab -- firmware --firmware "neogeo.zip=$BIOS"
+   ```
+
+   Merge the returned top-level `firmware` object (size + BLAKE3) into
+   [presets/mvs.json](presets/mvs.json). A local mapping alone **does not**
+   stage a file. Lab gives each worker a clean save directory and a fresh
+   system directory with only pinned firmware. Then activate `[reference]`
+   in `retroflux.toml` with the real library SHA-256. Never use a source hash,
+   placeholder or digest of an untrusted download. Review both pins together.
+4. Confirm real boot rather than an FBNeo error screen, `mslug` driver,
+   `sp-s3.sp1` selected, no fallback, fresh NVRAM, default DIPs and P1
+   Classic layout. Check effective options, frame rate, stereo and 64 KiB
+   system RAM. Block on unsupported archive handling, missing observations,
+   uncontrolled clock drift or unexpected options. Do not silently switch
+   BIOS, mode, player or comparison channels.
+
+## One future trial, then stop for review
+
+Require explicit approval for the model and sending goals and screen previews
+to its trusted endpoint. Without permission or endpoint **stop**. No scripts,
+manual recordings, `first` or novelty. Keep endpoints, captures, local paths,
+reports, locks and recordings private. In Bash, with the reviewed local file:
+
+```bash
+lab() { mise run lab -- --local retroflux.local.toml "$@"; }
+trial=mvs-pilot-01
+d=.retroflux/trials/$trial
+lab suite generate --mode mvs --trial "$trial" --case mslug-mission1 \
+  --player model --endpoint "${DECISION_URL:?approved endpoint required}"
+lab suite inspect --trial "$trial"
+```
+
+`inspect` replays twice. Read `$d/review.json` and watch the full recording
+with the same pinned frontend and reference options. Use a new empty system
+directory with just the verified BIOS; replay starts without user saves.
+
+```bash
+sys=$(mktemp -d)
+cp "$BIOS" "$sys/neogeo.zip"
+opts=() self=()
+while IFS= read -r option; do
+  opts+=(--set-option "$option")
+  self+=(--candidate-option "$option")
+done < <(python3 -c 'import json,sys; print(*json.load(open(sys.argv[1]))["reference_options"], sep="\n")' "$d/plan.json")
+retroflux run --core "$ORACLE" --system-dir "$sys" "${opts[@]}" \
+  --replay-input "$d/recordings/mslug-mission1.rfr" "$d/roms/mslug.zip"
+```
+
+The budget is 128 decisions × 16 steps. Verify Select → credit, release,
+Start → Mission 1, then P1 movement, fire, enemy defeat and scrolling beyond
+it. Reject menus and attract demos even if repeatable. If unsuccessful,
+revise the preset and retry in a fresh trial, never overwrite. In the trial's
+`plan.json` add `milestones` to the case with one-based `frame` and `label`
+for events actually observed. No batch before review.
+
+```bash
+lab suite freeze --trial "$trial"
+# Offline self-check: the candidate side does not inherit reference options.
+mise run lab -- suite run "$d/lock.json" --reference "$ORACLE" --candidate "$ORACLE" \
+  --firmware "neogeo.zip=$BIOS" "${self[@]}" --verbose-core-logs
+```
+
+Freeze repeats the review replays. Recheck cold launches at different times;
+require an independent offline reproduction. Record build, exact content,
+firmware, recording and lock identities, milestones, channel results and
+any first differing boundary. Verify the comparison detects a known mismatch
+separately using the [Pulse procedure](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/docs/suites.md#try-the-whole-loop-without-a-rom).
+A reference self-match is not candidate parity.
+
+## Promotion and replay (not available yet)
+
+After review install the exact trial layout privately at
+`.retroflux/gameplay/mvs-v1/`, keeping relative paths. Commit only a reviewed
+portable copy of `plan.json` as `suites/gameplay/acceptance/mvs-v1.json`,
+its SHA-256 manifest below and the activated `[suites.mvs-v1]` table. Arrange
+private access to the exact inputs; regenerating does not recover a lock.
+
+```bash
+shasum -a 256 suites/gameplay/acceptance/mvs-v1.json \
+  .retroflux/gameplay/mvs-v1/lock.json > suites/gameplay/acceptance/mvs-v1.sha256
+mise run doctor:public
+# Only once there is an actual MVS candidate:
+mise run build:export
+mise run doctor
+lab suite run --suite mvs-v1 --fast
+lab suite run --suite mvs-v1 --case mslug-mission1
+mise run verify
+lab suite transitions --suite mvs-v1
+```
+
+Report matched, differing and blocked counts separately. Only a complete
+strict acceptance run counts. Track broader routes under `compatibility/`
+and live clock investigations under `diagnostics/`, not as substitutes.

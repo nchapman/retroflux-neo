@@ -1,0 +1,28 @@
+version = 1
+
+[project]
+name = "retroflux-neo"
+system = "Arcade (FBNeo)"
+workspace = ".retroflux"
+
+# Enable only after reviewing the build AND pinning neogeo.zip in the preset.
+# [reference]
+# name = "FBNeo"
+# revision = "88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab"
+# sha256 = "<actual binary SHA-256>"
+
+[modes.mvs]
+content = "mvs"
+presets = "suites/gameplay/presets/mvs.json"
+player = "model"
+
+[transitions]
+replay_memory = ["system"]
+
+# Promote only a reviewed, frozen trial; see suites/gameplay/README.md.
+# [suites.mvs-v1]
+# mode = "mvs"
+# group = "acceptance"
+# plan = "suites/gameplay/acceptance/mvs-v1.json"
+# workspace = "gameplay/mvs-v1"
+# pins = "suites/gameplay/acceptance/mvs-v1.sha256"

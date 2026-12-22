@@ -1,0 +1,9 @@
+# Copy to retroflux.local.toml. Use .so instead of .dylib on Linux.
+[paths]
+reference = "/absolute/path/to/trusted/fbneo_libretro.dylib"
+candidate = "target/release/libretroflux_neo_libretro.dylib"
+# Parent of an isolated mvs/ containing only mslug.zip (not the BIOS).
+content = "/absolute/path/to/private/content"
+
+[paths.firmware]
+"neogeo.zip" = "/absolute/path/to/private/firmware/neogeo.zip"
