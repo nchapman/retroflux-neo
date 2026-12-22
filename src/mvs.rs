@@ -3,6 +3,22 @@
 //! Behavioral reference: FBNeo 88e7f4a5, NeoLoadCode, NeoUpdateVector,
 //! MapVectorTable and NeoMapActiveCartridge. See docs/reference.md for terms.
 
+// Declare each scalar register list once, in wire order. Compound devices
+// handle their own children, variable spans and invariants separately.
+macro_rules! registers {
+    ($($field:ident),+ $(,)?) => {
+        fn save_registers(&self, w: &mut retroflux_state::Writer<'_>) -> retroflux_state::Result<()> {
+            $(w.write(&self.$field)?;)+
+            Ok(())
+        }
+
+        fn load_registers(&mut self, r: &mut retroflux_state::Reader<'_>) -> retroflux_state::Result<()> {
+            $(self.$field = r.read()?;)+
+            Ok(())
+        }
+    };
+}
+
 mod board;
 mod calendar;
 mod sound;

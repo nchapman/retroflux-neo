@@ -35,6 +35,7 @@ test = true
 required-features = ["diagnostics"]
 
 [dependencies]
+blake3 = "1.8"
 retroflux-cpu.workspace = true
 zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 retroflux-state.workspace = true

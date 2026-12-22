@@ -2,12 +2,67 @@
 //! neogeoZ80In/Out, SendSoundCommand and neogeoSynchroniseZ80. The selected
 //! MVS Europe/Asia v6 board (BIOS index 0) never maps the SM1 sound BIOS.
 
+use retroflux_sdk::CoreError;
+use retroflux_state::{Reader, Writer};
+
 use super::ym::Ym;
 use crate::z80::{Bus, Z80};
 
 pub(super) struct Sound {
     cpu: Z80,
     bus: Ports,
+}
+
+impl Ports {
+    registers!(latch, pending, reply, nmi_enabled);
+
+    fn new(rom: Vec<u8>, ym: Ym) -> Self {
+        Self {
+            rom,
+            banks: INITIAL_BANKS,
+            ram: [0; 0x800],
+            latch: 0,
+            pending: false,
+            reply: 0,
+            nmi_enabled: false,
+            ym,
+        }
+    }
+}
+
+impl Sound {
+    pub(super) fn save(&self, w: &mut Writer<'_>) -> Result<(), CoreError> {
+        w.write(&self.cpu)?;
+        self.bus.save_registers(w)?;
+        w.bytes(&self.bus.ram)?;
+        w.write(&self.bus.banks.map(|v| v as u32))?;
+        self.bus.ym.save(w)
+    }
+
+    pub(super) fn load(r: &mut Reader<'_>, start: u64) -> Result<Self, CoreError> {
+        let cpu = r.read::<Z80>()?;
+        // A dispatch may include a full address space of DD/FD prefixes.
+        if !(start..=start + 4 * 65536 + 256).contains(&cpu.ticks) {
+            return Err("invalid MVS sound clock".into());
+        }
+        let mut bus = Ports::new(Vec::new(), Ym::with_rom(Vec::new()));
+        bus.load_registers(r)?;
+        r.bytes_into(&mut bus.ram)?;
+        bus.banks = r.read::<[u32; 4]>()?.map(|v| v as usize);
+        for (i, &base) in bus.banks.iter().enumerate() {
+            if base >= 0x40000 || !base.is_multiple_of(0x800 << i) {
+                return Err("invalid MVS Z80 bank".into());
+            }
+        }
+        bus.ym.load(r, start, cpu.ticks)?;
+        Ok(Self { cpu, bus })
+    }
+
+    pub(super) fn install(&mut self, mut decoded: Self) {
+        std::mem::swap(&mut self.bus.rom, &mut decoded.bus.rom);
+        self.bus.ym.swap_rom(&mut decoded.bus.ym);
+        *self = decoded;
+    }
 }
 
 impl Sound {
@@ -19,16 +74,7 @@ impl Sound {
         cpu.reset();
         let mut ym = Ym::with_rom(samples);
         ym.reset(0);
-        let bus = Ports {
-            rom,
-            banks: INITIAL_BANKS,
-            ram: [0; 0x800],
-            latch: 0,
-            pending: false,
-            reply: 0,
-            nmi_enabled: false,
-            ym,
-        };
+        let bus = Ports::new(rom, ym);
         Self { cpu, bus }
     }
 

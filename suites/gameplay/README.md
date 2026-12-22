@@ -95,11 +95,36 @@ candidate has its own option namespace. Do not pass FBNeo flags to it.
 Use fresh storage. The verification clock starts at the patched epoch,
 not at host UTC; both modes tick from CPU cycles.
 
-A private host comparison also matched native and exported output, system
-RAM and the 64 KiB backup image during both routes, then after resetting
-each machine and replaying the first 360 inputs. This is not a comparison
-of FBNeo reset behavior. Snapshots are not implemented. Do not promote
-the trials or count them as coverage for other hardware.
+Do not promote the trials or count them as coverage for other hardware.
+
+## MVS lifecycle probe
+
+The private host check uses the same approved inputs and cold settings as
+above. No FBNeo state or save is imported. Protocol and results on both
+routes:
+
+1. Run one native witness uninterrupted. In parallel run a second native
+   session and the Rust export. After 0, 1, 936, 2,600, 3,010 and 4,335
+   completed steps, compare all three volatile states. Write the 64 KiB
+   backup image to a temporary file. Close both test sessions.
+2. Reload both from cold, verify the initial states match the original cold
+   state, read the backup file into each host and restore each machine's
+   snapshot into the **opposite** adapter. Recapture and compare. All twelve
+   checkpoint pairs passed, including before the skipped first presentation.
+3. Compare the two test sessions to the witness on every step: video, PCM,
+   AV, system RAM and backup RAM. Zero differences through 5,120 and 4,608.
+   Final backup images contained 243 and 144 nonzero bytes respectively.
+4. Reset both test machines, confirm backup retention and replay the first
+   360 inputs. Native and export matched on all five channels. Both exports
+   rejected a damaged state. This is **not** an FBNeo reset comparison.
+
+Snapshot v1 is 245,760 bytes, including a BLAKE3 damage check and zero
+padding. It binds the set, pinned BIOS profile and clock policy. CPU carry,
+stick history, calendar, RAM, video registers, pending IRQs, sound banks,
+chip counters and the resampler tail travel with the machine. ROMs, derived
+palette, consumed presentation buffers and host-owned SRAM do not. Restore
+the corresponding SRAM separately to reproduce a branch. ROM-free checks:
+`tests/snapshots.rs` and `lab conformance --core "$core" --require-state --require-save`.
 
 ## Why the stock trials stopped
 

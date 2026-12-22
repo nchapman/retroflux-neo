@@ -2,6 +2,9 @@
 //! burn/{burn.cpp,burn_sound.cpp,burn_sound.h,snd/burn_ym2610.cpp},
 //! drv/neogeo/neo_run.cpp, burner/libretro/libretro.cpp. See docs/reference.md.
 
+use retroflux_sdk::CoreError;
+use retroflux_state::{Reader, Writer};
+
 use super::{adpcm::Adpcm, fm::Fm, psg::Psg};
 
 const INTERNAL: usize = 8_000_000 / 144;
@@ -20,6 +23,40 @@ pub(super) struct Stream {
     music: Vec<[i16; 2]>,
     mono: Vec<i16>,
     pub(super) pcm: Vec<[i16; 2]>,
+}
+
+impl Stream {
+    pub(super) fn save(&self, w: &mut Writer<'_>) -> Result<(), CoreError> {
+        self.fm.save(w)?;
+        self.psg.save(w)?;
+        self.adpcm.save(w)?;
+        w.write(&(self.phase as u16))?;
+        w.write(&(self.music.len() as u16))?;
+        for (music, mono) in self.music.iter().zip(&self.mono) {
+            w.write(music)?;
+            w.write(mono)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn load(&mut self, r: &mut Reader<'_>, start: u64) -> Result<(), CoreError> {
+        self.start = start;
+        self.fm.load(r)?;
+        self.psg.load(r)?;
+        self.adpcm.load(r)?;
+        self.phase = usize::from(r.read::<u16>()?);
+        let tail = usize::from(r.read::<u16>()?);
+        if !(HISTORY..=4096).contains(&tail) {
+            return Err("invalid YM2610 interpolation history".into());
+        }
+        self.music.resize(tail, [0; 2]);
+        self.mono.resize(tail, 0);
+        for (music, mono) in self.music.iter_mut().zip(&mut self.mono) {
+            *music = r.read()?;
+            *mono = r.read()?;
+        }
+        Ok(())
+    }
 }
 
 impl Stream {

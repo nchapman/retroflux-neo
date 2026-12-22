@@ -9,6 +9,9 @@
 //! fm.c: Copyright (C) 2001, 2002, 2003 Jarek Burczynski (bujar at mame dot net)
 //! Copyright (C) 1998 Tatsuyuki Satoh , MultiArcadeMachineEmulator development
 
+use retroflux_sdk::CoreError;
+use retroflux_state::{Reader, Writer};
+
 const SAMPLE: u64 = 1 << 15;
 const RATE: u64 = 8_000_000 / 144;
 const CLOCK: u64 = 8_000_000 / 4;
@@ -128,6 +131,56 @@ pub(super) struct Psg {
     envelope_period: u16,
 }
 
+impl Divider {
+    registers!(period, left);
+
+    fn load(&mut self, r: &mut Reader<'_>, unit: u64, max: u64) -> Result<(), CoreError> {
+        self.load_registers(r)?;
+        if !self.period.is_multiple_of(unit)
+            || self.period > unit * max
+            || !(1..=self.period).contains(&self.left)
+        {
+            return Err("invalid PSG divider".into());
+        }
+        Ok(())
+    }
+}
+
+impl Psg {
+    registers!(lfsr, mixer, volume, tone_period, envelope_period);
+
+    pub(super) fn save(&self, w: &mut Writer<'_>) -> retroflux_state::Result<()> {
+        self.save_registers(w)?;
+        for tone in &self.tone {
+            tone.divider.save_registers(w)?;
+            w.write(&tone.high)?;
+        }
+        self.noise.save_registers(w)?;
+        self.envelope.divider.save_registers(w)?;
+        w.write(&[self.envelope.phase, self.envelope.shape])
+    }
+
+    pub(super) fn load(&mut self, r: &mut Reader<'_>) -> Result<(), CoreError> {
+        self.load_registers(r)?;
+        if self.volume.iter().any(|&v| v > 31) || self.tone_period.iter().any(|&v| v > 4095) {
+            return Err("invalid PSG registers".into());
+        }
+        for (tone, period) in self.tone.iter_mut().zip(self.tone_period) {
+            tone.divider.load(r, u64::from(period.max(1)) * TICK, 1)?;
+            tone.high = r.read()?;
+        }
+        self.noise.load(r, NOISE_TICK, 31)?;
+        self.envelope
+            .divider
+            .load(r, (u64::from(self.envelope_period) * TICK).max(TICK / 2), 1)?;
+        [self.envelope.phase, self.envelope.shape] = r.read::<[u8; 2]>()?;
+        if self.envelope.phase > 63 || !(8..=15).contains(&self.envelope.shape) {
+            return Err("invalid PSG envelope".into());
+        }
+        Ok(())
+    }
+}
+
 impl Psg {
     pub(super) fn new() -> Self {
         let mut chip = Self {
@@ -239,6 +292,21 @@ impl Psg {
 #[cfg(test)]
 mod tests {
     use super::Psg;
+
+    #[test]
+    fn reject_stalled_and_overrunning_dividers_before_synthesis() {
+        let mut chip = Psg::new();
+        for invalid in [0, chip.noise.period + 1] {
+            chip.noise.left = invalid;
+            let mut bytes = [0; 256];
+            chip.save(&mut super::Writer::new(&mut bytes[..])).unwrap();
+            assert!(
+                Psg::new()
+                    .load(&mut super::Reader::new(&bytes[..]))
+                    .is_err()
+            );
+        }
+    }
 
     fn samples<const N: usize>(chip: &mut Psg) -> [i16; N] {
         let mut out = [-1; N];

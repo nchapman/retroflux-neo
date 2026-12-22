@@ -99,6 +99,18 @@ pub(super) struct Lfo {
 }
 
 impl Lfo {
+    pub(super) fn save(&self, w: &mut retroflux_state::Writer<'_>) -> retroflux_state::Result<()> {
+        w.write(&[self.phase, self.increment])
+    }
+
+    pub(super) fn load(
+        &mut self,
+        r: &mut retroflux_state::Reader<'_>,
+    ) -> retroflux_state::Result<()> {
+        [self.phase, self.increment] = r.read::<[u32; 2]>()?;
+        Ok(())
+    }
+
     pub(super) fn write(&mut self, value: u8) {
         // Disabling freezes the counter but forces both modulation signals low.
         self.increment = if value & 8 == 0 {

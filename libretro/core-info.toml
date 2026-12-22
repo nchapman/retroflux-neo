@@ -4,4 +4,4 @@ expected_name = "retroflux-neo"
 display_name = "Retroflux Neo (Arcade, MVS pilot)"
 systemname = "Arcade (FBNeo)"
 supports_no_game = true
-savestate = false
+savestate = true

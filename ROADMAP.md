@@ -27,7 +27,8 @@ variant, timing, peripherals and features the first two games miss.
 
 1. **Here — MVS pilots.** The [Rust export](suites/gameplay/README.md#rust-candidate-replay)
    matches both routes through the final step on video, audio, AV and system
-   RAM. Save states and the other arcade boards are not ready.
+   RAM. Both support [native ↔ export snapshots](suites/gameplay/README.md#mvs-lifecycle-probe).
+   The other arcade boards are not ready.
    Pinned MVS boot and [private pilot](suites/gameplay/README.md#frozen-private-diagnostic)
    verified on the RTC build. Pulse caught the expected mismatch.
 2. **Validate the board map.** The [pair ledger](docs/board-pairs.md)
@@ -44,8 +45,8 @@ variant, timing, peripherals and features the first two games miss.
 3. **Qualify MVS coverage.** Have another reviewer reproduce the frozen
    diagnostic offline. Enemy defeat and scrolling beyond the bridge crate
    remain uncovered. Require fresh authorization for further model play.
-4. **Lifecycle.** Implement native ↔ export cross-restore and invalid-state
-   rejection, check disk persistence, and compare reset to the pinned source.
+4. **Lifecycle.** Compare reset to the pinned source. Repeat the MVS
+   cross-restore, invalid-state and disk checks on each additional board.
    Keep the generated board test and frozen play as separate checks.
 5. **Acceptance.** Add reviewed routes across genres and board variants only
    after the pilot. Check state, persistence and performance separately.

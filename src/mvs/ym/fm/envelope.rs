@@ -1,5 +1,8 @@
 //! One attenuation counter per operator, clocked against the global EG tick.
 
+use retroflux_sdk::CoreError;
+use retroflux_state::{Reader, Writer};
+
 const SILENT: i32 = 1023;
 pub(super) const QUIET: i32 = 13 * 64;
 
@@ -45,6 +48,43 @@ impl Default for Envelope {
             rates: [0, 0, 0, 2],
             effective: [0, 0, 0, 2],
         }
+    }
+}
+
+impl Envelope {
+    registers!(
+        keyed, volume, output, total, sustain, am, shape, polarity, shift, key_rate, rates,
+        effective
+    );
+
+    pub(super) fn save(&self, w: &mut Writer<'_>) -> retroflux_state::Result<()> {
+        self.save_registers(w)?;
+        w.write(&(self.stage as u8))
+    }
+
+    pub(super) fn load(&mut self, r: &mut Reader<'_>) -> Result<(), CoreError> {
+        self.load_registers(r)?;
+        self.stage = match r.read::<u8>()? {
+            0 => Stage::Attack,
+            1 => Stage::Decay,
+            2 => Stage::Sustain,
+            3 => Stage::Release,
+            4 => Stage::Off,
+            _ => return Err("invalid FM stage".into()),
+        };
+        // SSG hold can wrap the volume counter; it is not a ten-bit latch.
+        if self.shift > 3
+            || self.shape > 15
+            || self.polarity > 3
+            || self.key_rate > 31
+            || !(0..=1016).contains(&self.total)
+            || !(0..=992).contains(&self.sustain)
+            || self.rates.iter().any(|&v| v > 62)
+            || self.effective.iter().any(|&v| v > 93)
+        {
+            return Err("invalid FM envelope".into());
+        }
+        Ok(())
     }
 }
 

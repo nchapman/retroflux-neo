@@ -176,6 +176,11 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   and `neo_run.cpp`. Timing and startup video behavior from `libretro.cpp`.
   Ordinary sessions initialize from UTC rather than FBNeo's local time.
   The fixed verification epoch is a separate, reload-only choice.
+- `src/arcade/snapshot.rs` and device codecs: original Rust frame-boundary
+  format. Checked the inventory of volatile state against `NeoScan` in
+  `neo_run.cpp` and `BurnYM2610Scan` in `burn_ym2610.cpp`. The SDK separates
+  battery storage from volatile snapshots. Neither FBNeo nor older synthetic
+  machine states are interchangeable with this format.
 - `src/mvs.rs`: independent Rust layout and bus logic informed by
   `neogeo.cpp` (`NeoLoadCode`), `neo_run.cpp` (code-size rounding,
   `NeoMapActiveCartridge`, `NeoUpdateVector`, `MapVectorTable`, `WriteIO2`),

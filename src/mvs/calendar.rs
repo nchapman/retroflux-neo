@@ -5,6 +5,9 @@
 //! license in the RTC file; © 2004–2025 Team FB Neo. See LICENSE-FBNeo for
 //! full terms and docs/reference.md for the verification-only epoch patch.
 
+use retroflux_sdk::CoreError;
+use retroflux_state::{Reader, Writer};
+
 const SECOND: u32 = 12_000_000;
 const CLK: u8 = 2;
 const STB: u8 = 4;
@@ -35,6 +38,74 @@ pub(super) struct Calendar {
     period: u32,
     phase: u32,
     tp: bool,
+}
+
+impl Time {
+    registers!(second, minute, hour, day, weekday, month, year);
+}
+
+impl Calendar {
+    registers!(fraction, pins, command, register, period, phase, tp);
+
+    pub(super) fn save(&self, w: &mut Writer<'_>) -> retroflux_state::Result<()> {
+        self.save_registers(w)?;
+        // Store individual counters: a serial write can supply non-BCD digits.
+        self.time.save_registers(w)?;
+        w.write(&match self.output {
+            Output::Clock => 0u8,
+            Output::Shift => 1,
+            Output::Set => 2,
+        })?;
+        w.write(&match self.pulse {
+            Pulse::Running => 0u8,
+            Pulse::HighUntilWrap => 1,
+            Pulse::Stopped => 2,
+        })
+    }
+
+    pub(super) fn load(r: &mut Reader<'_>, at: u64) -> Result<Self, CoreError> {
+        let mut rtc = Self::verification();
+        rtc.last = at;
+        rtc.load_registers(r)?;
+        rtc.time.load_registers(r)?;
+        rtc.output = match r.read::<u8>()? {
+            0 => Output::Clock,
+            1 => Output::Shift,
+            2 => Output::Set,
+            _ => return Err("invalid RTC output".into()),
+        };
+        rtc.pulse = match r.read::<u8>()? {
+            0 => Pulse::Running,
+            1 => Pulse::HighUntilWrap,
+            2 => Pulse::Stopped,
+            _ => return Err("invalid RTC pulse".into()),
+        };
+        let t = &rtc.time;
+        if ![
+            SECOND / 64,
+            SECOND / 256,
+            SECOND / 2048,
+            SECOND / 4096,
+            SECOND,
+            SECOND * 10,
+            SECOND * 30,
+            SECOND * 60,
+        ]
+        .contains(&rtc.period)
+            || rtc.phase >= rtc.period
+            || rtc.fraction >= SECOND * 60
+            || rtc.command > 15
+            || rtc.register >> 48 != 0
+            || t.weekday > 15
+            || t.month > 15
+            || [t.second, t.minute, t.hour, t.day, t.year]
+                .into_iter()
+                .any(|v| v > 165)
+        {
+            return Err("invalid RTC counters".into());
+        }
+        Ok(rtc)
+    }
 }
 
 impl Calendar {

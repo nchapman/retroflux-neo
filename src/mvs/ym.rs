@@ -9,6 +9,9 @@
 //! MAME AY-3-8910/YM2149 credits: Ville Hallik, Michael Cuddy, Tatsuyuki Satoh,
 //! Fabrice Frances, Nicola Salmoria; FBNeo modifications include dink.
 
+use retroflux_sdk::CoreError;
+use retroflux_state::{Reader, Writer};
+
 mod adpcm;
 mod fm;
 mod psg;
@@ -31,6 +34,49 @@ pub(super) struct Ym {
     enabled: u8,
     status: u8,
     stream: Stream,
+}
+
+impl Ym {
+    registers!(
+        address,
+        upper_bank,
+        psg_address,
+        psg,
+        timer_a,
+        timer_b,
+        remaining,
+        enabled,
+        status
+    );
+
+    pub(super) fn save(&self, w: &mut Writer<'_>) -> Result<(), CoreError> {
+        self.save_registers(w)?;
+        self.stream.save(w)
+    }
+
+    pub(super) fn load(
+        &mut self,
+        r: &mut Reader<'_>,
+        start: u64,
+        ticks: u64,
+    ) -> Result<(), CoreError> {
+        self.last = ticks;
+        self.load_registers(r)?;
+        if self.psg_address > 15
+            || self.timer_a > 1023
+            || self.status > 3
+            || self.enabled > 3
+            || self.remaining[0] > 1024 * COUNT
+            || self.remaining[1] > 4096 * COUNT
+        {
+            return Err("invalid YM2610 timers or address".into());
+        }
+        self.stream.load(r, start)
+    }
+
+    pub(super) fn swap_rom(&mut self, other: &mut Self) {
+        std::mem::swap(&mut self.stream.adpcm.rom, &mut other.stream.adpcm.rom);
+    }
 }
 
 impl Ym {

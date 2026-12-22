@@ -8,6 +8,9 @@
 //! Retain LICENSE-FBNeo for full terms, notices and disclaimers (Team FB Neo
 //! © 2004–2025, Final Burn © 2001 Dave, MAME and contributors).
 
+use retroflux_sdk::CoreError;
+use retroflux_state::{Reader, Writer};
+
 // Default libretro FM interpolation: 8 MHz / 144 truncated to 55,555 Hz.
 // The resulting frequency base is 100000/99999. In Q16 the A increment
 // truncates to 21845 and every possible Delta-N still truncates to itself.
@@ -15,12 +18,92 @@ const A_INCREMENT: u16 = 21845;
 const CENTER: u8 = 0xc0;
 
 pub(super) struct Adpcm {
-    rom: Vec<u8>,
+    pub(super) rom: Vec<u8>,
     voices: [Voice; 6],
     attenuation: u8,
     delta: Delta,
     ended: u8,
     masked: u8,
+}
+
+impl Pages {
+    fn save(&self, w: &mut Writer<'_>) -> retroflux_state::Result<()> {
+        w.write(&self.bytes)?;
+        w.write(&[self.start as u32, self.end as u32])
+    }
+
+    fn load(&mut self, r: &mut Reader<'_>) -> Result<(), CoreError> {
+        self.bytes = r.read()?;
+        let [start, end] = r.read::<[u32; 2]>()?;
+        if start > 0xffff00 || start & 255 != 0 || end > 0xffffff {
+            return Err("invalid ADPCM page".into());
+        }
+        self.start = start as usize;
+        self.end = end as usize;
+        Ok(())
+    }
+}
+
+impl Voice {
+    registers!(playing, pan, attenuation, phase, predictor);
+}
+
+impl Delta {
+    registers!(
+        playing, repeat, pan, volume, rate_bytes, rate, phase, previous, predictor, step
+    );
+}
+
+impl Adpcm {
+    registers!(attenuation, ended, masked);
+
+    pub(super) fn save(&self, w: &mut Writer<'_>) -> retroflux_state::Result<()> {
+        self.save_registers(w)?;
+        for v in &self.voices {
+            v.save_registers(w)?;
+            v.pages.save(w)?;
+            w.write(&(v.cursor as u32))?;
+            w.write(&(v.index as u8))?;
+        }
+        self.delta.save_registers(w)?;
+        self.delta.pages.save(w)?;
+        w.write(&(self.delta.cursor as u32))
+    }
+
+    pub(super) fn load(&mut self, r: &mut Reader<'_>) -> Result<(), CoreError> {
+        self.load_registers(r)?;
+        if self.attenuation > 63 {
+            return Err("invalid ADPCM master attenuation".into());
+        }
+        for v in &mut self.voices {
+            v.load_registers(r)?;
+            v.pages.load(r)?;
+            v.cursor = r.read::<u32>()? as usize;
+            v.index = usize::from(r.read::<u8>()?);
+            if v.index >= Voice::STEPS.len()
+                || v.cursor > 0x2000000
+                || v.attenuation > 31
+                || v.pan & !CENTER != 0
+                || !(-4096..2048).contains(&v.predictor)
+            {
+                return Err("invalid ADPCM-A voice".into());
+            }
+        }
+        let d = &mut self.delta;
+        d.load_registers(r)?;
+        d.pages.load(r)?;
+        d.cursor = r.read::<u32>()? as usize;
+        if d.cursor > 0x1ffffff
+            || d.pan & !CENTER != 0
+            || !(0..=255).contains(&d.volume)
+            || i16::try_from(d.previous).is_err()
+            || i16::try_from(d.predictor).is_err()
+            || !((!d.playing && d.step == 0) || (127..=24576).contains(&d.step))
+        {
+            return Err("invalid Delta-T decoder".into());
+        }
+        Ok(())
+    }
 }
 
 impl Adpcm {

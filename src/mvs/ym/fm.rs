@@ -7,6 +7,9 @@
 //! (Team FB Neo © 2004–2025, Final Burn © 2001 Dave, MAME and contributors),
 //! including source and redistribution conditions. See docs/reference.md.
 
+use retroflux_sdk::CoreError;
+use retroflux_state::{Reader, Writer};
+
 mod envelope;
 mod pitch;
 #[cfg(test)]
@@ -28,6 +31,62 @@ pub(super) struct Fm {
     // The SSG-EG release path in fm.c assigns, rather than compares, the
     // chip type. This changes subsequent envelope processing chip-wide.
     eg_2612: bool,
+}
+
+impl Fm {
+    registers!(high, split_high, mode, divider, tick, eg_2612);
+
+    pub(super) fn save(&self, w: &mut Writer<'_>) -> retroflux_state::Result<()> {
+        self.save_registers(w)?;
+        self.lfo.save(w)?;
+        w.write(&self.split.map(|p| p.0))?;
+        for channel in &self.channels {
+            channel.save_registers(w)?;
+            w.write(&channel.pitch.0)?;
+            for op in &channel.ops {
+                op.save_registers(w)?;
+                op.env.save(w)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn load(&mut self, r: &mut Reader<'_>) -> Result<(), CoreError> {
+        self.load_registers(r)?;
+        self.lfo.load(r)?;
+        self.split = r.read::<[u16; 3]>()?.map(Pitch);
+        if self.divider >= 3
+            || (self.high | self.split_high) & !0x3f00 != 0
+            || self.split.iter().any(|p| p.0 > 0x3fff)
+        {
+            return Err("invalid FM pitch latch or clock".into());
+        }
+        for channel in &mut self.channels {
+            channel.load_registers(r)?;
+            channel.pitch = Pitch(r.read()?);
+            if channel.pitch.0 > 0x3fff
+                || channel.feedback > 7
+                || channel.algorithm > 7
+                || channel.history.iter().any(|n| n.unsigned_abs() > 8192)
+                || channel.delay.unsigned_abs() > 16384
+            {
+                return Err("invalid FM channel".into());
+            }
+            for op in &mut channel.ops {
+                op.load_registers(r)?;
+                op.env.load(r)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Channel {
+    registers!(dirty, pan, algorithm, feedback, history, delay);
+}
+
+impl Operator {
+    registers!(phase, step, tuning);
 }
 
 impl Fm {

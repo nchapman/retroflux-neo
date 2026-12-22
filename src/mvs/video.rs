@@ -1,6 +1,9 @@
 //! MVS register file and raster events at 100% CPU speed. See FBNeo 88e7f4a5,
 //! neo_run.cpp (NeoFrame, NeoIRQUpdate, video handlers) and neo_palette.cpp.
 
+use retroflux_sdk::CoreError;
+use retroflux_state::{Reader, Writer};
+
 mod fixed;
 mod sprites;
 
@@ -42,6 +45,45 @@ pub(super) struct Video {
     pub(super) level: u8,
     delay: u16,
     animation: u16,
+}
+
+impl Video {
+    registers!(
+        address, modulo, board_text, dark, control, interval, pending, level, delay, animation
+    );
+
+    pub(super) fn save(&self, w: &mut Writer<'_>) -> retroflux_state::Result<()> {
+        self.save_registers(w)?;
+        w.write(&(self.palette != 0))?;
+        w.write(&self.timer.unwrap_or(u64::MAX))?;
+        w.bytes(&self.colors)?;
+        for word in &self.vram {
+            w.write(word)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn load(r: &mut Reader<'_>, width: usize, start: u64) -> Result<Self, CoreError> {
+        let mut video = Self::new(width);
+        video.load_registers(r)?;
+        video.select(usize::from(r.read::<bool>()?));
+        let due = r.read::<u64>()?;
+        if video.delay > 255
+            || video.interval > 0x7fffffff
+            || !matches!((video.pending, video.level), (0, 0) | (4 | 6, 1))
+            || (due != u64::MAX && !(start..=start + 0x7fffffff + LINE).contains(&due))
+        {
+            return Err("invalid MVS video boundary".into());
+        }
+        video.timer = (due != u64::MAX).then_some(due);
+        r.bytes_into(&mut video.colors)?;
+        for word in &mut video.vram {
+            *word = r.read()?;
+        }
+        // begin() reconstructs the palette before any visible scanline.
+        video.refresh = true;
+        Ok(video)
+    }
 }
 
 impl Video {

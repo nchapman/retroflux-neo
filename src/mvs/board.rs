@@ -1,6 +1,9 @@
 //! Single-slot MVS main bus. Behavioral source: FBNeo 88e7f4a5 neo_run.cpp
 //! (NeoInitCommon, neogeoReset, NeoFrame and handlers); see docs/reference.md.
 
+use retroflux_sdk::CoreError;
+use retroflux_state::{Reader, Writer};
+
 use super::{
     ProgramBus,
     calendar::Calendar,
@@ -47,6 +50,81 @@ pub struct Boot {
     cpu: M68k,
     bus: MainBus,
     start: u64,
+}
+
+impl Boot {
+    pub(crate) fn set(&self) -> &'static str {
+        self.bus.program.set
+    }
+
+    pub(crate) fn save(&self, w: &mut Writer<'_>) -> Result<(), CoreError> {
+        w.write(&self.start)?;
+        w.write(&self.cpu)?;
+        w.write(&self.bus.program.board_vectors)?;
+        w.write(&self.bus.writable)?;
+        w.write(&self.bus.watchdog)?;
+        w.write(&self.bus.reply_reads)?;
+        w.write(&self.bus.command.is_some())?;
+        let (at, value) = self.bus.command.unwrap_or_default();
+        w.write(&at)?;
+        w.write(&value)?;
+        w.bytes(&self.bus.ram)?;
+        self.bus.calendar.save(w)?;
+        self.bus.video.save(w)?;
+        self.bus.sound.save(w)
+    }
+
+    pub(crate) fn restore(
+        &mut self,
+        mut r: Reader<'_>,
+        size: usize,
+        startup: bool,
+    ) -> Result<(), CoreError> {
+        let start = r.read::<u64>()?;
+        let cpu = r.read::<M68k>()?;
+        let vectors = r.read()?;
+        let writable = r.read()?;
+        let watchdog = r.read::<u64>()?;
+        let reply_reads = r.read::<u64>()?;
+        let has_command = r.read::<bool>()?;
+        let at = r.read::<u64>()?;
+        let value = r.read::<u8>()?;
+        if !start.is_multiple_of(FRAME)
+            || start > i64::MAX as u64
+            || startup != (start == 0 && self.set() != "self-test")
+            || !(start..=start + LINE).contains(&cpu.ticks)
+            || watchdog > 10 * FRAME
+            || reply_reads > i64::MAX as u64
+            || at > cpu.ticks
+            || (!has_command && (at != 0 || value != 0))
+        {
+            return Err("invalid MVS frame boundary".into());
+        }
+        let ram = r.bytes(self.bus.ram.len())?;
+        let calendar = Calendar::load(&mut r, cpu.ticks)?;
+        let video = Video::load(&mut r, self.bus.program.graphics.width, start)?;
+        let sound = Sound::load(&mut r, start / 3)?;
+        if r.bytes(size - r.position())?.iter().any(|&v| v != 0) {
+            return Err("nonzero MVS snapshot padding".into());
+        }
+        r.finish()?;
+
+        // No fallible work beyond this point. Keep the loaded media and host
+        // storage. The next frame supplies new inputs and imports backup RAM.
+        self.start = start;
+        self.cpu = cpu;
+        self.bus.program.board_vectors = vectors;
+        self.bus.writable = writable;
+        self.bus.watchdog = watchdog;
+        self.bus.reply_reads = reply_reads;
+        self.bus.command = has_command.then_some((at, value));
+        self.bus.kick = None;
+        self.bus.ram.copy_from_slice(ram);
+        self.bus.calendar = calendar;
+        self.bus.video = video;
+        self.bus.sound.install(sound);
+        Ok(())
+    }
 }
 
 impl Boot {

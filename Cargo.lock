@@ -341,6 +341,7 @@ source = "git+https://github.com/nchapman/retroflux.git?rev=b6e28c7e5c8a34e2c0f7
 name = "retroflux-neo"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "retroflux-core",
  "retroflux-cpu",
  "retroflux-sdk",

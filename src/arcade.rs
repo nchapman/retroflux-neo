@@ -1,6 +1,8 @@
 //! MVS adapter for both hosts. FBNeo 88e7f4a5: retro_input.cpp (Classic),
 //! joyprocess.h (SOCD 3), libretro.cpp (AV, startup reallocation), neo_run.cpp.
 
+mod snapshot;
+
 use crate::mvs::{Boot, Inputs, ProgramBus};
 use retroflux_sdk::{
     AvInfo, Content, Control, CoreError, CoreInfo, CoreOption, Device, Emulator, Firmware,
@@ -17,6 +19,7 @@ pub struct Core {
     board: Boot,
     sticks: [Stick; 2],
     startup: bool,
+    verification: bool,
 }
 
 impl Core {
@@ -34,6 +37,7 @@ impl Core {
             board,
             sticks: Default::default(),
             startup,
+            verification,
         })
     }
 }
@@ -45,6 +49,17 @@ impl Emulator for Core {
         extensions: &["zip"],
         supports_no_content: true,
     };
+    const STATE_BYTES: usize = snapshot::SIZE;
+    const ATOMIC_RESTORE: bool = true;
+
+    fn serialize(&self, bytes: &mut [u8]) -> Result<(), CoreError> {
+        self.save(bytes)
+    }
+
+    fn unserialize(&mut self, bytes: &[u8]) -> Result<(), CoreError> {
+        self.restore(bytes)
+    }
+
     const SAVE_RAM_BYTES: usize = 65536;
     const FIRMWARE: &'static [FirmwareRequirement] = &[FirmwareRequirement {
         name: BIOS,

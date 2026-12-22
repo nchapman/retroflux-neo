@@ -107,10 +107,10 @@ check to these boards. No CPS instructions have run yet.
 - **Oracle and gap:** reference self-run: 1 matched, 0 differing, 0 blocked
   through frame 5,120 (video, audio, AV timing/geometry and system RAM).
   Rust export: also 1 matched, 0 differing, 0 blocked on the same channels.
-- **Integration:** Native/export comparison covered both pilots and 360 steps
-  after a reset. This does not establish FBNeo reset equivalence. Cross-restore,
-  disk persistence, invalid-state rejection and gameplay performance remain
-  open. Never compare opaque states between emulators.
-- **Next test:** checkpoint and branch during gameplay. Reuse the
+- **Integration:** [Cross-restore](suites/gameplay/README.md#mvs-lifecycle-probe)
+  matched an uninterrupted machine through both pilots, including separate
+  disk-backed SRAM. Native/export reset matched for 360 steps. Invalid
+  snapshots are rejected. Never compare opaque states between emulators.
+- **Next test:** compare reset with FBNeo and measure gameplay speed. Reuse the
   frozen inputs for verification. The model did not defeat an enemy and
   advance past the bridge crate; that coverage remains open.
