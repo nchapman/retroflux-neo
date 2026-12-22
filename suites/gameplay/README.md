@@ -29,7 +29,10 @@ channel. A separate RAM probe found the first difference at frames 670,
 609, 550 and 490 for launches near local seconds 49, 50, 51 and 52
 respectively. At 490 only system RAM byte `0xf2fa` differed (`86` vs
 `8c` hex); audio diverged at 514. See the [clock source](../../docs/reference.md).
-A clean short boot or a favorable launch time is not a fix.
+A clean short boot or a favorable launch time is not a fix. See the
+[offline replay investigation](../../docs/reference.md#offline-replay-investigation)
+for the full minute sweep, shared initial-state control and separate
+checkpoint failure.
 
 Before another trial, isolate rollover with a generated guest and follow
 [RTC verification](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/docs/rtc-verification.md).
