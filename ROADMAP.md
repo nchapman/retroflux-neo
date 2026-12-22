@@ -11,7 +11,7 @@ Don't wait for the whole collection before starting a board.
 | Hardware | First game | Second game | Reference status |
 | --- | --- | --- | --- |
 | Neo Geo MVS | Metal Slug | Puzzle Bobble | Two frozen diagnostics; no candidate parity |
-| CPS-1 | Final Fight | Street Fighter II | Next; archive metadata checked |
+| CPS-1 | Final Fight | Street Fighter II | Parent archives validated; reset vectors fetched |
 | CPS-2 | Alien vs. Predator | Street Fighter Alpha 3 | Archive metadata checked |
 | CPS-3 | Red Earth | Street Fighter III: Third Strike | Archive metadata checked |
 
@@ -25,10 +25,17 @@ variant, timing, peripherals and features the first two games miss.
 
 ## Work plan
 
-1. **Here — recording preparation.** ROM-free SDK machine and export only.
+1. **Here — board diagnostics.** ROM-free SDK machine and export only.
+   The [separate Rust diagnostic](PLAN.md#mvs-reset-probe) matches the MVS
+   pilots' RAM through the last step; no audiovisual parity claim.
    Pinned MVS boot and [private pilot](suites/gameplay/README.md#frozen-private-diagnostic)
    verified on the RTC build. Pulse caught the expected mismatch.
-2. **Validate the board map.** The private first pass matched 585 game
+2. **Validate the board map.** The [pair ledger](docs/board-pairs.md)
+   retains every original key and proposed pair. Beyond the four mandatory
+   pairs, track 41 source-backed proposals and 23 provisional comparisons;
+   six groups lack parents and seven require splits. A proposed pair is
+   not permission to record or a reason to discard the other titles.
+   The private first pass matched 585 game
    ZIP names and one BIOS to the pinned arcade DAT. It proposes 81 pairs
    and leaves 150 singleton groups. These are planning groups, **not** a
    hardware count. Review FBNeo hardware flags and shared driver files

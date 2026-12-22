@@ -5,7 +5,9 @@
 
 mod board;
 mod calendar;
+mod sound;
 mod video;
+mod ym;
 
 use crate::catalog::{self, Placement};
 use crate::media::Archive;
@@ -32,6 +34,7 @@ pub struct ResetFetch {
 pub struct ProgramBus {
     set: &'static str,
     cart: Vec<u8>,
+    sound: Vec<u8>,
     bios: Vec<u8>,
     board_vectors: bool,
 }
@@ -44,16 +47,26 @@ impl ProgramBus {
     pub fn load(parent: &[u8], firmware: &[u8]) -> Result<Self, String> {
         let mut game = Archive::open(parent).map_err(|e| format!("parent: {e}"))?;
         let set = catalog::identify(&game)?;
+        if game.len() != set.other.len() + 2 {
+            return Err(format!("{}: unexpected parent member count", set.id));
+        }
+        let sound = game.read(set.sound)?;
         let cart = game
-            .program(set.program, set.other, true)
+            .program(set.program, set.other, false)
             .map_err(|e| format!("{}: {e}", set.id))?;
         let bios = Archive::open(firmware)
             .and_then(|mut archive| archive.program(catalog::MVS_EUR, catalog::BOARD_ROMS, false))
             .map_err(|e| format!("neogeo.zip: {e}"))?;
-        Ok(Self::assemble(set.id, set.placement, cart, bios))
+        Ok(Self::assemble(set.id, set.placement, cart, bios, sound))
     }
 
-    fn assemble(set: &'static str, placement: Placement, mut cart: Vec<u8>, bios: Vec<u8>) -> Self {
+    fn assemble(
+        set: &'static str,
+        placement: Placement,
+        mut cart: Vec<u8>,
+        bios: Vec<u8>,
+        sound: Vec<u8>,
+    ) -> Self {
         if matches!(placement, Placement::ExchangeHalves) {
             let half = cart.len() / 2;
             cart.rotate_left(half);
@@ -64,6 +77,7 @@ impl ProgramBus {
         Self {
             set,
             cart,
+            sound,
             bios,
             board_vectors: true,
         }

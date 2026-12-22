@@ -4,6 +4,7 @@
 use super::{
     ProgramBus,
     calendar::Calendar,
+    sound::Sound,
     video::{FRAME, LINE, Video},
 };
 use crate::m68k::{Bus, M68k};
@@ -31,14 +32,18 @@ pub struct Boundary {
     pub pc: u32,
     /// Active stack pointer.
     pub stack: u32,
-    /// Last unconsumed sound command and timestamp, if any. No Z80 yet.
+    /// Z80 T-states, including instruction overshoot.
+    pub sound_cycles: u64,
+    /// Z80 program counter at the boundary.
+    pub sound_pc: u16,
+    /// Last issued sound command and main CPU timestamp, if any.
     pub command: Option<(u64, u8)>,
-    /// Number of sound reply reads so far. The unconnected latch stays at reset.
+    /// Number of sound reply reads so far.
     pub reply_reads: u64,
 }
 
 /// Cold-boot main processor probe with the verification-only RTC epoch.
-/// No display, sound CPU, audio synthesis, memory card or persistence yet.
+/// No display, audio synthesis, memory card or persistence yet.
 pub struct Boot {
     cpu: M68k,
     bus: MainBus,
@@ -81,11 +86,15 @@ impl Boot {
         }
         self.start += FRAME;
         self.bus.video.vblank(self.start);
+        self.bus.sound.sync(self.start);
+        let (sound_cycles, sound_pc) = self.bus.sound.position();
         self.bus.calendar.advance(self.cpu.ticks);
         Ok(Boundary {
             cycles: self.cpu.ticks,
             pc: self.cpu.pc(),
             stack: self.cpu.stack(),
+            sound_cycles,
+            sound_pc,
             command: self.bus.command,
             reply_reads: self.bus.reply_reads,
         })
@@ -112,6 +121,7 @@ struct MainBus {
     input: Inputs,
     video: Video,
     calendar: Calendar,
+    sound: Sound,
     command: Option<(u64, u8)>,
     reply_reads: u64,
     watchdog: u64,
@@ -119,8 +129,10 @@ struct MainBus {
 }
 
 impl MainBus {
-    fn new(program: ProgramBus) -> Self {
+    fn new(mut program: ProgramBus) -> Self {
+        let sound = Sound::new(std::mem::take(&mut program.sound));
         Self {
+            sound,
             program,
             ram: vec![0; 65536],
             backup: vec![0; 65536],
@@ -171,7 +183,7 @@ impl Bus for MainBus {
             },
             0x320000..=0x33ffff if high => {
                 self.reply_reads += 1;
-                0
+                self.sound.reply(at)
             }
             0x320000..=0x33ffff => (self.calendar.read(at) << 6) | (0x1f & !(self.input.coins & 3)),
             0x340000..=0x35ffff if high => !self.input.players[1],
@@ -205,7 +217,11 @@ impl Bus for MainBus {
             0x100000..=0x1fffff => self.ram[offset] = value,
             0xd00000..=0xdfffff if self.writable => self.backup[offset] = value,
             0x300000..=0x30ffff if addr & 1 != 0 => self.kick = Some(at),
-            0x320000..=0x32ffff if addr & 1 == 0 => self.command = Some((at, value)),
+            0x320000..=0x32ffff if addr & 1 == 0 => {
+                self.command = Some((at, value));
+                self.sound.command(at, value);
+            }
+            0x380000..=0x38ffff if addr & 0xff == 0x21 => self.sound.remap(at),
             0x380000..=0x38ffff if addr & 0x7f == 0x51 => self.calendar.write(at, value),
             0x3a0000..=0x3affff => self.strobe(addr, value),
             0x3c0000..=0x3dffff if addr & 1 == 0 => {

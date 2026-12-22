@@ -14,6 +14,8 @@ mod media;
 pub mod mvs;
 #[cfg(feature = "profile")]
 pub mod profile;
+#[cfg(feature = "diagnostics")]
+mod z80;
 
 use machine::{HEIGHT, Machine, WIDTH};
 use retroflux_sdk::{

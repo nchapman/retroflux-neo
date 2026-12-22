@@ -9,7 +9,7 @@ pub(super) fn fixture(placement: Placement) -> ProgramBus {
         Placement::Linear => vec![0x55; BANK / 2],
         Placement::ExchangeHalves => [vec![0x66; BANK], vec![0x77; BANK]].concat(),
     };
-    ProgramBus::assemble("fixture", placement, cart, bios)
+    ProgramBus::assemble("fixture", placement, cart, bios, Vec::new())
 }
 
 #[test]

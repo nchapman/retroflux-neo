@@ -37,22 +37,25 @@ cannot be dropped in unchanged. The diagnostic now uses an arcade-specific
 models work and backup RAM, input wires, palette and video ports, IRQs,
 the watchdog deadline and the ticking verification calendar. It stops on
 watchdog expiry rather than pretending to reset. It does not render or
-synthesize audio. The sound command latch has no consumer yet.
+synthesize audio. The 4 MHz Z80 now runs M1, including bank changes, NMI, YM2610
+control ports, timers and IRQ delivery. ADPCM end flags are missing.
 
-For a focused offline check, replayed the first 600 inputs of each frozen
+For a focused offline check, replayed every recorded input of each frozen
 pilot against the trusted reference with fresh directories. In a separate
 process, advanced Rust from cold boot with those same P1 inputs. Compared
 the complete 65,536-byte system RAM after each step, without injection of
 any reference bytes into the guest:
 
-| Pilot | Matching prefix | First different step | Different bytes there |
-| --- | ---: | ---: | ---: |
-| Metal Slug | 249 | 250 | 30 |
-| Puzzle Bobble | 250 | 251 | 28 |
+| Pilot | Steps | RAM mismatches | 68000 PC/clock mismatches | First Z80 PC/clock mismatch |
+| --- | ---: | ---: | ---: | ---: |
+| Metal Slug | 5,120 | 0 | 0 | 1,027 |
+| Puzzle Bobble | 4,608 | 0 | 0 | 678 |
 
-Both programs start polling the sound reply on step 250. Next: connect
-the Z80 and YM2610. These measurements do **not** qualify either game.
-Keep the fixed RTC epoch verification-only.
+The CPU positions are an additional diagnostic using a separate local
+relink of the same build objects with a read-only clock and PC observer.
+RAM was compared against the pinned binary itself. Neither check compares
+presentation or qualifies either game. Next: resolve the sound CPU drift
+and implement video and audio. Keep the fixed RTC epoch verification-only.
 
 ### CPS-1 reset
 

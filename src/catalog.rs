@@ -12,13 +12,15 @@ pub(crate) struct Set {
     pub id: &'static str,
     pub placement: Placement,
     pub program: Member,
-    // S, C, M and V members, including the unused Power Spikes II chips on pbobblen.
+    pub sound: Member,
+    // S, C and V members, including the unused Power Spikes II chips on pbobblen.
     pub other: &'static [Member],
 }
 
 const SETS: &[Set] = &[
     Set {
         id: "mslug",
+        sound: Member::new(0x20000, 0xc28b3253),
         placement: Placement::ExchangeHalves,
         program: Member::new(0x200000, 0x08d8daa5),
         other: &[
@@ -27,13 +29,13 @@ const SETS: &[Set] = &[
             Member::new(0x400000, 0x96f62574),
             Member::new(0x400000, 0x5121456a),
             Member::new(0x400000, 0xf4ad59a3),
-            Member::new(0x20000, 0xc28b3253),
             Member::new(0x400000, 0x23d22ed1),
             Member::new(0x400000, 0x472cf9db),
         ],
     },
     Set {
         id: "pbobblen",
+        sound: Member::new(0x20000, 0xf424368a),
         placement: Placement::Linear,
         program: Member::new(0x80000, 0x6102ca14),
         other: &[
@@ -44,7 +46,6 @@ const SETS: &[Set] = &[
             Member::new(0x100000, 0x35072596),
             Member::new(0x80000, 0xe89ad494),
             Member::new(0x80000, 0x4b42d7eb),
-            Member::new(0x20000, 0xf424368a),
             Member::new(0x100000, 0x2ced86df),
             Member::new(0x100000, 0x970851ab),
             Member::new(0x100000, 0x0840cbc4),

@@ -66,7 +66,7 @@ Trace from `m68k_pulse_reset` and `m68k_execute` in `m68k/m68kcpu.c`,
 
 The trace tool still builds both Genesis CPUs unmodified in a private
 noncommercial comparison. Separately, Neo's [board diagnostic](reference.md#board-diagnostic-provenance)
-now uses a local fork of the reviewed 68000 files. No CPU has been
+now uses a local fork of the reviewed 68000 and Z80 files. No CPU has been
 extracted into a shared library or shipped. [FBNeo notices and restrictions](reference.md#terms-before-implementation-or-redistribution)
 apply to the pinned source, including the CPU-specific notices. The generated
 programs and diagnostic buses are new. This review is not release clearance.
@@ -75,7 +75,9 @@ programs and diagnostic buses are new. This review is not release clearance.
 | --- | --- |
 | `m68k.rs`, `m68k/NOTICE` | Musashi 3.32 by Karl Stenerud via Eke-Eke's Genesis Plus GX `51348f65738b0c75f4b8b4488fbc67645e3769af`. Retain the unaltered notice in source and binaries, including its embedded form. Noncommercial only under supplied terms. |
 | `m68k/alu.rs`, `control.rs`, `decode.rs`, `ea.rs`, `timing.rs`, `tests.rs` | Treat arithmetic, control, decoder, address modes, folded timing tables and behavioral tests as parts of the same port, not MIT toolkit files. Preserve GX credits, conditions and complete corresponding source obligations for modified redistribution. |
-| `z80.rs` and its submodules | Juergen Buchmueller's Portable Z80 with GX changes. Noncommercial, retain full notice and credit, mark changed files. Notice reserves retroactive changes. Do not extract pending a separate Z80 per-file review. |
+| `z80.rs` | Juergen Buchmueller's Portable Z80 with GX changes. Noncommercial, retain full notice and credit, mark changed files. Notice reserves retroactive changes. Keep both full upstream notices in this file. |
+| `z80/alu.rs`, `base.rs`, `extended.rs`, `tests.rs` | Same terms. Marked each file, including behavioral tests, as modified for Neo; preserve module credits and full parent notice. |
+| `z80/toolkit.rs`, `toolkit/arithmetic.rs`, `toolkit/tests.rs` | These particular CPU patterns, arithmetic and tests belong to the licensed port, not to the SDK. Preserve Buchmueller and GX credit, per-file modification headers and complete corresponding source obligations. |
 
 Keep `NOTICE-Genesis-Plus-GX.md`, `LICENSE-Genesis-Plus-GX.txt` and the
 component notices together when assessing reuse. The package license file

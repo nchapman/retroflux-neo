@@ -186,6 +186,16 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   did not import FBNeo code. Changed the Rust processor's clock, reset,
   exception and interrupt policy, dispatch, bus accesses, timing tables,
   state and tests. This fork is not checkpoint-compatible with Genesis.
+- `src/z80.rs`, `src/z80/`: same guest revision and GX terms as above;
+  [full component terms](../src/z80.rs), including Juergen Buchmueller's
+  noncommercial notice. Local changes for arcade T-states, callbacks,
+  interrupts, reset, state and generated probes. Behavior checked against
+  `src/cpu/z80/z80.cpp` and `z80_intf.cpp`. No upstream Z80 code imported.
+- `src/mvs/sound.rs`, `src/mvs/ym.rs`: M1 and I/O mappings from
+  `neo_run.cpp`, timer scheduling from `burn/timer.cpp`,
+  `snd/burn_ym2610.cpp`, `snd/fm.c` (Jarek Burczynski and Tatsuyuki Satoh)
+  and `snd/ay8910.c` (MAME and contributors; see module credits).
+  Timer reload starts when the Z80 returns, not at the nominal deadline.
 - `src/mvs/`: main bus, video registers, scheduler and verification
   calendar informed by `neo_run.cpp` (single-slot cartridge, 100% speed),
   `neo_palette.cpp`, `neo_upd4990a.cpp` and `d_neogeo.cpp`.
