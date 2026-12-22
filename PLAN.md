@@ -5,6 +5,9 @@ Sega, Konami, Cave and Toaplan. Organize coverage by hardware family and
 driver variant, not by title count. Keep firmware, memory maps, controller
 layouts and clock policies specific to the hardware that needs them.
 
+See the [proposed architecture](docs/architecture.md) for machine boundaries,
+CPU reuse decisions and implementation gates across the first families.
+
 ## First experiment: Neo Geo MVS
 
 Match the pinned software FBNeo core, including its quirks, from cold boot
