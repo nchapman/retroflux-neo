@@ -55,6 +55,21 @@ fn mirrors_keep_word_byte_lanes_and_sram_write_protection() {
 }
 
 #[test]
+fn cold_boot_drives_native_width_and_the_palette_backdrop() {
+    let mut boot = program(&[
+        0x33fc, 0x8000, 0x0040, 0x1ffe, // MOVE.W #dark-bit,background
+        0x60fe, // BRA here
+    ]);
+    boot.advance(Inputs::default()).unwrap();
+    let (width, pixels) = boot.screen();
+    assert_eq!((width, pixels.len()), (320, 320 * 224));
+    assert!(pixels.iter().all(|&p| p == 0x040404));
+    boot.bus.write8(FRAME, 0x3a0011, 0);
+    boot.advance(Inputs::default()).unwrap();
+    assert!(boot.screen().1.iter().all(|&p| p == 0x020202));
+}
+
+#[test]
 fn video_ports_wrap_within_bank_and_only_smear_the_even_byte() {
     let mut bus = main_bus();
     bus.write16(0, 0x3c0000, 0x8000);

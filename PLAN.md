@@ -36,8 +36,8 @@ cannot be dropped in unchanged. The diagnostic now uses an arcade-specific
 68000 fork with its own tests. It clocks 264 lines at 768 cycles per line,
 models work and backup RAM, input wires, palette and video ports, IRQs,
 the watchdog deadline and the ticking verification calendar. It stops on
-watchdog expiry rather than pretending to reset. It does not render or
-synthesize audio. The 4 MHz Z80 now runs M1, including bank changes, NMI, YM2610
+watchdog expiry rather than pretending to reset. It renders the standard fixed and sprite layers in XRGB8888
+but does not synthesize audio. The 4 MHz Z80 now runs M1, including bank changes, NMI, YM2610
 control ports, timers and IRQ delivery. ADPCM end flags are missing.
 
 For a focused offline check, replayed every recorded input of each frozen
@@ -53,9 +53,14 @@ any reference bytes into the guest:
 
 The CPU positions are an additional diagnostic using a separate local
 relink of the same build objects with a read-only clock and PC observer.
-RAM was compared against the pinned binary itself. Neither check compares
-presentation or qualifies either game. Next: resolve the sound CPU drift
-and implement video and audio. Keep the fixed RTC epoch verification-only.
+Compared RAM and video against the pinned binary itself. A private harness
+compared BLAKE3 of Lab's canonical video (width, height, presentation count
+and RGBA) at every step. It modeled FBNeo's startup buffer reallocation as
+an empty first presentation, then converted the board raster on each step:
+zero differences for Metal Slug (304×224) and Puzzle Bobble (320×224).
+This does not test an SDK or export presentation path, PCM or AV metadata,
+and does not qualify either game. Next: resolve sound CPU drift and implement
+audio. Keep the fixed RTC epoch verification-only.
 
 ### CPS-1 reset
 
@@ -93,7 +98,7 @@ check to these boards. No CPS instructions have run yet.
   Reuse an approved lock if supplied; never regenerate a missing asset.
 - **Oracle and gap:** reference self-run: 1 matched, 0 differing, 0 blocked
   through frame 5,120 (video, audio, AV timing/geometry and system RAM).
-  No candidate comparison yet. Keep all channels and shutdown checks.
+  No full candidate comparison yet. Keep all channels and shutdown checks.
 - **Integration:** `mise run check` and export conformance cover the starter
   only. Native/export parity, cross-restore, reset, NVRAM ownership and disk
   persistence, RTC, invalid-state rejection and performance are unmeasured

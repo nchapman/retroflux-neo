@@ -43,7 +43,7 @@ pub struct Boundary {
 }
 
 /// Cold-boot main processor probe with the verification-only RTC epoch.
-/// No display, audio synthesis, memory card or persistence yet.
+/// No audio synthesis, memory card or persistence yet.
 pub struct Boot {
     cpu: M68k,
     bus: MainBus,
@@ -65,6 +65,12 @@ impl Boot {
         &self.bus.ram
     }
 
+    /// Current board raster, tightly packed XRGB8888, 224 rows.
+    /// This is not a presentation event: the frontend can skip a frame.
+    pub fn screen(&self) -> (usize, &[u32]) {
+        (self.bus.program.graphics.width, &self.bus.video.pixels)
+    }
+
     /// Run a full 264-line interval, carrying excess cycles across boundaries.
     ///
     /// # Errors
@@ -76,7 +82,10 @@ impl Boot {
         self.bus.input = input;
         self.run_to(self.start + 16 * LINE)?;
         self.bus.video.line_zero();
+        self.run_to(self.start + 40 * LINE)?;
+        self.bus.video.begin();
         self.run_to(self.start + FRAME)?;
+        self.bus.video.finish(&self.bus.program.graphics);
         // The pin accumulates SekTotalCycles (including carry), but a kick
         // subtracts the elapsed part of this frame before it is charged.
         if let Some(kick) = self.bus.kick.take() {
@@ -103,7 +112,9 @@ impl Boot {
     fn run_to(&mut self, until: u64) -> Result<(), String> {
         while self.cpu.ticks < until {
             let before = self.cpu.ticks;
-            self.bus.video.poll(before);
+            if self.bus.video.poll(before) && before >= self.start + 40 * LINE {
+                self.bus.video.raster(&self.bus.program.graphics, before);
+            }
             self.cpu.step(&mut self.bus);
             if self.cpu.ticks <= before {
                 return Err("68000 failed to advance".into());
@@ -130,6 +141,7 @@ struct MainBus {
 
 impl MainBus {
     fn new(mut program: ProgramBus) -> Self {
+        let width = program.graphics.width;
         let sound = Sound::new(std::mem::take(&mut program.sound));
         Self {
             sound,
@@ -138,7 +150,7 @@ impl MainBus {
             backup: vec![0; 65536],
             writable: false,
             input: Inputs::default(),
-            video: Video::new(),
+            video: Video::new(width),
             calendar: Calendar::verification(),
             command: None,
             reply_reads: 0,
@@ -149,7 +161,7 @@ impl MainBus {
 
     fn strobe(&mut self, addr: u32, value: u8) {
         match addr & 31 {
-            1 | 17 => self.video.dark = addr & 16 != 0,
+            1 | 17 => self.video.shadow(addr & 16 != 0),
             3 | 19 => {
                 self.program.write_byte(addr, value);
             }
@@ -221,7 +233,10 @@ impl Bus for MainBus {
                 self.command = Some((at, value));
                 self.sound.command(at, value);
             }
-            0x380000..=0x38ffff if addr & 0xff == 0x21 => self.sound.remap(at),
+            0x380000..=0x38ffff if addr & 0xff == 0x21 => {
+                self.sound.remap(at);
+                self.video.remap();
+            }
             0x380000..=0x38ffff if addr & 0x7f == 0x51 => self.calendar.write(at, value),
             0x3a0000..=0x3affff => self.strobe(addr, value),
             0x3c0000..=0x3dffff if addr & 1 == 0 => {

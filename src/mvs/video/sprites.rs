@@ -1,0 +1,339 @@
+//! Single active MVS cartridge, normal XRGB8888 layer settings. Behavioral sources:
+//! FBNeo 88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab, d_neogeo.cpp (mslug,
+//! pbobblen), neogeo.cpp (C lanes and planes), neo_run.cpp (slot sizing,
+//! NeoInitZoomROM), neo_sprite.cpp and generated neo_sprite_func.h dispatch
+//! into neo_sprite_render.h (libretro USE_SPEEDHACKS).
+//! Team FB Neo © 2004–2025; Final Burn © 2001 Dave. Retain LICENSE-FBNeo
+//! including MAME notices; see docs/reference.md for terms and provenance.
+
+use std::ops::Range;
+
+// Each step adds one source column; the selected columns stay in screen order.
+const X_ORDER: [usize; 16] = [8, 4, 12, 2, 14, 6, 10, 0, 9, 3, 15, 7, 13, 1, 11, 5];
+
+pub(in crate::mvs) struct Sprites {
+    // Sixteen packed rows per tile, low nibble leftmost.
+    tiles: Vec<[u64; 16]>,
+    columns: [[usize; 16]; 16],
+    rows: Vec<[u8; 256]>,
+}
+
+impl Sprites {
+    pub(in crate::mvs) fn new(chips: Vec<Vec<u8>>) -> Self {
+        let (pairs, remainder) = chips.as_chunks::<2>();
+        assert!(remainder.is_empty(), "expected C pairs");
+        let (last, prefix) = pairs.split_last().expect("expected C pairs");
+        for [low, high] in pairs {
+            assert_eq!(low.len(), high.len(), "unmatched C pair");
+            assert!(
+                !low.is_empty() && low.len().is_multiple_of(64),
+                "expected whole C tiles"
+            );
+        }
+        let stride = prefix
+            .iter()
+            .map(|[low, _]| low.len() / 64)
+            .max()
+            .unwrap_or(0);
+        let count = prefix.len() * stride + last[0].len() / 64;
+        // Empty sockets within the address mask read as transparent, not mirrors.
+        let mut tiles = vec![[0; 16]; count.next_power_of_two()];
+        for (pair, [low, high]) in pairs.iter().enumerate() {
+            let (low, _) = low.as_chunks::<64>();
+            let (high, _) = high.as_chunks::<64>();
+            for (index, (a, b)) in low.iter().zip(high).enumerate() {
+                let tile = &mut tiles[pair * stride + index];
+                for (y, row) in tile.iter_mut().enumerate() {
+                    // Each chip carries two planes. The right half comes first.
+                    for x in 0..16 {
+                        let i = 2 * y + if x < 8 { 32 } else { 0 };
+                        let bit = |byte: u8| u64::from((byte >> (x % 8)) & 1);
+                        let pen =
+                            bit(a[i]) | bit(a[i + 1]) << 1 | bit(b[i]) << 2 | bit(b[i + 1]) << 3;
+                        *row |= pen << (4 * x);
+                    }
+                }
+            }
+        }
+        let columns = std::array::from_fn(|zoom| {
+            let mut selected = X_ORDER;
+            selected[..=zoom].sort_unstable();
+            selected
+        });
+        // A source line enters the zoom table at its bit-reversed priority.
+        // Only the first zoom+1 entries are ever sampled in the speedhack path.
+        let rows = (0..=255u8)
+            .map(|zoom| {
+                let mut selected = [0xff; 256];
+                for rank in 0..=zoom {
+                    selected[rank as usize] = (rank ^ 0x11).reverse_bits();
+                }
+                selected[..=zoom as usize].sort_unstable();
+                selected
+            })
+            .collect();
+        Self {
+            tiles,
+            columns,
+            rows,
+        }
+    }
+
+    pub(in crate::mvs) fn draw(
+        &self,
+        target: &mut [u32],
+        width: usize,
+        lines: Range<usize>,
+        vram: &[u16],
+        animation: u16,
+        palette: &[u32],
+    ) {
+        assert!(matches!(width, 304 | 320) && target.len() >= width * 224);
+        assert!(vram.len() >= 65536 && palette.len() >= 4096);
+        assert!(lines.start >= 16 && lines.end <= 240);
+        let mut strip = Strip::default();
+        // Neither parent enables the optional 96-bank scanline limit.
+        for bank in 0..381 {
+            strip.advance(vram, bank, width);
+            if strip.size == 0 || strip.x + strip.pixels as i32 <= 0 || strip.x >= width as i32 {
+                continue;
+            }
+            let columns = &self.columns[strip.pixels - 1][..strip.pixels];
+            let rows = &self.rows[strip.height - 1];
+            let first = (lines.start + 512 - strip.y) & 511;
+            for (offset, y) in lines.clone().enumerate() {
+                let distance = (first + offset) & 511;
+                let Some(source) = strip.source(distance, first, rows) else {
+                    continue;
+                };
+                let address = bank * 64 + 2 * (source / 16);
+                let attr = vram[address + 1];
+                let number = usize::from(vram[address]) | (usize::from(attr & 0xf0) << 12);
+                let mask = match attr & 12 {
+                    0 => 0,
+                    4 => 3,
+                    _ => 7,
+                };
+                let tile = (number & !mask) | (usize::from(animation) & mask);
+                let row = (source & 15) ^ if attr & 2 != 0 { 15 } else { 0 };
+                let data = self.tiles[tile & (self.tiles.len() - 1)][row];
+                if data == 0 {
+                    continue;
+                }
+                let base = (y - 16) * width;
+                let dest = &mut target[base..base + width];
+                let colors = usize::from(attr >> 8) * 16;
+                for (dx, &x) in columns.iter().enumerate() {
+                    let pen = ((data >> (4 * x)) & 15) as usize;
+                    let dx = if attr & 1 == 0 {
+                        dx
+                    } else {
+                        columns.len() - 1 - dx
+                    };
+                    if pen != 0
+                        && let Some(pixel) = dest.get_mut((strip.x + dx as i32) as usize)
+                    {
+                        *pixel = palette[colors + pen];
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+struct Strip {
+    x: i32,
+    y: usize,
+    pixels: usize,
+    height: usize,
+    size: usize,
+}
+
+impl Strip {
+    fn advance(&mut self, vram: &[u16], bank: usize, width: usize) {
+        let zoom = usize::from(vram[0x8000 + bank]);
+        let control = usize::from(vram[0x8200 + bank]);
+        if control & 64 == 0 {
+            self.x = i32::from(vram[0x8400 + bank] >> 7) - (320 - width) as i32 / 2;
+            self.y = (512 - (control >> 7)) & 511;
+            self.size = control & 63;
+            self.height = (zoom & 255) + 1;
+        } else {
+            self.x += self.pixels as i32;
+        }
+        if self.x >= 480 {
+            self.x -= 512;
+        }
+        self.pixels = ((zoom >> 8) & 15) + 1;
+    }
+
+    // Two 16-tile halves are anchored at opposite ends of the 512-line ring.
+    // Sizes >32 allow one extra copy inward from each end. A copy begun in
+    // the first half of the ring finishes even if it crosses the midpoint;
+    // a raster slice beginning past the midpoint starts from the other end.
+    fn source(&self, d: usize, first: usize, rows: &[u8; 256]) -> Option<usize> {
+        if d >= self.size * 16 {
+            return None;
+        }
+        let h = self.height;
+        let repeat = self.size > 32;
+        if d < h {
+            Some(rows[d] as usize)
+        } else if repeat && first.min(d) < 256 && d < 2 * h {
+            Some(256 + rows[d - h] as usize)
+        } else if d >= 512 - h {
+            Some(256 + rows[d + h - 512] as usize)
+        } else if repeat && d >= 256 && d >= 512 - 2 * h {
+            Some(rows[d + 2 * h - 512] as usize)
+        } else {
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn palette() -> Vec<u32> {
+        (0..4096).map(|pen| 0x8000 | pen).collect()
+    }
+
+    fn bank(vram: &mut [u16], index: usize, x: u16, y: u16, size: u16, zoom: u16) {
+        vram[0x8000 + index] = zoom;
+        vram[0x8200 + index] = ((512 - y) << 7) | size;
+        vram[0x8400 + index] = x << 7;
+    }
+
+    #[test]
+    fn lanes_half_order_flips_crop_and_slice() {
+        let mut chips = vec![vec![0; 64]; 2];
+        chips[0][32] = 1;
+        chips[0][33] = 2;
+        chips[1][32] = 4;
+        chips[1][33] = 8;
+        chips[1][0] = 1;
+        let sprites = Sprites::new(chips);
+        let mut vram = vec![0; 65536];
+        bank(&mut vram, 0, 8, 16, 1, 0xfff);
+        bank(&mut vram, 1, 16, 16, 1, 0xfff);
+        vram[1] = 0x1200;
+        vram[65] = 0xff03;
+        let mut target = vec![42; 304 * 224];
+        sprites.draw(&mut target, 304, 16..31, &vram, 0, &palette());
+        assert_eq!(
+            &target[..9],
+            &[0x8121, 0x8122, 0x8124, 0x8128, 42, 42, 42, 42, 0x8124]
+        );
+        assert!(target[9..].iter().all(|&pixel| pixel == 42));
+        sprites.draw(&mut target, 304, 31..32, &vram, 0, &palette());
+        assert_eq!(
+            &target[15 * 304 + 20..15 * 304 + 24],
+            &[0x8ff8, 0x8ff4, 0x8ff2, 0x8ff1]
+        );
+    }
+
+    #[test]
+    fn short_final_pair_padding_and_masked_aliases() {
+        // The 2:2:1 geometry of pbobblen, scaled down to five tiles.
+        let mut chips = vec![vec![0; 128]; 4];
+        chips.extend([vec![0; 64], vec![0xff; 64]]);
+        let sprites = Sprites::new(chips);
+        let mut vram = vec![0; 65536];
+        for (i, tile) in [4, 5, 6, 7, 12].into_iter().enumerate() {
+            bank(&mut vram, i, i as u16, 16, 1, 255);
+            vram[i * 64] = tile;
+        }
+        let mut target = vec![0; 320 * 224];
+        sprites.draw(&mut target, 320, 16..17, &vram, 0, &palette());
+        assert_eq!(&target[..5], &[0x800c, 0, 0, 0, 0x800c]);
+    }
+
+    #[test]
+    fn animation_modes_high_tile_bit_and_last_visible_bank() {
+        let mut chips = vec![vec![0; 0x400000]; 4];
+        chips[2][64 * 2] = 1;
+        chips[3][64 * 6] = 1;
+        let sprites = Sprites::new(chips);
+        let mut vram = vec![0; 65536];
+        for i in 0..382 {
+            bank(&mut vram, i, 0, 16, 1, 255);
+            vram[i * 64 + 1] = 0x14;
+        }
+        vram[380 * 64 + 1] = 0x011c;
+        vram[379 * 64] = 4;
+        vram[0x8400 + 379] = 128;
+        vram[0x8400 + 378] = 256;
+        let mut target = vec![0; 320 * 224];
+        sprites.draw(&mut target, 320, 16..17, &vram, 14, &palette());
+        assert_eq!(&target[..3], &[0x8014, 0x8004, 0x8001]);
+    }
+
+    #[test]
+    fn chain_inherits_vertical_sampling_and_wraps_after_clipped_column() {
+        let mut chips = vec![vec![0; 64]; 2];
+        chips[0][16] = 0xff;
+        chips[0][48] = 0xff;
+        let sprites = Sprites::new(chips);
+        let mut vram = vec![0; 65536];
+        bank(&mut vram, 0, 510, 16, 1, 0x300);
+        bank(&mut vram, 1, 120, 80, 64, 0x1ff);
+        vram[64 + 2 * 8 + 1] = 0x0100;
+        bank(&mut vram, 2, 319, 16, 1, 0xf00);
+        let mut target = vec![0; 320 * 224];
+        sprites.draw(&mut target, 320, 16..240, &vram, 0, &palette());
+        assert_eq!(&target[..5], &[0x8001, 0x8001, 0x8011, 0x8011, 0]);
+        assert_eq!(target[319], 0x8001);
+        assert!(target[320..].iter().all(|&pixel| pixel == 0));
+    }
+
+    #[test]
+    fn zoom_samples_and_full_strip_overlap_depend_on_slice_entry() {
+        let sprites = Sprites::new(vec![vec![0; 64]; 2]);
+        assert_eq!(&sprites.columns[5][..6], &[2, 4, 6, 8, 12, 14]);
+        assert_eq!(
+            &sprites.columns[9][..10],
+            &[0, 2, 3, 4, 6, 8, 9, 10, 12, 14]
+        );
+        for (zoom, rows) in sprites.rows.iter().enumerate() {
+            let expected: Vec<_> = (0..=255u8)
+                .filter(|y| (y.reverse_bits() ^ 17) as usize <= zoom)
+                .collect();
+            assert_eq!(&rows[..=zoom], expected);
+        }
+        let strip = Strip {
+            size: 33,
+            height: 192,
+            ..Strip::default()
+        };
+        let rows = &sprites.rows[191];
+        assert_eq!(strip.source(260, 230, rows), Some(256 + rows[68] as usize));
+        assert_eq!(strip.source(260, 260, rows), Some(rows[132] as usize));
+        let normal = Strip { size: 32, ..strip };
+        assert_eq!(normal.source(260, 230, rows), None);
+        assert_eq!(normal.source(320, 230, rows), Some(256 + rows[0] as usize));
+    }
+
+    #[test]
+    fn wrapped_y_uses_both_halves_and_honors_short_strip_end() {
+        let sprites = Sprites::new(vec![vec![0xff; 64]; 2]);
+        let mut vram = vec![0; 65536];
+        bank(&mut vram, 0, 0, 32, 32, 255);
+        vram[63] = 0x0200;
+        bank(&mut vram, 1, 1, 496, 3, 255);
+        vram[64 + 5] = 0x0300;
+        let mut target = vec![0; 320 * 224];
+        sprites.draw(&mut target, 320, 16..33, &vram, 0, &palette());
+        for row in target.chunks(320).take(16) {
+            assert_eq!(&row[..2], &[0x802f, 0x803f]);
+        }
+        assert_eq!(&target[16 * 320..16 * 320 + 2], &[0x800f, 0]);
+    }
+
+    #[test]
+    #[should_panic(expected = "unmatched C pair")]
+    fn rejects_unpaired_planes() {
+        Sprites::new(vec![vec![0; 64], vec![0; 128]]);
+    }
+}

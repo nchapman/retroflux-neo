@@ -35,6 +35,7 @@ pub struct ProgramBus {
     set: &'static str,
     cart: Vec<u8>,
     sound: Vec<u8>,
+    graphics: video::Graphics,
     bios: Vec<u8>,
     board_vectors: bool,
 }
@@ -47,17 +48,34 @@ impl ProgramBus {
     pub fn load(parent: &[u8], firmware: &[u8]) -> Result<Self, String> {
         let mut game = Archive::open(parent).map_err(|e| format!("parent: {e}"))?;
         let set = catalog::identify(&game)?;
-        if game.len() != set.other.len() + 2 {
+        if game.len() != set.sprites.len() + set.samples.len() + 3 {
             return Err(format!("{}: unexpected parent member count", set.id));
         }
         let sound = game.read(set.sound)?;
         let cart = game
-            .program(set.program, set.other, false)
+            .program(set.program, set.samples, false)
             .map_err(|e| format!("{}: {e}", set.id))?;
-        let bios = Archive::open(firmware)
-            .and_then(|mut archive| archive.program(catalog::MVS_EUR, catalog::BOARD_ROMS, false))
-            .map_err(|e| format!("neogeo.zip: {e}"))?;
-        Ok(Self::assemble(set.id, set.placement, cart, bios, sound))
+        let mut board = Archive::open(firmware).map_err(|e| format!("neogeo.zip: {e}"))?;
+        let bios = board.program(catalog::MVS_EUR, &[catalog::SM1], false)?;
+        let chips = set
+            .sprites
+            .iter()
+            .map(|&m| game.read(m))
+            .collect::<Result<_, _>>()?;
+        let graphics = video::Graphics::new(
+            set.width,
+            game.read(set.fixed)?,
+            board.read(catalog::SFIX)?,
+            chips,
+        );
+        Ok(Self::assemble(
+            set.id,
+            set.placement,
+            cart,
+            bios,
+            sound,
+            graphics,
+        ))
     }
 
     fn assemble(
@@ -66,6 +84,7 @@ impl ProgramBus {
         mut cart: Vec<u8>,
         bios: Vec<u8>,
         sound: Vec<u8>,
+        graphics: video::Graphics,
     ) -> Self {
         if matches!(placement, Placement::ExchangeHalves) {
             let half = cart.len() / 2;
@@ -78,6 +97,7 @@ impl ProgramBus {
             set,
             cart,
             sound,
+            graphics,
             bios,
             board_vectors: true,
         }

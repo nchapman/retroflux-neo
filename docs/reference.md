@@ -199,6 +199,14 @@ This is a local, noncommercial diagnostic, not distribution clearance.
 - `src/mvs/`: main bus, video registers, scheduler and verification
   calendar informed by `neo_run.cpp` (single-slot cartridge, 100% speed),
   `neo_palette.cpp`, `neo_upd4990a.cpp` and `d_neogeo.cpp`.
+- `src/mvs/video.rs` and `src/mvs/video/`: standard MVS layers,
+  zoom, animation, DAC and slice timing informed by `neogeo.cpp`,
+  `neo_run.cpp`, `neo_sprite.cpp`, `neo_sprite_render.h`, `neo_text.cpp`,
+  `neo_text_render.h` and `neo_palette.cpp`. Derived the channel levels
+  from resistance values and conductance sums; see `burn/devices/resnet.h`
+  (Couriersud, BSD-3-Clause) and `resnet.cpp`. No upstream tables or
+  resistor library imported. Both pilots enable `fbneo-allow-depth-32`
+  (`burner/libretro/retro_common.cpp`, `libretro.cpp`).
 - `src/cps.rs`, `src/cps/`: CPS-1 parent listings and lane placement
   from `capcom/d_cps1.cpp` and `cps_config.cpp`; read/fetch aperture from
   `cps_mem.cpp`, `cps_run.cpp`, `burn/load.cpp` and `cpu/m68000_intf.cpp`.

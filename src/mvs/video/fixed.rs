@@ -1,0 +1,172 @@
+//! Standard, unbanked MVS fixed layer (S1 or board SFIX) and palette DAC.
+//!
+//! Behavioral sources: libretro/FBNeo 88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab,
+//! burn/drv/neogeo/{neo_text.cpp, neo_text_render.h, neo_palette.cpp,
+//! neogeo.cpp, neo_run.cpp}, burn/devices/resnet.{cpp,h} (MAME, Couriersud,
+//! resnet.h: BSD-3-Clause), burner/libretro/{libretro,retro_common}.cpp.
+//! See LICENSE-FBNeo for terms and notices (Team FB Neo © 2004–2025,
+//! Final Burn © 2001 Dave, MAME and contributors).
+
+pub(in crate::mvs) struct Fixed {
+    tiles: Vec<[[u8; 8]; 8]>,
+}
+
+impl Fixed {
+    pub(in crate::mvs) fn new(raw: Vec<u8>) -> Self {
+        assert_eq!(raw.len(), 0x20000, "expected one standard S1 or SFIX");
+        // Four vertical strips of pixel pairs, right half first. The left
+        // pixel of each pair occupies the low nibble in the original dump.
+        let tiles = raw
+            .as_chunks::<32>()
+            .0
+            .iter()
+            .map(|tile| {
+                std::array::from_fn(|y| {
+                    std::array::from_fn(|x| {
+                        let strip = (x ^ 4) / 2;
+                        (tile[strip * 8 + y] >> (4 * (x % 2))) & 15
+                    })
+                })
+            })
+            .collect();
+        Self { tiles }
+    }
+
+    /// Overlay the visible fixed cells after sprites. VRAM addresses are
+    /// word indices; the caller supplies the active XRGB8888 palette bank.
+    pub(in crate::mvs) fn draw(
+        &self,
+        target: &mut [u32],
+        width: usize,
+        vram: &[u16],
+        palette: &[u32],
+    ) {
+        assert!(matches!(width, 304 | 320));
+        assert_eq!(target.len(), width * 224);
+        assert_eq!(palette.len(), 4096);
+        // The map is column-major, 32 cells tall. Drop two rows at each
+        // end, plus one column on either side in the narrow display mode.
+        let first = (320 - width) / 16;
+        let map = &vram[0x7000..0x7500];
+        for (y, band) in target.chunks_exact_mut(width * 8).enumerate() {
+            for x in 0..width / 8 {
+                let cell = usize::from(map[(first + x) * 32 + y + 2]);
+                let tile = &self.tiles[cell & 0xfff];
+                let base = (cell >> 12) * 16;
+                for (line, row) in band.chunks_exact_mut(width).zip(tile) {
+                    for (pixel, &pen) in line[x * 8..].iter_mut().zip(row) {
+                        if pen != 0 {
+                            *pixel = palette[base + usize::from(pen)];
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Each driven input contributes its conductance to the numerator. Shadow
+// adds a 150-ohm path to ground, not a second full-scale normalization.
+const fn levels(pulldown: f64) -> [u32; 64] {
+    let ohms = [8200.0, 3900.0, 2200.0, 1000.0, 470.0, 220.0];
+    let mut table = [0; 64];
+    let mut code = 0;
+    while code < table.len() {
+        let mut total = pulldown;
+        let mut high = 0.0;
+        let mut bit = 0;
+        while bit < ohms.len() {
+            let conductance = 1.0 / ohms[bit];
+            total += conductance;
+            if code & (1 << bit) != 0 {
+                high += conductance;
+            }
+            bit += 1;
+        }
+        table[code] = (255.0 * high / total + 0.5) as u32;
+        code += 1;
+    }
+    table
+}
+
+pub(in crate::mvs) fn color(word: u16, dark: bool) -> u32 {
+    const DAC: [[u32; 64]; 2] = [levels(0.0), levels(1.0 / 150.0)];
+    let levels = &DAC[usize::from(dark)];
+    // D RGB RRRR GGGG BBBB: D is a shared *positive* low bit, independent
+    // of the shadow latch. Round to the pinned 8-bit channels.
+    let w = usize::from(word);
+    let channel = |shift: usize, extra: usize| {
+        levels[((w >> shift) & 15) * 4 + ((w >> extra) & 1) * 2 + (w >> 15)]
+    };
+    let r = channel(8, 14);
+    let g = channel(4, 13);
+    let b = channel(0, 12);
+    (r << 16) | (g << 8) | b
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn split_channel_bits_and_shadow() {
+        assert_eq!(color(0x8000, false), 0x040404);
+        assert_eq!(color(0xffff, false), 0xffffff);
+        for (word, normal, shadow) in [
+            (0, 0, 0),
+            (0x8000, 0x0020, 0),
+            (0x4000, 0x0800, 0),
+            (0x2000, 0x0040, 0x0020),
+            (0x1000, 0x0001, 0),
+            (0xabcd, 0xbe9b, 0x63af),
+            (0x7fff, 0xffdf, 0x8c71),
+            (0xffff, 0xffff, 0x8c71),
+        ] {
+            let rgb565 = |x: u32| (x >> 8 & 0xf800) | (x >> 5 & 0x07e0) | (x >> 3 & 31);
+            assert_eq!(rgb565(color(word, false)), normal);
+            assert_eq!(rgb565(color(word, true)), shadow);
+        }
+    }
+
+    #[test]
+    fn raw_pairs_overlay_only_nonzero_pens() {
+        let mut raw = vec![0; 0x20000];
+        let tile = &mut raw[0x1ffe0..];
+        tile[16] = 0x21;
+        tile[24] = 0x43;
+        tile[0] = 0x65;
+        tile[8] = 0x87;
+        tile[15] = 0xf0;
+        let mut vram = vec![0; 65536];
+        vram[0x7022] = 0xffff;
+        let mut frame = vec![0xaaaa; 304 * 224];
+        let mut expected = frame.clone();
+        expected[..8].copy_from_slice(&[241, 242, 243, 244, 245, 246, 247, 248]);
+        expected[7 * 304 + 7] = 255;
+        let palette: Vec<_> = (0..4096).collect();
+        Fixed::new(raw).draw(&mut frame, 304, &vram, &palette);
+        assert_eq!(frame, expected);
+    }
+
+    #[test]
+    fn narrow_view_is_center_crop_of_visible_rows() {
+        let mut raw = vec![0; 0x20000];
+        raw[..32].fill(0x11);
+        let fixed = Fixed::new(raw);
+        let mut vram = vec![0; 65536];
+        for (index, cell) in vram[0x7000..0x7500].iter_mut().enumerate() {
+            let bank = (index / 32 + index % 32) % 16;
+            *cell = (bank as u16) << 12;
+        }
+        let palette: Vec<_> = (0..4096).collect();
+        for width in [320, 304] {
+            let mut frame = vec![0; width * 224];
+            fixed.draw(&mut frame, width, &vram, &palette);
+            for (i, &pixel) in frame.iter().enumerate() {
+                let x = i % width + if width == 304 { 8 } else { 0 };
+                let y = i / width + 16;
+                assert_eq!(pixel, (((x / 8 + y / 8) % 16) * 16 + 1) as u32);
+            }
+        }
+    }
+}
