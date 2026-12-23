@@ -1,0 +1,94 @@
+use super::*;
+
+fn machine(panel: Panel) -> Boot {
+    let mut board = program(&[0x60fe]);
+    board.set_panel(panel);
+    board
+}
+
+fn controls() -> Inputs {
+    Inputs {
+        players: [0x11, 0x22],
+        extra_players: [0x44, 0x88],
+        buttons: 0x05,
+        extra_buttons: 0x0a,
+        coins: 1,
+        extra_coins: 2,
+        test: [false, true],
+        dips: [0xab, 0xcd],
+        ..Inputs::default()
+    }
+}
+
+#[test]
+fn lockout_strobes_switch_the_entire_second_cabinet() {
+    let mut board = machine(Panel::FourPlayer);
+    board.mount_card(Card::Wide);
+    board.advance(controls()).unwrap();
+    let bus = &mut board.bus;
+    for (strobe, expected) in [
+        (0xe1, [0x44, 0x88, 0x0a, 0xcd, 0x80, 0x02]),
+        (0x61, [0x11, 0x22, 0x75, 0xab, 0x40, 0x21]),
+    ] {
+        bus.write8(FRAME, 0x380000 | strobe, 0);
+        let mut got = [0x300000, 0x340000, 0x380000, 0x300001, 0x300081, 0x320001]
+            .map(|a| !bus.read8(FRAME, a));
+        got[5] &= 0x3f;
+        assert_eq!(got, expected);
+    }
+}
+
+#[test]
+fn splitters_route_pair_select_and_echo_to_different_lines() {
+    for (panel, select, expected) in [
+        (Panel::NeoTap, 6, [0x44, 0x22, 6]),
+        (Panel::NeoTap, 2 << 3 | 4, [0x11, 0x88, 11]),
+        (Panel::Ftc1b, 4, [0x11, 0x32, 5]),
+        (Panel::Ftc1b, 5, [0x64, 0xa8, 0]),
+    ] {
+        let mut board = machine(panel);
+        board.advance(controls()).unwrap();
+        board.bus.write16(FRAME, 0x380000, select);
+        assert_eq!(
+            [0x300000, 0x340000, 0x380000].map(|a| !board.bus.read8(FRAME, a)),
+            expected
+        );
+    }
+}
+
+#[test]
+fn mahjong_uses_one_hot_rows_and_keeps_the_second_stick() {
+    let mut board = machine(Panel::Mahjong);
+    let mut input = controls();
+    input.rows = [0x81, 0x42, 0x38];
+    board.advance(input).unwrap();
+    for (select, row) in [(0, 0x11), (1, 1), (2, 0x42), (3, 0x11), (4, 0x38)] {
+        board.bus.write8(FRAME, 0x380001, select);
+        assert_eq!(!board.bus.read8(FRAME, 0x300000), row);
+        assert_eq!(!board.bus.read8(FRAME, 0x340000), 0x22);
+    }
+}
+
+#[test]
+fn encoder_fraction_and_selector_survive_restore_but_not_reset() {
+    let mut input = controls();
+    input.axes = [128, -128];
+    for (panel, expected) in [(Panel::Paddle, 0xff), (Panel::Trackball, 1)] {
+        let mut board = machine(panel);
+        board.advance(input).unwrap();
+        board.bus.write8(FRAME, 0x380001, 2);
+        let mut bytes = vec![0; 240 * 1024];
+        board.save(&mut Writer::new(&mut bytes)).unwrap();
+        let mut fresh = machine(panel);
+        fresh
+            .restore(Reader::new(&bytes), bytes.len(), true)
+            .unwrap();
+        fresh.advance(input).unwrap();
+        let selected = if panel == Panel::Paddle { 0x11 } else { 0x29 };
+        assert_eq!(!fresh.bus.read8(2 * FRAME, 0x300000), selected);
+        fresh.bus.write8(2 * FRAME, 0x380001, 0);
+        assert_eq!(!fresh.bus.read8(2 * FRAME, 0x300000), expected);
+        fresh.reset();
+        assert_eq!(!fresh.bus.read8(2 * FRAME, 0x300000), 0);
+    }
+}

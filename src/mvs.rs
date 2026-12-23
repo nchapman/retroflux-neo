@@ -6,6 +6,9 @@
 //! (including MAME notices) and docs/reference.md for terms.
 
 mod board;
+mod cabinet;
+mod card;
+pub(crate) use card::Card;
 mod calendar;
 mod sound;
 mod video;
@@ -13,7 +16,8 @@ mod ym;
 
 use crate::catalog::{self, Placement};
 use crate::media::{Archive, Member};
-pub use board::{Boot, Boundary, Inputs};
+pub use board::{Boot, Boundary};
+pub use cabinet::{Inputs, Panel};
 
 const BANK: usize = 0x100000;
 const BIOS_BASE: u32 = 0xc00000;

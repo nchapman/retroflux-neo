@@ -57,6 +57,44 @@ fn restoring_volatile_state_does_not_roll_back_host_storage() {
 }
 
 #[test]
+fn memory_card_is_host_owned_and_snapshots_require_the_same_wiring() {
+    let load = |mode| {
+        TestHost::<Core>::load_with_options(
+            Content::None,
+            &[
+                ("retroflux_neo_clock", "verification"),
+                ("retroflux_neo_card", mode),
+            ],
+        )
+        .unwrap()
+    };
+    let mut host = load("normal");
+    let mut disk = host.save_ram().unwrap();
+    assert_eq!(disk.len(), 0x30000);
+    disk[0xffff] = 0x23;
+    disk[0x10001] = 0xab;
+    disk[0x2ffff] = 0x45;
+    let state = host.capture_state().unwrap();
+    host.restore_save_ram(&disk).unwrap();
+    host.run_frames(2).unwrap();
+    host.reset().unwrap();
+    host.restore_state(&state).unwrap();
+    host.run_frames(1).unwrap();
+    assert!(host.save_ram().unwrap() == disk);
+    let mut fresh = load("normal");
+    fresh.restore_save_ram(&disk).unwrap();
+    fresh.restore_state(&host.capture_state().unwrap()).unwrap();
+    fresh.run_frames(1).unwrap();
+    assert!(fresh.save_ram().unwrap() == disk);
+    for mode in ["disabled", "normal-protected", "1mbit", "1mbit-protected"] {
+        let mut other = load(mode);
+        let before = other.capture_state().unwrap();
+        assert!(other.restore_state(&state).is_err());
+        assert!(other.capture_state().unwrap() == before);
+    }
+}
+
+#[test]
 fn bad_length_damage_and_wrong_clock_are_atomic() {
     let (mut host, mut witness) = (cold(), cold());
     let before = host.capture_state().unwrap();

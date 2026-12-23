@@ -5,7 +5,8 @@ use retroflux_sdk::CoreError;
 use retroflux_state::{Reader, Writer};
 
 use super::{
-    ProgramBus,
+    Card, Inputs, Panel, ProgramBus,
+    cabinet::Cabinet,
     calendar::Calendar,
     sound::Sound,
     video::{FRAME, LINE, Video},
@@ -14,17 +15,6 @@ use crate::m68k::{Bus, M68k};
 
 #[cfg(test)]
 mod tests;
-
-/// Active-high standard joystick wires, after opposing-direction processing.
-#[derive(Clone, Copy, Default)]
-pub struct Inputs {
-    /// Up, down, left, right, A, B, C, D from bit 0 to bit 7, per player.
-    pub players: [u8; 2],
-    /// Start and select for P1 followed by start and select for P2.
-    pub buttons: u8,
-    /// Coin 1 and 2 in the low two bits.
-    pub coins: u8,
-}
 
 /// Main processor diagnostics, not an audio/video frame or a save state.
 #[derive(Debug, PartialEq, Eq)]
@@ -77,6 +67,8 @@ impl Boot {
         // Use one byte of trailing padding. A non-switchable window always
         // encodes zero, preserving the original fixed-size snapshots.
         w.write(&self.bus.program.bank)?;
+        w.write(&(self.bus.card as u8))?;
+        self.bus.cabinet.save(w)?;
         Ok(())
     }
 
@@ -114,6 +106,10 @@ impl Boot {
         if !self.bus.program.valid_bank(bank) || (start == 0 && bank != 0) {
             return Err("invalid MVS program bank".into());
         }
+        if r.read::<u8>()? != self.bus.card as u8 {
+            return Err("MVS memory card configuration mismatch".into());
+        }
+        let cabinet = self.bus.cabinet.decode(&mut r)?;
         if r.bytes(size - r.position())?.iter().any(|&v| v != 0) {
             return Err("nonzero MVS snapshot padding".into());
         }
@@ -125,6 +121,7 @@ impl Boot {
         self.cpu = cpu;
         self.bus.program.board_vectors = vectors;
         self.bus.program.bank = bank;
+        self.bus.cabinet = cabinet;
         self.bus.writable = writable;
         self.bus.watchdog = watchdog;
         self.bus.reply_reads = reply_reads;
@@ -148,6 +145,24 @@ impl Boot {
         Self { cpu, bus, start: 0 }
     }
 
+    pub(crate) fn set_panel(&mut self, panel: Panel) {
+        self.bus.cabinet.panel = panel;
+        self.bus.cabinet.reset();
+    }
+
+    pub(crate) fn panel(&self) -> Panel {
+        self.bus.cabinet.panel
+    }
+
+    pub(crate) fn mount_card(&mut self, card: Card) {
+        self.bus.card = card;
+        self.bus.backup.resize(card.storage_bytes(), 0);
+    }
+
+    pub(crate) fn storage_bytes(&self) -> usize {
+        self.bus.backup.len()
+    }
+
     pub(crate) fn backup(&mut self) -> &mut [u8] {
         &mut self.bus.backup
     }
@@ -164,6 +179,7 @@ impl Boot {
 
     fn reset_devices(&mut self) {
         self.bus.program.reset_mapping();
+        self.bus.cabinet.reset();
         self.bus.writable = false;
         self.bus.video.reset();
         self.bus.sound.reset(self.start / 3, self.cpu.ticks);
@@ -202,6 +218,7 @@ impl Boot {
             self.reset_devices();
         }
         self.bus.input = input;
+        self.bus.cabinet.sample(&input);
         self.run_to(self.start + 16 * LINE)?;
         self.bus.video.line_zero();
         self.run_to(self.start + 40 * LINE)?;
@@ -250,9 +267,12 @@ impl Boot {
 struct MainBus {
     program: ProgramBus,
     ram: Vec<u8>,
+    // Host-owned save region: fixed SRAM followed by the optional card image.
     backup: Vec<u8>,
+    card: Card,
     writable: bool,
     input: Inputs,
+    cabinet: Cabinet,
     video: Video,
     calendar: Calendar,
     sound: Sound,
@@ -273,9 +293,11 @@ impl MainBus {
             sound,
             program,
             ram: vec![0; 65536],
-            backup: vec![0; 65536],
+            backup: vec![0; Card::Absent.storage_bytes()],
+            card: Card::Absent,
             writable: false,
             input: Inputs::default(),
+            cabinet: Cabinet::default(),
             video: Video::new(width),
             calendar: Calendar::verification(),
             command: None,
@@ -313,19 +335,19 @@ impl Bus for MainBus {
         let high = addr & 1 == 0;
         match addr {
             0x100000..=0x1fffff => self.ram[offset],
+            0x800000..=0xbfffff => self.card.read(&self.backup, addr),
             0xd00000..=0xdfffff => self.backup[offset],
             0x300000..=0x31ffff => match addr & 255 {
-                0 => !self.input.players[0],
-                0x81 => 0xbf, // single slot, diagnostic switch off
-                _ => 0xff,
+                0 => self.cabinet.stick(&self.input, 0),
+                offset => self.cabinet.switches(&self.input, offset as u8),
             },
             0x320000..=0x33ffff if high => {
                 self.reply_reads += 1;
                 self.sound.reply(at)
             }
-            0x320000..=0x33ffff => (self.calendar.read(at) << 6) | (0x1f & !(self.input.coins & 3)),
-            0x340000..=0x35ffff if high => !self.input.players[1],
-            0x380000..=0x39ffff if high => !(self.input.buttons & 15),
+            0x320000..=0x33ffff => (self.calendar.read(at) << 6) | self.cabinet.coins(&self.input),
+            0x340000..=0x35ffff if high => self.cabinet.stick(&self.input, 1),
+            0x380000..=0x39ffff if high => self.cabinet.buttons(&self.input, self.card.contacts()),
             0x3c0000..=0x3dffff if high => (self.video.read(at, addr) >> 8) as u8,
             0x400000..=0x401fff | 0x420000..=0x7fffff => self.video.color(addr as usize),
             0xc20000..=0xc7ffff => 0, // unused tail of the board ROM allocation
@@ -356,6 +378,7 @@ impl Bus for MainBus {
             0x2ffff0..=0x2fffff => {
                 self.program.write_byte(addr, value);
             }
+            0x800000..=0xbfffff => self.card.write(&mut self.backup, addr, value),
             0xd00000..=0xdfffff if self.writable => self.backup[offset] = value,
             0x300000..=0x30ffff if addr & 1 != 0 => self.kick = Some(at),
             0x320000..=0x32ffff if addr & 1 == 0 => {
@@ -368,6 +391,7 @@ impl Bus for MainBus {
                 self.video.remap();
             }
             0x380000..=0x38ffff if addr & 0x7f == 0x51 => self.calendar.write(at, value),
+            0x380000..=0x38ffff => self.cabinet.write(addr as u8, value),
             0x3a0000..=0x3affff => self.strobe(addr, value),
             0x3c0000..=0x3dffff if addr & 1 == 0 => {
                 self.video.write(at, addr, u16::from_be_bytes([value; 2]))

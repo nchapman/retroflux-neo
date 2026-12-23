@@ -178,6 +178,12 @@ impl Strip {
         }
         let h = self.height;
         let repeat = self.size > 32;
+        // The speedhack tries the preceding copy once. If the slice enters
+        // the back half even earlier, it abandons the strip, not just that
+        // row. A later raster slice gets a fresh entry point.
+        if repeat && d >= 256 && h < 128 && first < 512 - 2 * h {
+            return None;
+        }
         if d < h {
             Some(rows[d] as usize)
         } else if repeat && first.min(d) < 256 && d < 2 * h {
@@ -204,6 +210,20 @@ mod tests {
         vram[0x8000 + index] = zoom;
         vram[0x8200 + index] = ((512 - y) << 7) | size;
         vram[0x8400 + index] = x << 7;
+    }
+
+    #[test]
+    fn entering_full_wrap_before_the_last_two_copies_skips_the_half() {
+        let sprites = Sprites::new(vec![vec![0xff; 64]; 2]);
+        let mut vram = vec![0; 65536];
+        // At line 16 the distance is 383: one row too early for either
+        // trailing copy at height 64. A fresh slice at line 17 can enter.
+        bank(&mut vram, 0, 0, 145, 33, 63);
+        let mut target = vec![0; 320 * 224];
+        sprites.draw(&mut target, 320, 16..18, &vram, 0, &palette());
+        assert_eq!(target[320], 0);
+        sprites.draw(&mut target, 320, 17..18, &vram, 0, &palette());
+        assert_eq!(target[320], 0x800f);
     }
 
     #[test]

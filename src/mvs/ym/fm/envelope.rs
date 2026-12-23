@@ -89,6 +89,14 @@ impl Envelope {
 }
 
 impl Envelope {
+    pub(super) fn reset(&mut self) {
+        // reset_channels stops the EG without sending a key-off. KSR is
+        // refreshed at the next render, not by the reset register writes.
+        self.stage = Stage::Off;
+        self.volume = SILENT;
+        self.output = SILENT;
+    }
+
     pub(super) fn attenuation(&self, am: i32) -> i32 {
         self.output.wrapping_add(if self.am { am } else { 0 })
     }

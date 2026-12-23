@@ -76,7 +76,10 @@ impl Ym {
     }
 
     pub(super) fn swap_rom(&mut self, other: &mut Self) {
-        std::mem::swap(&mut self.stream.adpcm.rom, &mut other.stream.adpcm.rom);
+        let a = &mut self.stream.adpcm;
+        let b = &mut other.stream.adpcm;
+        std::mem::swap(&mut a.rom, &mut b.rom);
+        std::mem::swap(&mut a.delta_rom, &mut b.delta_rom);
     }
 }
 
@@ -84,6 +87,12 @@ impl Ym {
     #[cfg(test)]
     fn new() -> Self {
         Self::with_rom(vec![0; 256])
+    }
+
+    pub(super) fn with_sample_roms(rom: Vec<u8>, delta_rom: Option<Vec<u8>>) -> Self {
+        let mut ym = Self::with_rom(rom);
+        ym.stream.adpcm.delta_rom = delta_rom;
+        ym
     }
 
     pub(super) fn with_rom(rom: Vec<u8>) -> Self {

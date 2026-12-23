@@ -6,10 +6,20 @@ use retroflux_state::{Reader, Writer};
 // Includes space for up to 4096 carried stereo + PSG samples. Keep the host
 // buffer fixed even though the actual interpolation tail varies by frame.
 pub(super) const SIZE: usize = 240 * 1024;
+// Keep the original two-player profile byte-compatible. Four-player
+// wiring stores two additional stick histories before the CPU payload.
 const VERSION: u16 = 1;
 const MAGIC: &[u8] = b"NEO-MVS\0";
 
 impl Core {
+    fn snapshot_version(&self) -> u16 {
+        if self.board.panel().ports() == 4 {
+            2
+        } else {
+            VERSION
+        }
+    }
+
     pub(super) fn save(&self, bytes: &mut [u8]) -> Result<(), CoreError> {
         if bytes.len() != self.state_bytes() {
             return Err("wrong snapshot length".into());
@@ -18,13 +28,13 @@ impl Core {
         body.fill(0);
         let mut w = Writer::new(body);
         w.bytes(MAGIC)?;
-        w.version(VERSION)?;
+        w.version(self.snapshot_version())?;
         w.bytes(&Self::FIRMWARE_BLAKE3[0].1)?;
         w.bytes(self.board.set().as_bytes())?;
         w.write(&0_u8)?;
         w.write(&self.verification)?;
         w.write(&self.skip_image)?;
-        for stick in &self.sticks {
+        for stick in &self.sticks[..self.board.panel().ports()] {
             w.write(&[stick.last_single, stick.previous])?;
         }
         self.board.save(&mut w)?;
@@ -44,7 +54,7 @@ impl Core {
         if r.bytes(MAGIC.len())? != MAGIC {
             return Err("snapshot board mismatch".into());
         }
-        r.version(VERSION)?;
+        r.version(self.snapshot_version())?;
         let firmware = &Self::FIRMWARE_BLAKE3[0].1;
         let set = self.board.set();
         if r.bytes(firmware.len())? != firmware
@@ -58,8 +68,8 @@ impl Core {
         if skip_image && !self.cartridge {
             return Err("unexpected cartridge presentation delay".into());
         }
-        let mut sticks = [Stick::default(), Stick::default()];
-        for stick in &mut sticks {
+        let mut sticks = [Stick::default(); 4];
+        for stick in &mut sticks[..self.board.panel().ports()] {
             [stick.last_single, stick.previous] = r.read()?;
             if stick.last_single > 15
                 || [3, 12]

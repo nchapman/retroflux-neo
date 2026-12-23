@@ -148,7 +148,12 @@ impl M68k {
                 }
             } else {
                 if read {
-                    self.r[bit] = size.extend(self.read(bus, addr, size));
+                    let value = if matches!(op & 63, 58 | 59) {
+                        self.read_pc_relative(bus, addr, size)
+                    } else {
+                        self.read(bus, addr, size)
+                    };
+                    self.r[bit] = size.extend(value);
                 } else {
                     self.write(bus, addr, size, self.r[bit]);
                 }

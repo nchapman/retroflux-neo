@@ -53,13 +53,13 @@ impl Size {
 pub(super) enum Ea {
     Reg(usize, Size),
     Mem(u32, Size),
-    Immediate(u32, Size),
+    Value(u32, Size),
 }
 
 impl Ea {
     pub(super) fn size(self) -> Size {
         match self {
-            Self::Reg(_, size) | Self::Mem(_, size) | Self::Immediate(_, size) => size,
+            Self::Reg(_, size) | Self::Mem(_, size) | Self::Value(_, size) => size,
         }
     }
 }
@@ -71,11 +71,11 @@ impl M68k {
         let value = if self.pc == self.pref_addr {
             self.pref_word
         } else {
-            bus.read16(self.ticks, self.pc & ADDRESS)
+            bus.fetch16(self.ticks, self.pc & ADDRESS)
         };
         self.pc = self.pc.wrapping_add(2);
         self.pref_addr = self.pc;
-        self.pref_word = bus.read16(self.ticks, self.pc & ADDRESS);
+        self.pref_word = bus.fetch16(self.ticks, self.pc & ADDRESS);
         value
     }
 
@@ -89,28 +89,30 @@ impl M68k {
     }
 
     pub(super) fn read(&self, bus: &mut impl Bus, addr: u32, size: Size) -> u32 {
-        if size == Byte {
-            return bus.read8(self.ticks, addr & ADDRESS).into();
+        let addr = addr & ADDRESS;
+        match size {
+            Byte => bus.read8(self.ticks, addr).into(),
+            Word => bus.read16(self.ticks, addr).into(),
+            Long => bus.read32(self.ticks, addr),
         }
-        let first = u32::from(bus.read16(self.ticks, addr & ADDRESS));
-        if size == Long {
-            first << 16 | u32::from(bus.read16(self.ticks, addr.wrapping_add(2) & ADDRESS))
-        } else {
-            first
+    }
+
+    pub(super) fn read_pc_relative(&self, bus: &mut impl Bus, addr: u32, size: Size) -> u32 {
+        let addr = addr & ADDRESS;
+        match size {
+            Byte => bus.fetch8(self.ticks, addr).into(),
+            Word => bus.fetch16(self.ticks, addr).into(),
+            Long => bus.fetch32(self.ticks, addr),
         }
     }
 
     pub(super) fn write(&self, bus: &mut impl Bus, addr: u32, size: Size, value: u32) {
-        if size == Byte {
-            bus.write8(self.ticks, addr & ADDRESS, value as u8);
-            return;
+        let addr = addr & ADDRESS;
+        match size {
+            Byte => bus.write8(self.ticks, addr, value as u8),
+            Word => bus.write16(self.ticks, addr, value as u16),
+            Long => bus.write32(self.ticks, addr, value),
         }
-        let mut addr = addr & ADDRESS;
-        if size == Long {
-            bus.write16(self.ticks, addr, (value >> 16) as u16);
-            addr = (addr + 2) & ADDRESS;
-        }
-        bus.write16(self.ticks, addr, value as u16);
     }
 
     pub(super) fn write_reverse(&self, bus: &mut impl Bus, addr: u32, value: u32) {
@@ -183,7 +185,12 @@ impl M68k {
             Predecrement(".......... 100 reg:r3") => {
                 Ea::Mem(self.predecrement(8 + reg, size), size)
             }
-            Immediate(".......... 111 100") => Ea::Immediate(self.immediate(bus, size), size),
+            // Like immediates, PC-relative operands are source-only on the 000.
+            PcRelative(".......... 111 01.") => {
+                let addr = self.address(bus, code);
+                Ea::Value(self.read_pc_relative(bus, addr, size), size)
+            }
+            Immediate(".......... 111 100") => Ea::Value(self.immediate(bus, size), size),
             _ => Ea::Mem(self.address(bus, code), size),
         }
     }
@@ -192,7 +199,7 @@ impl M68k {
         match ea {
             Ea::Reg(r, size) => self.r[r] & size.mask(),
             Ea::Mem(addr, size) => self.read(bus, addr, size),
-            Ea::Immediate(v, _) => v,
+            Ea::Value(v, _) => v,
         }
     }
 
@@ -209,7 +216,7 @@ impl M68k {
         match ea {
             Ea::Reg(r, size) => self.put(r, size, value),
             Ea::Mem(addr, size) => self.write(bus, addr, size, value),
-            Ea::Immediate(..) => unreachable!("write to immediate"),
+            Ea::Value(..) => unreachable!("write to source-only operand"),
         }
     }
 }

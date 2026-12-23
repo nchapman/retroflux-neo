@@ -1,4 +1,4 @@
-//! Standard, unbanked MVS fixed layer (S1 or board SFIX) and palette DAC.
+//! MVS fixed layer (S1 or board SFIX) and palette DAC.
 //!
 //! Behavioral sources: libretro/FBNeo 88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab,
 //! burn/drv/neogeo/{neo_text.cpp, neo_text_render.h, neo_palette.cpp,
@@ -13,7 +13,10 @@ pub(in crate::mvs) struct Fixed {
 
 impl Fixed {
     pub(in crate::mvs) fn new(raw: Vec<u8>) -> Self {
-        assert_eq!(raw.len(), 0x20000, "expected one standard S1 or SFIX");
+        assert!(
+            matches!(raw.len(), 0x20000 | 0x80000),
+            "expected one or four fixed banks"
+        );
         // Four vertical strips of pixel pairs, right half first. The left
         // pixel of each pair occupies the low nibble in the original dump.
         let tiles = raw
@@ -32,6 +35,27 @@ impl Fixed {
         Self { tiles }
     }
 
+    // Row banking reads every other word in two parallel tables. A matching
+    // command applies twice before consuming a new pair.
+    fn row_banks(vram: &[u16]) -> [usize; 28] {
+        let mut command = 0;
+        let mut bank = 3;
+        let mut repeat = false;
+        std::array::from_fn(|_| {
+            if repeat {
+                repeat = false;
+            } else {
+                let value = vram[0x7580 + command];
+                if vram[0x7500 + command] == 0x0200 && value & 0xff00 == 0xff00 {
+                    bank = usize::from(!value & 3);
+                    repeat = true;
+                }
+                command += 2;
+            }
+            bank
+        })
+    }
+
     /// Overlay the visible fixed cells after sprites. VRAM addresses are
     /// word indices; the caller supplies the active XRGB8888 palette bank.
     pub(in crate::mvs) fn draw(
@@ -40,6 +64,7 @@ impl Fixed {
         width: usize,
         vram: &[u16],
         palette: &[u32],
+        alternate: bool,
     ) {
         assert!(matches!(width, 304 | 320));
         assert_eq!(target.len(), width * 224);
@@ -48,10 +73,24 @@ impl Fixed {
         // end, plus one column on either side in the narrow display mode.
         let first = (320 - width) / 16;
         let map = &vram[0x7000..0x7500];
+        let banked = self.tiles.len() > 4096;
+        let rows = if banked && !alternate {
+            Self::row_banks(vram)
+        } else {
+            [0; 28]
+        };
         for (y, band) in target.chunks_exact_mut(width * 8).enumerate() {
             for x in 0..width / 8 {
-                let cell = usize::from(map[(first + x) * 32 + y + 2]);
-                let tile = &self.tiles[cell & 0xfff];
+                let column = first + x;
+                let cell = usize::from(map[column * 32 + y + 2]);
+                let bank = if banked && alternate {
+                    // Each word packs six two-bit selectors, leftmost first.
+                    let selectors = vram[0x7501 + y + (column / 6) * 32];
+                    usize::from((!selectors >> (2 * (5 - column % 6))) & 3)
+                } else {
+                    rows[y]
+                };
+                let tile = &self.tiles[(bank << 12) + (cell & 0xfff)];
                 let base = (cell >> 12) * 16;
                 for (line, row) in band.chunks_exact_mut(width).zip(tile) {
                     for (pixel, &pen) in line[x * 8..].iter_mut().zip(row) {
@@ -109,6 +148,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn bank_commands_take_two_rows_and_default_to_the_last_bank() {
+        let mut raw = vec![0; 0x80000];
+        for (i, bank) in raw.as_chunks_mut::<0x20000>().0.iter_mut().enumerate() {
+            bank[16] = 1 + i as u8;
+        }
+        let mut vram = vec![0; 65536];
+        vram[0x7502] = 0x0200;
+        vram[0x7582] = 0xff02;
+        vram[0x7504] = 0x0200;
+        vram[0x7584] = 0xff03;
+        let mut frame = vec![0; 320 * 224];
+        let palette: Vec<_> = (0..4096).collect();
+        Fixed::new(raw).draw(&mut frame, 320, &vram, &palette, false);
+        let rows: Vec<_> = frame.iter().step_by(320 * 8).take(5).copied().collect();
+        assert_eq!(rows, [4, 2, 2, 1, 1]);
+    }
+
+    #[test]
     fn split_channel_bits_and_shadow() {
         assert_eq!(color(0x8000, false), 0x040404);
         assert_eq!(color(0xffff, false), 0xffffff);
@@ -144,7 +201,7 @@ mod tests {
         expected[..8].copy_from_slice(&[241, 242, 243, 244, 245, 246, 247, 248]);
         expected[7 * 304 + 7] = 255;
         let palette: Vec<_> = (0..4096).collect();
-        Fixed::new(raw).draw(&mut frame, 304, &vram, &palette);
+        Fixed::new(raw).draw(&mut frame, 304, &vram, &palette, false);
         assert_eq!(frame, expected);
     }
 
@@ -161,7 +218,7 @@ mod tests {
         let palette: Vec<_> = (0..4096).collect();
         for width in [320, 304] {
             let mut frame = vec![0; width * 224];
-            fixed.draw(&mut frame, width, &vram, &palette);
+            fixed.draw(&mut frame, width, &vram, &palette, false);
             for (i, &pixel) in frame.iter().enumerate() {
                 let x = i % width + if width == 304 { 8 } else { 0 };
                 let y = i / width + 16;

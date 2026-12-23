@@ -1,4 +1,4 @@
-//! YM2610 ROM playback for the single-V-region MVS pilots. Behavioral sources:
+//! YM2610 ROM playback for shared or separate MVS sample regions. Behavioral sources:
 //! libretro/FBNeo 88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab, src/burn/snd/
 //! fm.{c,h}, ymdeltat.{c,h}, burn_ym2610.cpp and drv/neogeo/neo_run.cpp.
 //! fm.c: Copyright (C) 2001, 2002, 2003 Jarek Burczynski (bujar at mame dot net)
@@ -19,6 +19,7 @@ const CENTER: u8 = 0xc0;
 
 pub(super) struct Adpcm {
     pub(super) rom: Vec<u8>,
+    pub(super) delta_rom: Option<Vec<u8>>,
     voices: [Voice; 6],
     attenuation: u8,
     delta: Delta,
@@ -72,6 +73,9 @@ impl Adpcm {
 
     pub(super) fn load(&mut self, r: &mut Reader<'_>) -> Result<(), CoreError> {
         self.load_registers(r)?;
+        if self.ended & (0x40 | self.masked) != 0 {
+            return Err("invalid ADPCM end flags".into());
+        }
         if self.attenuation > 63 {
             return Err("invalid ADPCM master attenuation".into());
         }
@@ -110,6 +114,7 @@ impl Adpcm {
     pub(super) fn new(rom: Vec<u8>) -> Self {
         let mut chip = Self {
             rom,
+            delta_rom: None,
             voices: Default::default(),
             attenuation: 0,
             delta: Delta::default(),
@@ -153,7 +158,8 @@ impl Adpcm {
                 self.masked = value;
                 self.ended &= !value;
             } else {
-                self.delta.write(addr, value, self.rom.len());
+                let rom = self.delta_rom.as_ref().unwrap_or(&self.rom);
+                self.delta.write(addr, value, rom.len());
             }
             return;
         }
@@ -192,7 +198,8 @@ impl Adpcm {
     pub(super) fn sample(&mut self) -> [i32; 2] {
         let mut mix = [0; 2];
         if self.delta.playing {
-            if let Some(level) = self.delta.sample(&self.rom) {
+            let rom = self.delta_rom.as_ref().unwrap_or(&self.rom);
+            if let Some(level) = self.delta.sample(rom) {
                 route(&mut mix, self.delta.pan, level >> 9);
             } else {
                 self.delta.playing = false;
@@ -410,6 +417,22 @@ mod tests {
             (0x10, control),
         ] {
             chip.write(false, addr, value);
+        }
+    }
+
+    #[test]
+    fn reject_impossible_or_masked_end_flags_on_restore() {
+        let mut chip = Adpcm::new(Vec::new());
+        for (ended, masked) in [(0x40, 0), (1, 1), (0x80, 0x80)] {
+            chip.ended = ended;
+            chip.masked = masked;
+            let mut bytes = [0; 512];
+            chip.save(&mut super::Writer::new(&mut bytes)).unwrap();
+            assert!(
+                Adpcm::new(Vec::new())
+                    .load(&mut super::Reader::new(&bytes))
+                    .is_err()
+            );
         }
     }
 

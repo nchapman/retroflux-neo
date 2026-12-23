@@ -313,7 +313,28 @@ impl State for Z80 {
                 },
             ));
         }
-        let [iff1, iff2, after_ei, after_retn, halted, pending_nmi] = r.read()?;
+        let latch_start = r.position();
+        let [iff1, iff2, after_ei, after_retn, halted, pending_nmi]: [bool; 6] = r.read()?;
+        // NMI may clear IFF1 alone; only EI or copying IFF2 can set it.
+        // The EI delay lasts exactly until the next instruction starts.
+        if iff1 && !iff2 {
+            return Err(state::Error::new(
+                latch_start,
+                state::Kind::Invalid {
+                    field: "Z80 IFF1 without IFF2",
+                    value: 1,
+                },
+            ));
+        }
+        if after_ei && (!iff1 || after_retn) {
+            return Err(state::Error::new(
+                latch_start + 2 * bool::SIZE,
+                state::Kind::Invalid {
+                    field: "Z80 EI delay",
+                    value: 1,
+                },
+            ));
+        }
         Ok(Self {
             ticks,
             pc,
@@ -353,7 +374,7 @@ impl Z80 {
         self.pc
     }
 
-    /// Latch an edge. The board owns scheduling (including any ZetNmi delayed cycles).
+    /// MVS pulses the NMI line (ACK then NONE), without ZetNmi delayed cycles.
     pub(crate) fn nmi(&mut self) {
         self.pending_nmi = true;
     }

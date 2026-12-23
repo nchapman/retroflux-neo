@@ -1,9 +1,10 @@
 //! MVS adapter for both hosts. FBNeo 88e7f4a5: retro_input.cpp (Classic),
 //! joyprocess.h (SOCD 3), libretro.cpp (AV, startup reallocation), neo_run.cpp.
 
+mod controls;
 mod snapshot;
 
-use crate::mvs::{Boot, Inputs, ProgramBus};
+use crate::mvs::{Boot, Card, Inputs, Panel, ProgramBus};
 use crate::{catalog, media::Archive};
 use retroflux_sdk::{
     AvInfo, Content, Control, CoreError, CoreInfo, CoreOption, Device, Emulator, Firmware,
@@ -12,12 +13,14 @@ use retroflux_sdk::{
 use std::time::SystemTime;
 
 const BIOS: &str = "neogeo.zip";
+const PANEL: &str = "retroflux_neo_panel";
+const CARD: &str = "retroflux_neo_card";
 const CLOCK: &str = "retroflux_neo_clock";
 
 /// Native MVS emulator and the implementation behind the libretro export.
 pub struct Core {
     board: Box<Boot>,
-    sticks: [Stick; 2],
+    sticks: [Stick; 4],
     cartridge: bool,
     skip_image: bool,
     verification: bool,
@@ -97,13 +100,42 @@ impl Emulator for Core {
             0x22, 0x51, 0x6c, 0x41,
         ],
     )];
-    const OPTIONS: &'static [CoreOption] = &[CoreOption {
-        key: CLOCK,
-        description: "MVS clock at power-on (reload required)",
-        default: "utc",
-        values: &["utc", "verification"],
-    }];
-    const STARTUP_ONLY_OPTIONS: &'static [&'static str] = &[CLOCK];
+    const OPTIONS: &'static [CoreOption] = &[
+        CoreOption {
+            key: CLOCK,
+            description: "MVS clock at power-on (reload required)",
+            default: "utc",
+            values: &["utc", "verification"],
+        },
+        CoreOption {
+            key: CARD,
+            description: "MVS memory card (changes save size, reload required)",
+            default: "disabled",
+            values: &[
+                "disabled",
+                "normal",
+                "normal-protected",
+                "1mbit",
+                "1mbit-protected",
+            ],
+        },
+        CoreOption {
+            key: PANEL,
+            description: "MVS controller wiring (reload required)",
+            default: "standard",
+            values: &[
+                "standard",
+                "paddle",
+                "trackball",
+                "four-player",
+                "mahjong",
+                "gambling",
+                "neotap",
+                "ftc1b",
+            ],
+        },
+    ];
+    const STARTUP_ONLY_OPTIONS: &'static [&'static str] = &[CLOCK, CARD, PANEL];
     const INPUT_DESCRIPTORS: &'static [InputDescriptor] = &descriptors();
 
     fn load(content: Content<'_>) -> Result<Self, CoreError> {
@@ -119,10 +151,44 @@ impl Emulator for Core {
         firmware: Firmware<'_>,
     ) -> Result<Self, CoreError> {
         let verification = options.contains(&(CLOCK, "verification"));
-        match content {
+        let card = match options
+            .iter()
+            .find(|(key, _)| *key == CARD)
+            .map(|(_, value)| *value)
+        {
+            None | Some("disabled") => Card::Absent,
+            Some("normal") => Card::Normal,
+            Some("normal-protected") => Card::NormalProtected,
+            Some("1mbit") => Card::Wide,
+            Some("1mbit-protected") => Card::WideProtected,
+            _ => return Err("invalid MVS memory card option".into()),
+        };
+        let mut core = match content {
             Content::None => Self::start(ProgramBus::self_test(), verification, false),
             Content::Bytes(game) => Self::load_zip(game, firmware.get(BIOS), verification),
-        }
+        }?;
+        let panel = match options
+            .iter()
+            .find(|(key, _)| *key == PANEL)
+            .map(|(_, value)| *value)
+        {
+            None | Some("standard") => Panel::Standard,
+            Some("paddle") => Panel::Paddle,
+            Some("trackball") => Panel::Trackball,
+            Some("four-player") => Panel::FourPlayer,
+            Some("mahjong") => Panel::Mahjong,
+            Some("gambling") => Panel::Gambling,
+            Some("neotap") => Panel::NeoTap,
+            Some("ftc1b") => Panel::Ftc1b,
+            _ => return Err("invalid MVS controller panel".into()),
+        };
+        core.board.set_panel(panel);
+        core.board.mount_card(card);
+        Ok(core)
+    }
+
+    fn save_ram_bytes(&self) -> usize {
+        self.board.storage_bytes()
     }
 
     fn av_info(&self) -> AvInfo {
@@ -145,17 +211,9 @@ impl Emulator for Core {
     fn run_frame(&mut self, frame: &mut FrameContext<'_>) -> Result<Step, CoreError> {
         self.check_reset()?;
         let board = &mut self.board;
-        let mut input = Inputs::default();
-        for (port, stick) in self.sticks.iter_mut().enumerate() {
-            let pressed = |id| u8::from(frame.input(port as u32, pad(id)) != 0);
-            let mut raw = 0;
-            for (bit, id) in [4, 5, 6, 7, 0, 8, 1, 9].into_iter().enumerate() {
-                raw |= pressed(id) << bit;
-            }
-            input.players[port] = stick.filter(raw);
-            input.coins |= pressed(2) << port;
-            input.buttons |= pressed(3) << (port * 2);
-        }
+        let input = controls::sample(board.panel(), &mut self.sticks, |port, control| {
+            frame.input(port, control)
+        });
         frame.copy_save_ram_into(board.backup())?;
         if board.advance(input)?.watchdog_reset {
             // NeoFrame has already sampled this interval's inputs.
@@ -211,7 +269,7 @@ const fn descriptors() -> [InputDescriptor; 20] {
     result
 }
 
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 struct Stick {
     last_single: u8,
     previous: u8,

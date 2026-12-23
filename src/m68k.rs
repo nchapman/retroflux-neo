@@ -29,6 +29,29 @@ pub(crate) trait Bus {
     fn read16(&mut self, at: u64, addr: u32) -> u16;
     fn write8(&mut self, at: u64, addr: u32, value: u8);
     fn write16(&mut self, at: u64, addr: u32, value: u16);
+    // Sek selects a mapping once for a long transfer. Flat buses may
+    // decompose it into the two ordered 68000 word cycles.
+    fn read32(&mut self, at: u64, addr: u32) -> u32 {
+        let high = u32::from(self.read16(at, addr));
+        high << 16 | u32::from(self.read16(at, (addr + 2) & ADDRESS))
+    }
+    fn write32(&mut self, at: u64, addr: u32, value: u32) {
+        self.write16(at, addr, (value >> 16) as u16);
+        self.write16(at, (addr + 2) & ADDRESS, value as u16);
+    }
+
+    // MAP_READ overlays need not affect the underlying MAP_FETCH mapping.
+    fn fetch8(&mut self, at: u64, addr: u32) -> u8 {
+        self.read8(at, addr)
+    }
+    fn fetch16(&mut self, at: u64, addr: u32) -> u16 {
+        self.read16(at, addr)
+    }
+    fn fetch32(&mut self, at: u64, addr: u32) -> u32 {
+        let high = u32::from(self.fetch16(at, addr));
+        high << 16 | u32::from(self.fetch16(at, (addr + 2) & ADDRESS))
+    }
+
     fn irq(&self) -> u8;
     fn acknowledge(&mut self, level: u8);
 }

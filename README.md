@@ -46,6 +46,8 @@ system directory. Keep the archives intact. No games or firmware are included.
 - [Roadmap](ROADMAP.md) — next hardware work and how to test it.
 - [Port plan](PLAN.md) and [architecture](docs/architecture.md) — scope,
   device ownership and timing across one frame.
+- [Cabinet controls and memory cards](docs/mvs-cabinet.md) — startup
+  options, bindings and save sizes. Back up saves before enabling a card.
 - [MVS evidence](docs/mvs.md) and [offline replay](docs/lab-diagnostics.md)
   — reproduce results without generating recordings.
 - [Quality checks](docs/quality.md) — conformance, profiling and benchmarks.

@@ -4,8 +4,10 @@ use super::*;
 enum Access {
     Read8(u32),
     Read16(u32),
+    Read32(u32),
     Write8(u32, u8),
     Write16(u32, u16),
+    Write32(u32, u32),
 }
 use Access::*;
 
@@ -577,6 +579,9 @@ fn extension_fetches_stop_at_branch_privilege_and_illegal_boundaries() {
         (0x60ff, 0x101, 10), // -1, not a long extension on 68000
         (0x007c, 0x500, 34), // ORI to SR in user mode
         (0x00bc, 0x400, 34), // invalid long immediate destination
+        (0x423a, 0x400, 34), // CLR.B cannot write (d16,PC)
+        (0x427b, 0x400, 34), // CLR.W cannot write (d8,PC,Xn)
+        (0x42fa, 0x400, 34), // reserved size, not CLR.B
         (0x4e74, 0x400, 34), // RTD requires 68010
         (0x7100, 0x400, 34), // reserved MOVEQ bit
     ] {
@@ -1126,4 +1131,113 @@ fn pinned_move16_dispatch_continues_to_the_first_charged_instruction() {
     assert_eq!((cpu.pc(), cpu.ticks, cpu.r[0]), (0x106, 4, 3));
     assert_eq!((cpu.r[8], cpu.r[9]), (0x310, 0x410));
     assert_eq!(bus.bytes[0x300..0x310], bus.bytes[0x400..0x410]);
+}
+
+// Like a Sek data handler installed over a ROM page without MAP_FETCH.
+struct Overlay(Ram);
+
+impl Bus for Overlay {
+    fn fetch8(&mut self, at: u64, addr: u32) -> u8 {
+        self.0.read8(at, addr)
+    }
+    fn fetch16(&mut self, at: u64, addr: u32) -> u16 {
+        self.0.read16(at, addr)
+    }
+    fn read8(&mut self, _: u64, _: u32) -> u8 {
+        0xab
+    }
+    fn read16(&mut self, _: u64, _: u32) -> u16 {
+        0xabcd
+    }
+    fn read32(&mut self, at: u64, addr: u32) -> u32 {
+        self.0.events.push((at, Read32(addr)));
+        match addr {
+            0x300 => 0x1234_5678,
+            0x68 => 0x500,
+            _ => panic!("unexpected data read at {addr:x}"),
+        }
+    }
+    fn write8(&mut self, at: u64, addr: u32, value: u8) {
+        self.0.write8(at, addr, value);
+    }
+    fn write16(&mut self, at: u64, addr: u32, value: u16) {
+        self.0.write16(at, addr, value);
+    }
+    fn write32(&mut self, at: u64, addr: u32, value: u32) {
+        self.0.events.push((at, Write32(addr, value)));
+    }
+    fn irq(&self) -> u8 {
+        self.0.level
+    }
+    fn acknowledge(&mut self, level: u8) {
+        self.0.acknowledge(level);
+    }
+}
+
+#[test]
+fn reset_and_program_operands_bypass_the_data_overlay() {
+    let (mut cpu, ram) = setup(&[
+        0x103a, 0x01fe, // MOVE.B ($1fe,PC),D0
+        0x323b, 0x4000, // MOVE.W (0,PC,D4.W),D1
+        0x4cfa, 0x0004, 0x01f4, // MOVEM.L ($1f4,PC),D2
+        0x3610, // MOVE.W (A0),D3
+    ]);
+    let mut bus = Overlay(ram);
+    bus.0.words(0x300, &[0x8192, 0xa3b4]);
+    cpu.reset(&mut bus);
+    assert_eq!((cpu.pc, cpu.stack()), (0x100, 0x800));
+    cpu.r[4] = 0x1fa;
+    cpu.r[8] = 0x300;
+    for _ in 0..4 {
+        cpu.step(&mut bus);
+    }
+    assert_eq!(&cpu.r[..4], &[0x81, 0x8192, 0x8192_a3b4, 0xabcd]);
+}
+
+#[test]
+fn irq_uses_data_long_handlers_for_vector_and_stacked_pc() {
+    let (mut cpu, ram) = setup(&[]);
+    let mut bus = Overlay(ram);
+    bus.0.events.clear();
+    bus.0.level = 2;
+    bus.0.words(0x500, &[0x2010]); // MOVE.L (A0),D0
+    cpu.r[8] = 0x300;
+    cpu.set_sr(0x8000 | S | X | Z);
+    cpu.step(&mut bus);
+    assert_eq!((cpu.pc, cpu.r[0], cpu.ticks), (0x502, 0x1234_5678, 56));
+    assert_eq!(
+        bus.0.events,
+        [
+            (0, Read32(0x68)),
+            (0, Write32(0x7fc, 0x100)),
+            (0, Write16(0x7fa, 0xa014)),
+            (44, Read16(0x500)),
+            (44, Read16(0x502)),
+            (44, Read32(0x300)),
+        ]
+    );
+    assert_eq!(cpu.sr, 0x2210);
+}
+
+#[test]
+fn rte_reenters_a_held_mvs_irq_until_software_acknowledges() {
+    let (mut cpu, mut bus) = setup(&[0x7001]);
+    bus.words(0x68, &[0, 0x500]);
+    bus.words(0x500, &[0x4e73]); // RTE without writing the video acknowledge
+    cpu.set_sr(S | X | C);
+    bus.level = 2;
+    bus.hold_irq = true;
+    bus.events.clear();
+    cpu.step(&mut bus);
+    // Entry, then RTE polls the restored mask before charging its 20 cycles.
+    assert_eq!(
+        (cpu.pc, cpu.stack(), cpu.ticks),
+        (0x500, 0x7fa, 44 + 44 + 20)
+    );
+    assert_eq!(bus.acknowledged, Some((10, 2)));
+    assert_eq!((bus.word(0x7fa), bus.word(0x7fe)), (S | X | C, 0x100));
+    bus.level = 0;
+    cpu.step(&mut bus);
+    assert_eq!((cpu.pc, cpu.stack(), cpu.ticks), (0x100, 0x800, 128));
+    assert_eq!(cpu.sr, S | X | C);
 }

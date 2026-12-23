@@ -29,6 +29,35 @@ fn generated_board_exercises_both_cpus_and_presents_immediately() {
 }
 
 #[test]
+fn relative_controller_selection_reaches_the_running_guest() {
+    for (panel, delta, expected) in [
+        ("trackball", 2, 0xfd),
+        ("trackball", 250, 0x80),
+        ("paddle", 2, 0x01),
+        ("paddle", -250, 0x7f),
+    ] {
+        let mut host =
+            TestHost::<Core>::load_with_options(Content::None, &[("retroflux_neo_panel", panel)])
+                .unwrap();
+        let x = Control {
+            device: Device::Mouse,
+            index: 0,
+            id: 0,
+        };
+        host.input.push([((0, x), delta)].into());
+        host.run_frames(1).unwrap();
+        assert_eq!(host.session().system_ram()[0], expected);
+        let saved = host.capture_state().unwrap();
+        host.reset().unwrap();
+        host.run_frames(1).unwrap();
+        assert_eq!(host.session().system_ram()[0], 0xff);
+        host.restore_state(&saved).unwrap();
+        host.run_frames(1).unwrap();
+        assert_eq!(host.session().system_ram()[0], expected);
+    }
+}
+
+#[test]
 fn reset_executes_a_hidden_interval_without_host_output() {
     let mut host = TestHost::<Core>::load(Content::None).unwrap();
     let a = Control {

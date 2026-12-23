@@ -67,19 +67,33 @@ impl Sound {
 }
 
 impl Sound {
-    pub(super) fn new(mut rom: Vec<u8>, samples: Vec<u8>) -> Self {
+    pub(super) fn new(rom: Vec<u8>, samples: Vec<u8>) -> Self {
+        Self::with_sample_roms(rom, samples, None)
+    }
+
+    /// Without a dedicated ADPCM-B region Delta-T shares ADPCM-A's ROM.
+    pub(super) fn with_sample_roms(
+        mut rom: Vec<u8>,
+        samples: Vec<u8>,
+        delta: Option<Vec<u8>>,
+    ) -> Self {
         // The M1 chip occupies the beginning of a zero-filled cartridge ROM
         // allocation. A bank beyond the chip is not a wrap to bank zero.
         rom.resize(0x80000, 0);
         let mut cpu = Z80::default();
         cpu.reset();
-        let mut ym = Ym::with_rom(samples);
+        let mut ym = Ym::with_sample_roms(samples, delta);
         ym.reset(0);
         let bus = Ports::new(rom, ym);
         Self { cpu, bus }
     }
 
     pub(super) fn reset(&mut self, at: u64, main_cycles: u64) {
+        // neogeoReset clears the port latches before remapping the cartridge.
+        self.bus.latch = 0;
+        self.bus.pending = false;
+        self.bus.reply = 0;
+        self.bus.nmi_enabled = false;
         // NeoMapActiveCartridge synchronizes *before* the CPU reset and
         // ZetNewFrame. Only a lagging Z80 re-enters the old frame's clock.
         if self.cpu.ticks < main_cycles / 3 {
@@ -90,10 +104,6 @@ impl Sound {
         self.cpu.ticks = at;
         self.bus.banks = INITIAL_BANKS;
         self.bus.ym.reset(at);
-        self.bus.latch = 0;
-        self.bus.pending = false;
-        self.bus.reply = 0;
-        self.bus.nmi_enabled = false;
     }
 
     pub(super) fn position(&self) -> (u64, u16) {
@@ -209,6 +219,44 @@ impl Bus for Ports {
 mod tests {
     use super::*;
 
+    const FRAME: u64 = 67584;
+
+    #[test]
+    fn separate_delta_rom_survives_restore_with_active_stereo_voices() {
+        // A plays page zero on the left. Only B has page one, on the right.
+        let mut sound = Sound::with_sample_roms(vec![0x76], vec![0x11; 256], Some(vec![0x99; 512]));
+        for (port, reg, value) in [
+            (6, 1, 63),
+            (6, 8, 0x9f),
+            (6, 0x20, 0),
+            (6, 0, 1),
+            (4, 0x11, 0x40),
+            (4, 0x12, 1),
+            (4, 0x14, 1),
+            (4, 0x1a, 0x40),
+            (4, 0x1b, 255),
+            (4, 0x10, 0x80),
+        ] {
+            sound.bus.output(0, port, reg);
+            sound.bus.output(0, port + 1, value);
+        }
+        sound.finish(3 * FRAME);
+        assert!(sound.audio().iter().any(|&[l, r]| l > 0 && r < 0));
+        assert_eq!(sound.bus.input(FRAME, 6), 0);
+        let mut bytes = vec![0; 16384];
+        sound.save(&mut Writer::new(&mut bytes)).unwrap();
+        sound.finish(6 * FRAME);
+        assert_eq!(sound.bus.input(2 * FRAME, 6), 1);
+        let expected = sound.audio().to_vec();
+        sound.finish(9 * FRAME);
+        assert_eq!(sound.bus.input(3 * FRAME, 6), 0x81);
+        let restored = Sound::load(&mut Reader::new(&bytes), FRAME).unwrap();
+        sound.install(restored);
+        sound.finish(6 * FRAME);
+        assert_eq!(sound.audio(), expected);
+        assert_eq!(sound.bus.input(2 * FRAME, 6), 1);
+    }
+
     #[test]
     fn banks_switch_independently_on_input_and_remap_to_linear_rom() {
         let mut sound = Sound::new(
@@ -228,6 +276,58 @@ mod tests {
         assert_eq!(sound.bus.read(0, 0xf7ff), 30);
         sound.bus.write(0, 0xf800, 0xaa);
         assert_eq!(sound.bus.read(0, 0xf800), 0xaa);
+    }
+
+    #[test]
+    fn reset_clears_latches_before_the_final_cartridge_sync() {
+        let mut rom = vec![0; FRAME as usize / 4];
+        // NOPs until the frame edge, then IN A,($00); CPL; OUT ($0c),A.
+        rom.extend([0xdb, 0, 0x2f, 0xd3, 12]);
+        let mut sound = Sound::new(rom, Vec::new());
+        sound.command(3 * FRAME, 0x57);
+        sound.finish(3 * FRAME);
+        // The last OUT crosses the sync target. Its reply survives ZetReset.
+        sound.reset(FRAME, 3 * (FRAME + 16));
+        assert_eq!(sound.reply(3 * FRAME), 0xff);
+    }
+
+    #[test]
+    fn command_and_timer_at_frame_boundary_resume_in_interrupt_order() {
+        let mut rom = vec![0; 0x70];
+        // LD SP,$ffff; OUT ($08),A; EI; HALT. Repeated fetches end at 1 mod 4.
+        rom[..7].copy_from_slice(&[0x31, 0xff, 0xff, 0xd3, 8, 0xfb, 0x76]);
+        // NMI echoes the command, IRQ acknowledges Timer A through port $05.
+        rom[0x66..0x6c].copy_from_slice(&[0xdb, 0, 0xd3, 12, 0xed, 0x45]);
+        rom[0x38..0x3c].copy_from_slice(&[0x3e, 0x10, 0xd3, 5]);
+        let mut sound = Sound::new(rom, Vec::new());
+        let start = FRAME + 1 - 72;
+        sound.sync(3 * start);
+        assert_eq!(sound.position().0, start);
+        for (reg, value) in [(0x24, 255), (0x25, 3), (0x27, 5)] {
+            sound.bus.output(start, 4, reg);
+            sound.bus.output(start, 5, value);
+        }
+        sound.command(3 * FRAME, 0xc4);
+        sound.finish(3 * FRAME);
+        let mut bytes = vec![0; 16384];
+        sound.save(&mut Writer::new(&mut bytes)).unwrap();
+        for restore in [false, true] {
+            if restore {
+                sound.install(Sound::load(&mut Reader::new(&bytes), FRAME).unwrap());
+            }
+            assert!(sound.bus.irq());
+            assert_eq!(sound.position().0, FRAME + 1);
+            assert_eq!(sound.reply(3 * (FRAME + 1) + 2), 0);
+            assert!(sound.bus.pending);
+            assert_eq!(sound.reply(3 * (FRAME + 2)), 0);
+            assert_eq!(sound.position(), (FRAME + 23, 0x68));
+            assert!(!sound.bus.pending);
+            assert_eq!(sound.reply(3 * (FRAME + 24)), 0xc4);
+            sound.sync(3 * (FRAME + 53));
+            assert!(sound.bus.irq());
+            sound.sync(3 * (FRAME + 73));
+            assert!(!sound.bus.irq());
+        }
     }
 
     #[test]

@@ -107,6 +107,25 @@ impl Fm {
         }
     }
 
+    pub(super) fn reset(&mut self) {
+        // YM2610ResetChip resets the EG and rewrites operator registers,
+        // not key latches, phase, feedback/MEM, chip type or LFO state.
+        self.mode = 0;
+        self.divider = 0;
+        self.tick = 0;
+        for ch in &mut self.channels {
+            for op in &mut ch.ops {
+                op.env.reset();
+            }
+        }
+        // Descending order clears the shared high latches before low writes.
+        for addr in (0x30..=0xb6).rev() {
+            let value = if addr >= 0xb4 { 0xc0 } else { 0 };
+            self.write(false, addr, value);
+            self.write(true, addr, value);
+        }
+    }
+
     /// Data-port writes after the caller checks the address bank latch.
     pub(super) fn write(&mut self, upper: bool, addr: u8, value: u8) {
         if addr < 0x30 {

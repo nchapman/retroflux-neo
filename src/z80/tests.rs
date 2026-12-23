@@ -342,3 +342,83 @@ fn indexed_bit_six_aliases_follow_the_pinned_fbneo_bit_four_dispatch() {
         assert!(bus.writes.is_empty());
     }
 }
+
+#[test]
+fn snapshots_reject_unreachable_interrupt_latches() {
+    // Each byte is a valid boolean, but no completed instruction leaves these combinations.
+    for [iff1, iff2, after_ei, after_retn] in [
+        [true, false, false, false],
+        [false, true, true, false],
+        [false, false, true, false],
+        [true, true, true, true],
+    ] {
+        let cpu = Z80 {
+            iff1,
+            iff2,
+            after_ei,
+            after_retn,
+            ..Z80::default()
+        };
+        let mut bytes = [0; Z80::SIZE];
+        state::encode(&cpu, &mut bytes).unwrap();
+        assert!(state::decode::<Z80>(&bytes).is_err(), "accepted {cpu:?}");
+    }
+}
+
+#[test]
+fn restored_nmi_return_aliases_sample_level_irq_on_different_boundaries() {
+    for op in [0x45, 0x4d, 0x55, 0x5d, 0x65, 0x6d, 0x75, 0x7d] {
+        let mut bus = TestBus::new(&[0xfb, 0xd3, 0x0c]); // EI; OUT (reply),A
+        bus.memory[0x66..0x68].copy_from_slice(&[0xed, op]);
+        bus.memory[0x38..0x3a].copy_from_slice(&[0xed, 0x5f]); // LD A,R
+        bus.irq = true;
+        let mut cpu = Z80 {
+            a: 0x28,
+            f: C,
+            r: 0xfc,
+            ..Z80::default()
+        };
+        cpu.step(&mut bus);
+        cpu.nmi();
+        let mut bytes = [0; Z80::SIZE];
+        state::encode(&cpu, &mut bytes).unwrap();
+        let mut restored: Z80 = state::decode(&bytes).unwrap();
+        restored.step(&mut bus); // NMI before IRQ, includes return
+        assert_eq!((restored.pc, restored.ticks, restored.r), (1, 29, 0xff));
+        state::encode(&restored, &mut bytes).unwrap();
+        cpu = state::decode(&bytes).unwrap();
+        let retn = op & 8 == 0;
+        if retn {
+            cpu.step(&mut bus); // RETN restores IFF1 only after sampling IRQ
+            assert_eq!(bus.outputs, [(40, 0x280c, 0x28)]);
+        }
+        cpu.step(&mut bus); // IRQ increments R once, then twice for LD A,R
+        assert_eq!(cpu.pc, 0x3a, "ED {op:02x}");
+        assert_eq!(cpu.ticks, if retn { 62 } else { 51 });
+        assert_eq!(cpu.a, if retn { 0x83 } else { 0x82 });
+        assert_eq!(cpu.f, S | C); // IFF2 cleared, even when A has even parity
+        assert_eq!(bus.memory[0xfffe], if retn { 3 } else { 1 });
+        assert_eq!(bus.outputs.len(), usize::from(retn));
+    }
+}
+
+#[test]
+fn bit_hl_uses_port_wz_and_carry_ops_merge_xy_with_a() {
+    // IN A,(ff) carries into WZ high; OUT (ff),A wraps only WZ low.
+    for (op, wz, xy) in [(0xdb, 0x2800, XY), (0xd3, 0x2700, 0x20)] {
+        let mut bus = TestBus::new(&[op, 0xff, 0xcb, 0x46, 0x3e, 8, 0x37, 0x3f]);
+        let mut cpu = Z80 {
+            a: 0x27,
+            hl: 0xf800,
+            ..Z80::default()
+        };
+        cpu.step(&mut bus);
+        cpu.step(&mut bus); // BIT 0,(HL) on zero; neither HL nor the data supplies X/Y
+        assert_eq!((cpu.wz, cpu.f), (wz, xy | H | Z | PV));
+        cpu.step(&mut bus); // LD A,8
+        cpu.step(&mut bus); // SCF
+        assert_eq!(cpu.f, XY | Z | PV | C);
+        cpu.step(&mut bus); // CCF
+        assert_eq!(cpu.f, XY | Z | PV | H);
+    }
+}

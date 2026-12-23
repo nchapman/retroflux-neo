@@ -1,5 +1,9 @@
 # Inside the Neo Geo MVS machine
 
+Subsystem comparisons: [68000](m68k-parity.md), [Z80](z80-parity.md),
+[display](mvs-video.md), [audio](mvs-audio.md) and
+[cabinet and storage](mvs-cabinet.md).
+
 The [SDK adapter](../src/adapter.rs) owns host callbacks. It
 constructs a [`ProgramBus`](../src/mvs.rs) and starts a
 [`Boot` machine](../src/mvs/board.rs). The [libretro export](../libretro/)

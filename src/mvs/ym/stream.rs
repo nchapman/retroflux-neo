@@ -78,7 +78,7 @@ impl Stream {
     // BurnYM2610Reset resets the chips, not the wrapper's history or phase.
     // Only a fresh machine starts a new output timeline.
     pub(super) fn reset(&mut self) {
-        self.fm = Fm::new();
+        self.fm.reset();
         self.adpcm.reset();
         self.psg.reset();
     }
@@ -143,6 +143,42 @@ impl Stream {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn warm_reset_silences_fm_but_does_not_release_held_keys() {
+        let mut stream = Stream::new(Vec::new());
+        stream.fm.write(false, 0x28, 0x81);
+        stream.reset();
+        stream.fm.write(false, 0x5d, 31);
+        stream.fm.write(false, 0x28, 0x81);
+        for _ in 0..6 {
+            assert_eq!(stream.fm.sample(), [0; 2]);
+        }
+        stream.fm.write(false, 0x28, 1);
+        stream.fm.write(false, 0x28, 0x81);
+        for _ in 0..2 {
+            stream.fm.sample();
+        }
+        assert_eq!(stream.fm.sample(), [12; 2]);
+    }
+
+    #[test]
+    fn warm_reset_preserves_lfo_clock_and_phase() {
+        let mut stream = Stream::new(Vec::new());
+        stream.fm.write(false, 0x22, 15);
+        for _ in 0..157 {
+            stream.fm.sample();
+        }
+        stream.reset();
+        for (addr, value) in [(0x5d, 31), (0x6d, 0x80), (0xb5, 0xf0), (0x28, 0x81)] {
+            stream.fm.write(false, addr, value);
+        }
+        // First EG tick after reset coincides with triangle step 32.
+        for _ in 0..2 {
+            stream.fm.sample();
+        }
+        assert_eq!(stream.fm.sample(), [6; 2]);
+    }
 
     #[test]
     fn two_frame_carry_retains_history_and_fractional_phase() {

@@ -24,6 +24,63 @@ fn boot_with_program(mut bus: ProgramBus, words: &[u16]) -> Boot {
     Boot::verification(bus)
 }
 
+mod panels;
+
+#[test]
+fn service_coin_and_auxiliary_switches_reach_the_active_low_input_port() {
+    let mut bus = main_bus();
+    bus.input.coins = 0x1d;
+    assert_eq!(bus.read8(0, 0x320001) & 0x3f, 2);
+}
+
+#[test]
+fn card_contacts_byte_lanes_mirrors_and_protection_follow_the_board_wiring() {
+    for (mode, status, word) in [
+        (Card::Absent, 0xfe, 0xffff),
+        (Card::Normal, 0x8e, 0xff34),
+        (Card::NormalProtected, 0xce, 0xffab),
+        (Card::Wide, 0x8e, 0x1234),
+        (Card::WideProtected, 0xce, 0x89ab),
+    ] {
+        let mut machine = program(&[0x60fe]);
+        machine.mount_card(mode);
+        if mode != Card::Absent {
+            machine.backup()[0x2fffe..].copy_from_slice(&[0x89, 0xab]);
+        }
+        let bus = &mut machine.bus;
+        bus.input.buttons = 1;
+        assert_eq!(bus.read8(0, 0x380000), status);
+        bus.write16(0, 0xbffffe, 0x1234);
+        assert_eq!(bus.read16(0, 0x81fffe), word);
+        assert_eq!(
+            bus.read16(0, 0x800000),
+            if mode == Card::Absent {
+                0xffff
+            } else if matches!(mode, Card::Normal | Card::NormalProtected) {
+                0xff00
+            } else {
+                0
+            }
+        );
+        assert_eq!(bus.read16(0, 0xd0fffe), 0);
+        machine.reset();
+        assert_eq!(machine.bus.read16(0, 0x83fffe), word);
+    }
+}
+
+#[test]
+fn cpu_writes_a_card_word_without_unlocking_backup_ram() {
+    let mut machine = program(&[
+        0x33fc, 0x1234, 0x0080, 0x0000, // MOVE.W #$1234,card
+        0x33f9, 0x0082, 0x0000, 0x0010, 0x0000, // MOVE.W mirror,work RAM
+        0x60fe,
+    ]);
+    machine.mount_card(Card::Normal);
+    machine.advance(Inputs::default()).unwrap();
+    assert_eq!(&machine.system_ram()[..2], &[0x34, 0xff]);
+    assert_eq!(&machine.backup()[0x10000..0x10002], &[0, 0x34]);
+}
+
 #[test]
 fn execute_cold_boot_reads_p1_and_reaches_the_sound_latch() {
     let mut boot = program(&[
@@ -269,7 +326,12 @@ fn snapshot_restores_the_executing_program_bank_and_rejects_absent_pages() {
     let mut bytes = vec![0; 240 * 1024];
     let mut writer = Writer::new(&mut bytes);
     boot.save(&mut writer).unwrap();
-    let latch = writer.position() - 1;
+    // Locate the bank latch by changing only the selected program page.
+    boot.bus.write8(boot.cpu.ticks, 0x2fffff, 0);
+    let mut other = vec![0; bytes.len()];
+    boot.save(&mut Writer::new(&mut other)).unwrap();
+    boot.bus.write8(boot.cpu.ticks, 0x2fffff, 1);
+    let latch = bytes.iter().zip(&other).position(|(a, b)| a != b).unwrap();
     assert_eq!(bytes[latch], 1);
     let mut fresh = machine();
     for invalid in [2, 9, 255] {

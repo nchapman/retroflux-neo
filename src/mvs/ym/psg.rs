@@ -162,7 +162,10 @@ impl Psg {
 
     pub(super) fn load(&mut self, r: &mut Reader<'_>) -> Result<(), CoreError> {
         self.load_registers(r)?;
-        if self.volume.iter().any(|&v| v > 31) || self.tone_period.iter().any(|&v| v > 4095) {
+        if !(1..=0x1ffff).contains(&self.lfsr)
+            || self.volume.iter().any(|&v| v > 31)
+            || self.tone_period.iter().any(|&v| v > 4095)
+        {
             return Err("invalid PSG registers".into());
         }
         for (tone, period) in self.tone.iter_mut().zip(self.tone_period) {
@@ -292,6 +295,17 @@ impl Psg {
 #[cfg(test)]
 mod tests {
     use super::Psg;
+
+    #[test]
+    fn reject_locked_or_oversized_noise_registers() {
+        let mut chip = Psg::new();
+        for invalid in [0, 1 << 17] {
+            chip.lfsr = invalid;
+            let mut bytes = [0; 256];
+            chip.save(&mut super::Writer::new(&mut bytes)).unwrap();
+            assert!(Psg::new().load(&mut super::Reader::new(&bytes)).is_err());
+        }
+    }
 
     #[test]
     fn reject_stalled_and_overrunning_dividers_before_synthesis() {
