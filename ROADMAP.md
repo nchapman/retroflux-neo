@@ -13,7 +13,7 @@ Don't wait for the whole collection before starting a board.
 | Neo Geo MVS | Metal Slug | Puzzle Bobble | Both frozen diagnostics match; acceptance open |
 | CPS-1 | Final Fight | Street Fighter II | [Both adapters](PLAN.md#cps-1-adapter-and-reset-probe) matched cold and reset probes; gameplay pending |
 | CPS-2 | Alien vs. Predator | Street Fighter Alpha 3 | Archive metadata checked |
-| CPS-3 | Red Earth | Street Fighter III: Third Strike | Archive metadata checked |
+| CPS-3 | Red Earth | Street Fighter III: Third Strike | [PCM and video DMA probes](PLAN.md#cps-3-peripheral-probes); no boot yet |
 
 The CPS-2 and CPS-3 pairs matched the pinned arcade DAT by size and CRC in the
 ZIP directories, not by boot or replay. Before recording, confirm the

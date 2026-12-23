@@ -277,6 +277,18 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   consistent with both. The unit test compares checksums of generated
   register sequences against this build, not a recording. No observer
   binaries, traces or local build configuration are distributed.
+- `src/cps3.rs`, `src/cps3/`: [FBNeo terms](../LICENSE-FBNeo),
+  same pinned revision. The CPS-3 sound device follows Philip Bennett's
+  `cps3/cps3snd.cpp`. For character and palette DMA, register mapping,
+  reset and interrupt timing, traced `cps3/cps3run.cpp` (David Haywood
+  with Tomasz Slanina and ElSemi, FBA port by OopsWare, fixes by MetalliC).
+  Both parent entries in `cps3/d_cps3.cpp` specify 16-bit output.
+  See `BurnSetRefreshRate` in `burn.cpp`, and `AudioBufferInit` and
+  `HighCol16` in `burner/libretro/libretro.cpp`. Rust stores character
+  bytes and palette words in guest order rather than the host's native
+  longword layout. Only the [device tests](../PLAN.md#cps-3-peripheral-probes)
+  use results from isolated reference calls. No game samples, images,
+  program data or reference emulator code included.
 - `src/media.rs`: ZIP reading via the MIT-licensed Rust `zip` crate.
   No FBNeo archive library, source tree or binary is linked. No upstream
   source modifications for this diagnostic. Review notices anew before

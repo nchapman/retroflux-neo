@@ -145,6 +145,39 @@ again immediately after reset. Both parents matched, including another
 the native state remained unchanged, and the libretro host retired its
 session. Do not load FBNeo snapshots into Rust.
 
+### CPS-3 peripheral probes
+
+Red Earth (`redearth`, Europe 961121) and Street Fighter III: Third Strike
+(`sfiii3`, Europe 990608) are distinct 384×224 parents. Both reach the
+same CPS-3 device handlers. **Not bootable:** the diagnostic tests word
+access, DMA and sound, not SH-2 execution, game loading, drawing or replay.
+It is not in the default build or advertised by the core.
+
+Run `mise exec -- cargo test --release --locked --lib --features diagnostics cps3::`.
+The generated vectors in [the tests](src/cps3/tests.rs) matched isolated
+[FBNeo device calls](docs/reference.md) on macOS arm64:
+
+- PCM: ten successive blocks of 806 stereo pairs, including simultaneous
+  voice clipping, a warm reset, repeated key writes and silence. The
+  refresh truncates to 59.59 Hz; the internal sample budget uses whole
+  Hz (631 samples at 59 Hz). Hash signed samples in output order.
+- Palette: all 65,536 input words, direct and with eight DMA fade settings.
+  Compare both guest words and RGB565 output. Direct writes replicate
+  the green high bit; DMA does not. Transfers change colors immediately
+  but request 2,500 SH-2 cycles before IRQ10.
+- Character RAM: one list in bank six selects the substitution table,
+  then exercises raw (including an unaligned longword source), six-bit
+  and eight-bit expansion. Compare three 4 KiB spans in guest byte order.
+  The reference asserts IRQ10 for each command without running the CPU
+  between them; the diagnostic reports the asserted line once per list.
+
+For an independent comparison, feed the test data and register writes to
+`cps3SndWriteWord` / `cps3SndUpdate` with 48 kHz selected, and separately
+to `cps3VidWriteWord` / `cps3WriteWord` with RGB565 packing. Read
+`RamPal` in guest word order, `Cps3CurPal` in display order and
+`RamCRam` in guest byte order before computing the test checksums.
+These are component checks, not frozen routes or proof of gameplay.
+
 ### Metal Slug pilot handoff
 
 - **This pilot only:** Neo Geo MVS, one slot, P1 digital, Metal Slug parent. Exclude

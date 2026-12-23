@@ -20,6 +20,8 @@ macro_rules! registers {
 mod arcade;
 mod catalog;
 pub mod cps;
+#[cfg(any(test, feature = "diagnostics"))]
+pub mod cps3;
 mod fixture;
 mod m68k;
 mod machine;
