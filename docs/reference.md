@@ -264,6 +264,12 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   and palette paths above. Rust resolves object order into a per-pixel
   priority plane before compositing the scrolls rather than interleaving
   sprite batches through a Z buffer. See the [video probe](../PLAN.md#cps-2-video-probe).
+- `src/cps/video/cps2/controller.rs`: same [FBNeo terms](../LICENSE-FBNeo)
+  and pin. Traced `CpsRunRasterFrame`, `CpsRasterRead`, `CpsRasterWrite`,
+  `CpsRasterReset` and the frame register latches in `capcom/cps_run.cpp`.
+  Byte strobes and low-byte read latching follow `cps_rw.cpp`. Object
+  windows follow `CpsDoMapObjectBanks` and `CpsObjWindowWriteByte` in
+  `cps_mem.cpp`. Only the two reachable 8 KiB banks are stored.
 - `src/cps/sound.rs`, `src/cps/sound/`: standard CPS-1 sound path,
   not QSound. Followed `capcom/ps.cpp`, `ps_z.cpp`, `ps_m.cpp` and
   `cps_rw.cpp` for the 4 MHz Z80, bank window, command/fade synchronization

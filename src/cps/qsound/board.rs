@@ -4,8 +4,7 @@
 use super::{CYCLES, PAIRS, QSound};
 use crate::z80::{Bus, Z80};
 
-/// Default CPS-2 main budget at 59.63 Hz.
-pub const MAIN_CYCLES: u32 = 1_180_000_000 / 5963;
+pub use crate::cps::CPS2_MAIN_CYCLES as MAIN_CYCLES;
 const TICKS: u64 = 256; // 2.048 GHz BurnTimer ticks per 8 MHz T-state
 const PERIOD: u64 = 2_048_000_000 / 252;
 

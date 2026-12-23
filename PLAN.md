@@ -225,6 +225,29 @@ intervals and priority ties have generated tests. These are isolated
 graphics comparisons with reference-driven register and memory inputs,
 not a Rust board boot, bus-timing check or gameplay comparison.
 
+The [video controller](src/cps/video/cps2/controller.rs) drives the
+renderer inputs from mapped byte accesses. It issues absolute deadlines
+within the 197,886-cycle frame. The caller is responsible for instruction
+overshoot. Check the generated [controller tests](src/cps/video/cps2/controller/tests.rs)
+against `CpsRunRasterFrame(2)` in the pinned `cps_run.cpp`. Use an
+isolated clock that reaches each requested deadline exactly. Sample the
+two line counters and beam position at each CPU boundary and interrupt.
+Mark register bytes 17 and 21 with the accumulated IRQ levels and the
+frame-local run count respectively; check the markers at each split.
+
+For frames `f` from 0 through 127, reset before 0 and 64, set the X latch
+to `f` and write the two vertical registers and horizontal register:
+
+- `(17 × f) % 262`, `0x8000 | ((13 × f) % 37 + 1)`, and `59 × f`
+  (horizontal zero instead on multiples of seven).
+- From frame 64 on, every thirteenth run boundary `n` (one-based), after
+  sampling, write `0x8000 | ((n + f) % 17)` to register `n % 3`
+  (vertical 0, vertical 1, horizontal).
+
+All 34,465 run boundaries, 1,195 interrupts (125 level 2, 1,067 level 4,
+three level 6) and 928 interval records matched. This exercises visible
+splits without any game input or CPU instruction execution.
+
 ### CPS-2 EEPROM probe
 
 The [serial device](src/cps/eeprom.rs) consumes port 0x40 writes and drives

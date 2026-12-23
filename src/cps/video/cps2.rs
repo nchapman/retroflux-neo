@@ -1,7 +1,9 @@
 //! Standard CPS-2 raster compositor. See docs/reference.md for the
 //! pinned Capcom video paths. This device does not schedule the CPU.
 
+mod controller;
 mod graphics;
+pub use controller::{Controller, Event, Ports};
 #[cfg(test)]
 mod tests;
 use super::{HEIGHT, PAGE, WIDTH, flip, object_tiles, scroll_spans, word};

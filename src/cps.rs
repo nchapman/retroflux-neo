@@ -3,6 +3,10 @@
 //! Behavioral reference: FBNeo 88e7f4a5, Cps1LoadRoms, CpsMemInit and the
 //! 68000 interface's ReadWord and FetchWord. See docs/reference.md for terms.
 
+/// Default CPS-2 main budget at 59.63 Hz.
+#[cfg(any(test, feature = "diagnostics"))]
+pub const CPS2_MAIN_CYCLES: u32 = 1_180_000_000 / 5963;
+
 mod board;
 mod catalog;
 #[cfg(any(test, feature = "diagnostics"))]
