@@ -136,6 +136,45 @@ palette, consumed presentation buffers and host-owned SRAM do not. Restore
 the corresponding SRAM separately to reproduce a branch. ROM-free checks:
 `tests/snapshots.rs` and `lab conformance --core "$core" --require-state --require-save`.
 
+### Power-on with retained backup RAM
+
+A fresh process with only the previous save is a different test from
+reset or snapshot restore. On macOS arm64 with Neo `03997b0`, replay
+each frozen recording twice per adapter using the pins above:
+
+1. Start with empty storage. Compare FBNeo against native Rust, then
+   the Rust export against a separate native witness. At every step
+   compare video, signed PCM, AV metadata and all system RAM. Also
+   compare the Rust hosts' backup RAM each step.
+2. Persist each Rust host's 65,536-byte save region separately. Close
+   FBNeo and compare its raw `fbneo/<set>.fs` byte for byte with the
+   native image. FBNeo writes this on disk, not via libretro save RAM.
+   See `BurnNvramSave` and `BurnNvramLoad` in `src/burner/nvram.cpp`
+   and the MVS `ACB_NVRAM` scan in `neo_run.cpp` at the
+   [pinned revision](../../docs/reference.md).
+3. Start new processes with the same clock policy and each host's **own**
+   save. Restore Rust backup RAM before step one; let FBNeo load its
+   file. Do not restore a snapshot or exchange images. Replay the same
+   frozen inputs from the beginning and repeat both comparisons.
+
+Both comparisons had zero differing frames on both launches and all
+four final image comparisons matched. Against its own empty-storage
+run, each relaunch first differed at step 39 (5,082 changed steps out
+of 5,120 for Metal Slug, 4,570 out of 4,608 for Puzzle Bobble). Thus
+the saves affected execution. These relaunches aren't new gameplay
+routes and must not replace the empty-storage baselines.
+
+| Case | Launch | SHA-256 of the entire backup at exit |
+| --- | --- | --- |
+| Metal Slug | Empty | `ec61fc4fc1bc4d1360e70cb8b4833ba92ae8f80482e8f55447dbd8a0c85d7ff6` |
+| Metal Slug | Retained | `5f8d4cc13bc9040d888c64384000960776ad6addc82b7170e22de59c0599dbed` |
+| Puzzle Bobble | Empty | `3b7e4d80422d89feae6124ef440aee7ebf54d65733c53ff57306f31213c94747` |
+| Puzzle Bobble | Retained | `b200478243551ffc8d0962fb4a48edc9a179801f63ce348053ef1bb92f7b1640` |
+
+The [ROM-free board test](../../src/mvs/board/tests.rs) exercises three
+power-ons using only a battery-backed counter, including mirrored access,
+byte order and the write-enable latch.
+
 ## MVS gameplay timing
 
 For each private lock, use the Rust replay command above, replacing

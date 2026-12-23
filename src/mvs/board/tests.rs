@@ -105,6 +105,35 @@ fn mirrors_keep_word_byte_lanes_and_sram_write_protection() {
 }
 
 #[test]
+fn a_new_power_on_reads_the_last_backup_without_restoring_volatile_ram() {
+    // Publish the previous boot count to work RAM, then increment the
+    // battery word through a different mirror and lock it again.
+    let boot = || {
+        program(&[
+            0x3039, 0x00d0, 0xfffe, // MOVE.W $d0fffe,D0
+            0x33c0, 0x0010, 0x0000, // MOVE.W D0,$100000
+            0x5240, // ADDQ.W #1,D0
+            0x13fc, 0, 0x003a, 0x001d, // enable writes
+            0x33c0, 0x00df, 0xfffe, // MOVE.W D0,$dffffe
+            0x13fc, 0, 0x003a, 0x000d, // disable writes
+            0x33fc, 0, 0x00d0, 0xfffe, // ignored while locked
+            0x60fe, // BRA here
+        ])
+    };
+    let mut disk = vec![0; 65536];
+    for previous in 0..=2 {
+        let mut board = boot();
+        board.backup().copy_from_slice(&disk);
+        assert_eq!(&board.system_ram()[..2], &[0, 0]);
+        board.advance(Inputs::default()).unwrap();
+        assert_eq!(&board.system_ram()[..2], &[previous, 0]);
+        disk.copy_from_slice(board.backup());
+        assert_eq!(&disk[65534..], &[previous + 1, 0]);
+        assert!(disk[..65534].iter().all(|&v| v == 0));
+    }
+}
+
+#[test]
 fn cold_boot_drives_native_width_and_the_palette_backdrop() {
     let mut boot = program(&[
         0x33fc, 0x8000, 0x0040, 0x1ffe, // MOVE.W #dark-bit,background
