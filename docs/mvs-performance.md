@@ -1,5 +1,45 @@
 # MVS performance across fourteen frozen routes
 
+## Profile-guided release build
+
+On the authorized host, install the active Rust compiler's
+`llvm-tools-preview` component. With the standard local candidate path,
+run **`mise run build:pgo`** instead of `mise run build:export` in the
+[reproduction steps](#reproduce), then use **`--trials 10`**. Invoke Lab
+directly via `sh tools/lab.sh`; `bench:suite` would rebuild the ordinary
+export. Do not run other builds or benchmarks during training.
+
+This opt-in build temporarily puts an instrumented export at the local
+candidate path. It runs four complete frozen Lab replays, merges their
+LLVM counters (excluding build scripts) and builds a single uninstrumented
+release export for **all** routes. No guest instructions, game identifiers
+or recordings are embedded by the optimizer. Training uses Metal Slug,
+Neo Drift Out, KOF '97 and Blazing Star, the four largest absolute gaps to
+2× at `7b79e91`. They overlap the evaluation set. The other ten routes
+were not used to train LLVM, but were used during engineering. Neither
+group is a blind test. The FBNeo binary stays pinned; the comparison is
+between these builds, not between languages under identical compiler flags.
+
+Keep the printed private `target/pgo.*` directory for audit: it holds the
+raw counters, merged profile and training reports. Remove that specific
+directory when its evidence is no longer needed. The script attempts to
+restore an ordinary build on failure; after interruption explicitly run
+`mise run build:export` before measuring an ordinary release.
+
+### Why cache dense sprite passes?
+
+The baseline Lab profiles used three timing trials and four independent
+sampling passes. Ranking frames by median SDK step time across trials,
+the slowest 1% on Metal Slug averaged 35,851 sprite rows versus 5,890
+overall. On Neo Drift Out it was 42,858 versus 6,982. Many startup
+strips compress hundreds of vertical samples to narrow columns, repeatedly
+drawing the same image. A full pass with at least 64 vertically zoomed
+visible strips over a uniform clear can reuse its pre-text pixels when
+the layout, graphics identity, tile words, palette, background and low
+animation bits match. Layout resolution still updates chain latches.
+Raster slices never use the frame cache. Render counters count executed
+work, not rows avoided by cache hits.
+
 ## Ten-pair release campaign
 
 At `7b79e91`, Rust used **41.81% less elapsed time** (9,798.49 vs

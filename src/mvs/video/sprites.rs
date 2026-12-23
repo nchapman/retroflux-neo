@@ -9,6 +9,7 @@
 use retroflux_sdk::CoreError;
 use retroflux_state::{Reader, Writer};
 use std::ops::Range;
+use std::sync::Arc;
 
 pub(super) const BANKS: usize = 381;
 
@@ -29,6 +30,20 @@ struct Layout {
     input: Strip,
     output: Strip,
     visible: Vec<(usize, Strip)>,
+    compressed: usize,
+    frame: Option<SpriteFrame>,
+}
+
+// Dense, vertically compressed strips require individual source lookups
+// on every scanline. Keep only a complete sprite pass over a flat clear;
+// the fixed layer is still composited from live data after every pass.
+struct SpriteFrame {
+    graphics: Arc<()>,
+    animation: u16,
+    background: u32,
+    words: Vec<u16>,
+    palette: Vec<u32>,
+    pixels: Vec<u32>,
 }
 
 impl Layout {
@@ -42,6 +57,8 @@ impl Layout {
             *strip = self.output;
             return;
         }
+        self.frame = None;
+        self.compressed = 0;
         self.controls.clear();
         self.controls.extend_from_slice(controls);
         self.width = width;
@@ -52,6 +69,7 @@ impl Layout {
             strip.advance(vram, bank, width);
             let pixels = i32::from(strip.x_zoom) + 1;
             if strip.size != 0 && strip.x > -pixels && strip.x < width as i32 {
+                self.compressed += usize::from(strip.y_zoom != 255);
                 self.visible.push((bank, *strip));
             }
         }
@@ -113,6 +131,8 @@ impl State {
 const X_ORDER: [usize; 16] = [8, 4, 12, 2, 14, 6, 10, 0, 9, 3, 15, 7, 13, 1, 11, 5];
 
 pub(in crate::mvs) struct Sprites {
+    // Keep an identity alive across slot exchanges without retaining ROMs.
+    identity: Arc<()>,
     // Sixteen packed rows per tile, low nibble leftmost.
     tiles: Vec<[u64; 16]>,
     visible: Vec<bool>,
@@ -178,6 +198,7 @@ impl Sprites {
             })
             .collect();
         Self {
+            identity: Arc::new(()),
             tiles,
             visible,
             columns,
@@ -202,6 +223,22 @@ impl Sprites {
         state
             .layout
             .resolve(vram, width, state.banks, &mut state.strip);
+        let words = &vram[..state.banks * 64];
+        let background = target[0];
+        let cache = state.layout.compressed >= 64
+            && lines == (16..240)
+            && target.iter().all(|&p| p == background);
+        if cache
+            && let Some(frame) = &state.layout.frame
+            && Arc::ptr_eq(&frame.graphics, &self.identity)
+            && frame.animation == animation & 7
+            && frame.background == background
+            && frame.words == words
+            && frame.palette == palette
+        {
+            target.copy_from_slice(&frame.pixels);
+            return;
+        }
         for &(bank, strip) in &state.layout.visible {
             let pixels = usize::from(strip.x_zoom) + 1;
             let columns = &self.columns[pixels - 1][..pixels];
@@ -246,6 +283,16 @@ impl Sprites {
                     }
                 }
             }
+        }
+        if cache {
+            state.layout.frame = Some(SpriteFrame {
+                graphics: self.identity.clone(),
+                animation: animation & 7,
+                background,
+                words: words.to_vec(),
+                palette: palette.to_vec(),
+                pixels: target.to_vec(),
+            });
         }
     }
 }
@@ -484,6 +531,46 @@ mod tests {
                 }
                 assert_eq!(line, expected);
             }
+        }
+    }
+
+    #[test]
+    fn dense_zoomed_pass_keeps_live_inputs_across_frames_and_slots() {
+        let mut chips = vec![vec![0xff; 128]; 2];
+        chips[0][64..].fill(0);
+        let sprites = Sprites::new(chips);
+        let other = Sprites::new(vec![vec![0; 128]; 2]);
+        let mut state = State {
+            banks: 64,
+            ..State::default()
+        };
+        let mut vram = vec![0; 65536];
+        for i in 0..64 {
+            bank(&mut vram, i, i as u16, 16, 1, 0xfe);
+        }
+        let mut colors = palette();
+        let mut frame = vec![0; 320 * 224];
+        for pass in 0..11 {
+            frame.fill(u32::from(pass >= 6));
+            match pass {
+                3 => vram[1] = 0x104,
+                4 => colors[31] = 123,
+                7 => frame[319] = 7,
+                8 => vram[0x8400] = 80 << 7,
+                _ => {}
+            }
+            let gfx = if pass == 9 { &other } else { &sprites };
+            let animation = u16::from(pass >= 5);
+            let mut expected = frame.clone();
+            let mut fresh = State {
+                banks: 64,
+                ..State::default()
+            };
+            for lines in [16..128, 128..240] {
+                gfx.draw(&mut expected, &mut fresh, lines, &vram, animation, &colors);
+            }
+            gfx.draw(&mut frame, &mut state, 16..240, &vram, animation, &colors);
+            assert_eq!(frame, expected, "pass {pass}");
         }
     }
 
