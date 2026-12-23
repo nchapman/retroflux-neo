@@ -22,18 +22,30 @@ reads and latches contacts once per interval.
 | `paddle` | Each port's relative mouse X decrements its encoder. Selector zero reads position, other selectors read the stick. |
 | `trackball` | P1 mouse X/Y increments two counters. The second socket carries mouse buttons and the two players' A/B buttons. |
 | `mahjong` | Keyboard A–N and O/P/Q/R/S for Pon/Chi/Kan/Ron/Reach. Row selects 1, 2 and 4 on socket one. |
-| `gambling` | Slot sense lines are not forced. R2 and L3 drive the operator and clear-credit contacts. |
+| `gambling` | Slot sense lines are not forced. R2 and L3 drive the operator and clear-credit contacts. This wiring also enables the extra RAM and input aperture below. |
 
 The panel option selects electrical behavior, not a full peripheral driver.
 The generic input descriptors advertise the default two pads. Host device
 availability and binding support vary. The generated tests drive the bus
 and the SDK; they are not gameplay verification for these panels.
 
+## Gambling cartridge wiring
+
+This panel changes the **save size and cartridge map**. Keep its saves
+separate. `NeoMapActiveCartridge` maps another 8 KiB of battery-backed
+RAM at `200000–201fff`, independent of the motherboard write lock.
+The remaining data aperture reads open except for the active-low contacts
+at `280001` and status 3 at `2c0001`. The corresponding even word reads
+zero-extend, unlike two byte reads. Opcode fetches above RAM retain the
+program mapping. This is a wiring test, not a new driver registration.
+
 ## Memory card
 
 **Back up existing saves before changing the card option.** Disabled uses the
 original 65,536-byte backup RAM. Enabled appends a 131,072-byte card image
-to the same host save region. The full image is 196,608 bytes. The first
+to the same host save region. The full image is 196,608 bytes. The
+gambling profile inserts 8,192 bytes after motherboard SRAM and before
+the optional card, for 73,728 or 204,800 bytes respectively. The first
 64 KiB keep their original offsets. Use separate host saves for these two
 sizes. This raw layout is not FBNeo's on-disk memory card file format.
 

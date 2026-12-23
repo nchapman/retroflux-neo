@@ -25,6 +25,7 @@ fn boot_with_program(mut bus: ProgramBus, words: &[u16]) -> Boot {
 }
 
 mod panels;
+mod slots;
 mod transfers;
 
 #[test]
@@ -325,6 +326,25 @@ fn idle_branch_consumes_the_remaining_sek_budget_before_charging_its_cycles() {
     let mut boot = program(&[0x60fe]);
     boot.run_to(16 * LINE).unwrap();
     assert_eq!(boot.cpu.ticks, 16 * LINE + 10);
+}
+
+#[test]
+fn a_second_relative_reload_subtracts_from_the_already_shortened_budget() {
+    let mut boot = program(&[
+        0x33fc, 0x30, 0x003c, 6, 0x33fc, 72, 0x003c, 10, // at 20: deadline 180
+        0x33fc, 67, 0x003c, 10, // at 40: deadline 190
+        0x60fe,
+    ]);
+    // Two SekRunAdjust calls relative to the same segment: 200-20-10.
+    boot.bus.segment = 200;
+    boot.bus.run_end = 200;
+    boot.cpu.run_slice(&mut boot.bus, 200);
+    assert_eq!(boot.cpu.ticks, 180); // run to 170, then charge BRA
+    assert_eq!(boot.bus.video.deadline(), Some(190));
+    boot.run_to(200).unwrap();
+    assert_eq!(boot.bus.irq(), 0); // BRA overshoots to exactly 200
+    boot.run_to(220).unwrap();
+    assert_eq!(boot.bus.irq(), 2);
 }
 
 #[test]

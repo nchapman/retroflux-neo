@@ -24,8 +24,35 @@ pub(crate) struct Set {
 mod sets;
 use sets::SETS;
 
-// Only Europe/Asia v6. Never silently fall back to a different board ROM.
-pub(crate) const MVS_EUR: Member = Member::new(0x20000, 0x91b64be3);
+// d_neogeo.cpp neoMVSRomDesc, original MVS BIOS positions 0..14.
+// The index is also the snapshot tag. Never substitute a different ROM.
+pub(crate) const SYSTEM_ROMS: [(&str, Member); 15] = [
+    ("asia-europe-v6", Member::new(0x20000, 0x91b64be3)),
+    ("asia-europe-v5", Member::new(0x20000, 0x9036d879)),
+    ("asia-europe-v3", Member::new(0x20000, 0xc7f2fa45)),
+    ("usa-v5-2", Member::new(0x20000, 0xe72943de)),
+    ("usa-v5-4", Member::new(0x20000, 0x62f021f4)),
+    ("usa-v5-6", Member::new(0x20000, 0x2723a5b5)),
+    ("usa-u4", Member::new(0x20000, 0x1179a30f)),
+    ("usa-u3", Member::new(0x20000, 0x2025b7a2)),
+    ("japan-v6", Member::new(0x20000, 0xf0e8f27d)),
+    ("japan-v5", Member::new(0x20000, 0xacede59c)),
+    ("japan-v3", Member::new(0x20000, 0x9fb0abe4)),
+    ("mv1c-asia", Member::new(0x80000, 0x03cc9f6a)),
+    ("mv1c-japan", Member::new(0x80000, 0x486cb450)),
+    ("japan-j3", Member::new(0x20000, 0xdff6d41f)),
+    ("japan-j3-alt", Member::new(0x20000, 0xfbc6d469)),
+];
+
+pub(crate) const BIOS_NAMES: [&str; SYSTEM_ROMS.len()] = {
+    let mut names = [""; SYSTEM_ROMS.len()];
+    let mut i = 0;
+    while i < names.len() {
+        names[i] = SYSTEM_ROMS[i].0;
+        i += 1;
+    }
+    names
+};
 pub(crate) const SM1: Member = Member::new(0x20000, 0x94416d67);
 pub(crate) const SFIX: Member = Member::new(0x20000, 0xc2ea0cfd);
 

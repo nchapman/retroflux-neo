@@ -1,4 +1,4 @@
-//! Single-slot MVS main bus. Behavioral source: FBNeo 88e7f4a5 neo_run.cpp
+//! MVS main bus. Behavioral source: FBNeo 88e7f4a5 neo_run.cpp
 //! (NeoInitCommon, neogeoReset, NeoFrame and handlers); see docs/reference.md.
 
 use retroflux_sdk::CoreError;
@@ -13,6 +13,7 @@ use super::{
 };
 use crate::m68k::{Bus, M68k};
 
+mod slots;
 #[cfg(test)]
 mod tests;
 
@@ -37,7 +38,7 @@ pub struct Boundary {
     pub reply_reads: u64,
 }
 
-/// Single-slot machine. Direct diagnostic construction uses the verification epoch.
+/// MVS motherboard. Direct diagnostic construction uses the verification epoch.
 pub struct Boot {
     cpu: M68k,
     bus: MainBus,
@@ -46,7 +47,7 @@ pub struct Boot {
 
 impl Boot {
     pub(crate) fn set(&self) -> &'static str {
-        self.bus.program.set
+        self.bus.cartridge(0).expect("occupied first slot").set
     }
 
     pub(crate) fn save(&self, w: &mut Writer<'_>) -> Result<(), CoreError> {
@@ -69,6 +70,9 @@ impl Boot {
         w.write(&self.bus.program.bank)?;
         w.write(&(self.bus.card as u8))?;
         self.bus.cabinet.save(w)?;
+        self.bus.save_slots(w)?;
+        w.write(&self.bus.program.bios_index)?;
+        self.bus.video.save_extra(w)?;
         Ok(())
     }
 
@@ -100,16 +104,27 @@ impl Boot {
         }
         let ram = r.bytes(self.bus.ram.len())?;
         let calendar = Calendar::load(&mut r, cpu.ticks)?;
-        let video = Video::load(&mut r, self.bus.program.graphics.width, start)?;
+        let mut video = Video::load(&mut r, self.bus.program.graphics.width, start)?;
         let sound = Sound::load(&mut r, start / 3)?;
         let bank = r.read::<u8>()?;
-        if !self.bus.program.valid_bank(bank) || (start == 0 && bank != 0) {
-            return Err("invalid MVS program bank".into());
-        }
         if r.read::<u8>()? != self.bus.card as u8 {
             return Err("MVS memory card configuration mismatch".into());
         }
         let cabinet = self.bus.cabinet.decode(&mut r)?;
+        let (selected, resident) = self.bus.decode_slots(&mut r)?;
+        if r.read::<u8>()? != self.bus.program.bios_index {
+            return Err("MVS BIOS mismatch".into());
+        }
+        video.load_extra(&mut r)?;
+        if !self
+            .bus
+            .cartridge(resident)
+            .is_some_and(|p| p.valid_bank(bank))
+            || (selected != resident && bank != 0)
+            || (start == 0 && (bank != 0 || selected != 0))
+        {
+            return Err("invalid MVS program mapping".into());
+        }
         if r.bytes(size - r.position())?.iter().any(|&v| v != 0) {
             return Err("nonzero MVS snapshot padding".into());
         }
@@ -119,8 +134,6 @@ impl Boot {
         // storage. The next frame supplies new inputs and imports backup RAM.
         self.start = start;
         self.cpu = cpu;
-        self.bus.program.board_vectors = vectors;
-        self.bus.program.bank = bank;
         self.bus.cabinet = cabinet;
         self.bus.writable = writable;
         self.bus.watchdog = watchdog;
@@ -131,6 +144,10 @@ impl Boot {
         self.bus.calendar = calendar;
         self.bus.video = video;
         self.bus.sound.install(sound);
+        self.bus.bind(selected, resident);
+        self.bus.sound.select_board_rom(self.bus.video.board_text);
+        self.bus.program.board_vectors = vectors;
+        self.bus.program.bank = bank;
         Ok(())
     }
 }
@@ -148,6 +165,7 @@ impl Boot {
     pub(crate) fn set_panel(&mut self, panel: Panel) {
         self.bus.cabinet.panel = panel;
         self.bus.cabinet.reset();
+        self.mount_card(self.bus.card);
     }
 
     pub(crate) fn panel(&self) -> Panel {
@@ -156,7 +174,12 @@ impl Boot {
 
     pub(crate) fn mount_card(&mut self, card: Card) {
         self.bus.card = card;
-        self.bus.backup.resize(card.storage_bytes(), 0);
+        let extra = if self.panel() == Panel::Gambling {
+            0x2000
+        } else {
+            0
+        };
+        self.bus.backup.resize(card.storage_bytes() + extra, 0);
     }
 
     pub(crate) fn storage_bytes(&self) -> usize {
@@ -275,8 +298,9 @@ impl Boot {
 
 struct MainBus {
     program: ProgramBus,
+    slots: slots::Slots,
     ram: Vec<u8>,
-    // Host-owned save region: fixed SRAM followed by the optional card image.
+    // Host-owned save region: SRAM, optional 8 KiB extension, then card.
     backup: Vec<u8>,
     card: Card,
     writable: bool,
@@ -298,14 +322,16 @@ impl MainBus {
     fn new(mut program: ProgramBus) -> Self {
         program.graphics.configure(program.set);
         let width = program.graphics.width;
-        let sound = Sound::with_sample_roms(
+        let mut sound = Sound::with_sample_roms(
             std::mem::take(&mut program.sound),
             std::mem::take(&mut program.samples),
             program.delta.take(),
         );
+        sound.mount_sm1(std::mem::take(&mut program.sm1));
         Self {
             sound,
             program,
+            slots: slots::Slots::default(),
             ram: vec![0; 65536],
             backup: vec![0; Card::Absent.storage_bytes()],
             card: Card::Absent,
@@ -321,6 +347,10 @@ impl MainBus {
             segment: 0,
             run_end: 0,
         }
+    }
+
+    fn gambling(&self) -> bool {
+        self.cabinet.panel == Panel::Gambling && !self.program.empty
     }
 
     fn video_write(&mut self, at: u64, addr: u32, value: u16) {
@@ -341,7 +371,10 @@ impl MainBus {
             3 | 19 => {
                 self.program.write_byte(addr, value);
             }
-            11 | 27 => self.video.board_text = addr & 16 == 0,
+            11 | 27 => {
+                self.video.board_text = addr & 16 == 0;
+                self.sound.select_board_rom(self.video.board_text);
+            }
             13 | 29 => self.writable = addr & 16 != 0,
             15 | 31 => self.video.select(usize::from(addr & 16 == 0)),
             _ => {}
@@ -367,17 +400,27 @@ impl Bus for MainBus {
         let high = addr & 1 == 0;
         match addr {
             0x100000..=0x1fffff => self.ram[offset],
+            0x200000..=0x201fff if self.gambling() => self.backup[0x10000 + offset],
+            0x202000..=0x2fffff if self.gambling() => match addr {
+                0x280001 => !self.input.coins,
+                0x2c0001 => 3,
+                _ => 0xff,
+            },
             0x800000..=0xbfffff => self.card.read(&self.backup, addr),
             0xd00000..=0xdfffff => self.backup[offset],
             0x300000..=0x31ffff => match addr & 255 {
                 0 => self.cabinet.stick(&self.input, 0),
-                offset => self.cabinet.switches(&self.input, offset as u8),
+                offset => self
+                    .cabinet
+                    .switches(&self.input, offset as u8, self.capacity()),
             },
             0x320000..=0x33ffff if high => {
                 self.reply_reads += 1;
                 self.sound.reply(at)
             }
-            0x320000..=0x33ffff => (self.calendar.read(at) << 6) | self.cabinet.coins(&self.input),
+            0x320000..=0x33ffff => {
+                (self.calendar.read(at) << 6) | self.cabinet.coins(&self.input, self.capacity())
+            }
             0x340000..=0x35ffff if high => self.cabinet.stick(&self.input, 1),
             0x380000..=0x39ffff if high => self.cabinet.buttons(&self.input, self.card.contacts()),
             0x3c0000..=0x3dffff if high => (self.video.read(at, addr) >> 8) as u8,
@@ -392,6 +435,16 @@ impl Bus for MainBus {
 
     fn read16(&mut self, at: u64, addr: u32) -> u16 {
         let addr = addr & 0xffffff;
+        if (0x200000..=0x2fffff).contains(&addr) && self.gambling() {
+            return match addr {
+                0x200000..=0x201fff => {
+                    u16::from_be_bytes([self.read8(at, addr), self.read8(at, addr + 1)])
+                }
+                0x280000 => u16::from(!self.input.coins),
+                0x2c0000 => 3,
+                _ => 0xffff,
+            };
+        }
         if let Some(word) = self.program.read_word(addr) {
             return word;
         }
@@ -405,12 +458,56 @@ impl Bus for MainBus {
         u16::from_be_bytes([self.read8(at, addr), self.read8(at, addr + 1)])
     }
 
+    // NeoMapActiveCartridge installs only MAP_READ on the gambling
+    // input aperture. Program fetches keep the underlying cartridge map.
+    fn fetch8(&mut self, at: u64, addr: u32) -> u8 {
+        let addr = addr & 0xffffff;
+        if (0x202000..=0x2fffff).contains(&addr) && self.gambling() {
+            return self
+                .program
+                .read_word(addr & !1)
+                .unwrap_or(0xffff)
+                .to_be_bytes()[addr as usize & 1];
+        }
+        self.read8(at, addr)
+    }
+
+    fn fetch16(&mut self, at: u64, addr: u32) -> u16 {
+        let addr = addr & 0xffffff;
+        if (0x202000..=0x2fffff).contains(&addr)
+            && self.gambling()
+            && let Some(word) = self.program.read_word(addr)
+        {
+            return word;
+        }
+        self.read16(at, addr)
+    }
+
     fn fetch32(&mut self, at: u64, addr: u32) -> u32 {
+        let addr = addr & 0xffffff;
+        if (0x202000..=0x2fffff).contains(&addr)
+            && self.gambling()
+            && let Some(long) = self.program.rom_long(addr)
+        {
+            return long;
+        }
         self.read32(at, addr)
     }
 
     fn read32(&mut self, at: u64, addr: u32) -> u32 {
         let addr = addr & 0xffffff;
+        if (0x200000..=0x2fffff).contains(&addr) && self.gambling() {
+            let hi = self.read16(at, addr);
+            let lo = match addr {
+                0x201ffe => self
+                    .backup
+                    .get(0x12000..0x12002)
+                    .map_or(0, |b| u16::from_le_bytes([b[0], b[1]])),
+                0x2ffffe..=0x2fffff => 0xffff,
+                _ => self.read16(at, addr + 2),
+            };
+            return u32::from(hi) << 16 | u32::from(lo);
+        }
         if let Some(long) = self.program.rom_long(addr) {
             return long;
         }
@@ -450,6 +547,7 @@ impl Bus for MainBus {
         let offset = (addr as usize & 0xffff) ^ 1;
         match addr {
             0x100000..=0x1fffff => self.ram[offset] = value,
+            0x200000..=0x201fff if self.gambling() => self.backup[0x10000 + offset] = value,
             0x2ffff0..=0x2fffff => {
                 self.program.write_byte(addr, value);
             }
@@ -461,9 +559,7 @@ impl Bus for MainBus {
                 self.sound.command(at, value);
             }
             0x380000..=0x38ffff if addr & 0xff == 0x21 => {
-                self.program.bank = 0;
-                self.sound.remap(at);
-                self.video.remap();
+                self.select_slot(at, value);
             }
             0x380000..=0x38ffff if addr & 0x7f == 0x51 => self.calendar.write(at, value),
             0x380000..=0x38ffff => self.cabinet.write(addr as u8, value),
@@ -517,7 +613,12 @@ impl Bus for MainBus {
             0x100000..=0x1fffff if addr & 0xffff == 0xfffe => {
                 self.sound.ram_head().copy_from_slice(&lo.to_le_bytes())
             }
-            0x2ffffe..=0x2fffff if self.program.cart.len() > super::BANK => {
+            0x201ffe if self.gambling() => {
+                if let Some(bytes) = self.backup.get_mut(0x12000..0x12002) {
+                    bytes.copy_from_slice(&lo.to_le_bytes());
+                }
+            }
+            0x2ffffe..=0x2fffff if !self.program.empty && self.program.cart.len() > super::BANK => {
                 self.program.write_byte(0x2ffff0, lo as u8);
             }
             0x3dfffe..=0x3dffff => self.video_write(at, addr + 2, lo),

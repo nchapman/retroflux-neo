@@ -1,4 +1,4 @@
-//! Single-slot MVS sound bus, FBNeo 88e7f4a5 neo_run.cpp: NeoZ80SetBank*,
+//! MVS sound bus, FBNeo 88e7f4a5 neo_run.cpp: NeoZ80SetBank*,
 //! neogeoZ80In/Out, SendSoundCommand and neogeoSynchroniseZ80. The selected
 //! MVS Europe/Asia v6 board (BIOS index 0) never maps the SM1 sound BIOS.
 
@@ -11,6 +11,7 @@ use crate::z80::{Bus, Z80};
 pub(super) struct Sound {
     cpu: Z80,
     bus: Ports,
+    bus_request: bool, // Derived from the slot mapping, not serialized.
 }
 
 impl Ports {
@@ -19,6 +20,8 @@ impl Ports {
     fn new(rom: Vec<u8>, ym: Ym) -> Self {
         Self {
             rom,
+            sm1: Vec::new(),
+            board_rom: false,
             banks: INITIAL_BANKS,
             ram: [0; 0x800],
             latch: 0,
@@ -56,11 +59,16 @@ impl Sound {
             }
         }
         bus.ym.load(r, start, cpu.ticks)?;
-        Ok(Self { cpu, bus })
+        Ok(Self {
+            cpu,
+            bus,
+            bus_request: false,
+        })
     }
 
     pub(super) fn install(&mut self, mut decoded: Self) {
         std::mem::swap(&mut self.bus.rom, &mut decoded.bus.rom);
+        std::mem::swap(&mut self.bus.sm1, &mut decoded.bus.sm1);
         self.bus.ym.swap_rom(&mut decoded.bus.ym);
         *self = decoded;
     }
@@ -80,13 +88,44 @@ impl Sound {
     ) -> Self {
         // The M1 chip occupies the beginning of a zero-filled cartridge ROM
         // allocation. A bank beyond the chip is not a wrap to bank zero.
-        rom.resize(0x80000, 0);
+        rom.resize(M1_SIZE, 0);
         let mut cpu = Z80::default();
         cpu.reset();
         let mut ym = Ym::with_sample_roms(samples, delta);
         ym.reset(0);
         let bus = Ports::new(rom, ym);
-        Self { cpu, bus }
+        Self {
+            cpu,
+            bus,
+            bus_request: false,
+        }
+    }
+
+    /// The board synchronizes before exchanging slots and remaps banks after.
+    /// The active cartridge has empty buffers while Sound owns its ROMs.
+    pub(super) fn exchange_roms(&mut self, program: &mut super::ProgramBus) {
+        if !program.sound.is_empty() && program.sound.len() < M1_SIZE {
+            program.sound.resize(M1_SIZE, 0);
+        }
+        std::mem::swap(&mut self.bus.rom, &mut program.sound);
+        self.bus
+            .ym
+            .exchange_roms(&mut program.samples, &mut program.delta);
+    }
+
+    pub(super) fn mount_sm1(&mut self, mut rom: Vec<u8>) {
+        if !rom.is_empty() {
+            rom.resize(0x8000, 0);
+        }
+        self.bus.sm1 = rom;
+    }
+
+    pub(super) fn select_board_rom(&mut self, enabled: bool) {
+        self.bus.board_rom = enabled && !self.bus.sm1.is_empty();
+    }
+
+    pub(super) fn set_bus_request(&mut self, held: bool) {
+        self.bus_request = held;
     }
 
     // RAMIndex places Z80 RAM immediately after the 68000 work RAM.
@@ -96,6 +135,7 @@ impl Sound {
 
     pub(super) fn reset(&mut self, at: u64, main_cycles: u64) {
         // neogeoReset clears the port latches before remapping the cartridge.
+        self.bus.board_rom = false;
         self.bus.latch = 0;
         self.bus.pending = false;
         self.bus.reply = 0;
@@ -119,7 +159,16 @@ impl Sound {
     pub(super) fn sync(&mut self, main_cycles: u64) {
         // 12 MHz : 4 MHz, with integer frame lengths in the same ratio.
         // Never rewind on a short poll after instruction overshoot.
-        while self.cpu.ticks < main_cycles / 3 {
+        let target = main_cycles / 3;
+        if self.bus_request {
+            // ZetRun charges the requested cycles without executing Z80 code.
+            if self.cpu.ticks < target {
+                self.bus.ym.idle_until(target);
+                self.cpu.ticks = target;
+            }
+            return;
+        }
+        while self.cpu.ticks < target {
             self.cpu.step(&mut self.bus);
             self.bus.ym.advance(self.cpu.ticks);
         }
@@ -154,11 +203,15 @@ impl Sound {
     }
 }
 
+const M1_SIZE: usize = 0x80000;
+
 // Ascending port order: 2, 4, 8 and 16 KiB windows.
 const INITIAL_BANKS: [usize; 4] = [0xf000, 0xe000, 0xc000, 0x8000];
 
 struct Ports {
     rom: Vec<u8>,
+    sm1: Vec<u8>,
+    board_rom: bool,
     banks: [usize; 4],
     ram: [u8; 0x800],
     latch: u8,
@@ -176,6 +229,7 @@ impl Bus for Ports {
     fn read(&mut self, _at: u64, addr: u16) -> u8 {
         let addr = usize::from(addr);
         let index = match addr {
+            0..0x8000 if self.board_rom => return self.sm1[addr],
             0..0x8000 => addr,
             0x8000..0xc000 => self.banks[3] + (addr & 0x3fff),
             0xc000..0xe000 => self.banks[2] + (addr & 0x1fff),
@@ -226,6 +280,110 @@ mod tests {
     use super::*;
 
     const FRAME: u64 = 67584;
+
+    #[test]
+    fn slot_exchange_moves_all_roms_without_resetting_the_board() {
+        let mut sound = Sound::new(vec![0x76], vec![0x00; 256]);
+        // A and shared B play page zero on opposite sides. Timer B runs
+        // across the frame boundary with 384 cycles left until reload.
+        for (port, reg, value) in [
+            (6, 1, 63),
+            (6, 8, 0x9f),
+            (6, 0x20, 0),
+            (6, 0, 1),
+            (4, 0x11, 0x40),
+            (4, 0x14, 0),
+            (4, 0x1a, 0x40),
+            (4, 0x1b, 255),
+            (4, 0x10, 0x80),
+            (4, 0x26, 255),
+            (4, 0x27, 2),
+        ] {
+            sound.bus.output(0, port, reg);
+            sound.bus.output(0, port + 1, value);
+        }
+        sound.finish(3 * FRAME);
+        sound.bus.output(FRAME, 5, 10);
+        sound.bus.input(FRAME, 0x000b);
+        sound.bus.write(FRAME, 0xf800, 0xab);
+        let position = sound.position();
+        let mut active = crate::mvs::ProgramBus::self_test();
+        active.sound.clear();
+        active.samples.clear();
+        sound.exchange_roms(&mut active);
+        assert!(sound.bus.rom.is_empty());
+        assert_eq!(active.sound[0], 0x76);
+        assert_eq!(active.samples, vec![0; 256]);
+        assert!(active.delta.is_none());
+
+        let mut next = crate::mvs::ProgramBus::self_test();
+        next.sound = vec![0x42];
+        next.samples = vec![0x99; 256];
+        next.delta = Some(vec![0x11; 256]);
+        sound.exchange_roms(&mut next);
+        assert!(next.sound.is_empty() && next.samples.is_empty() && next.delta.is_none());
+        assert_eq!(sound.position(), position);
+        assert_eq!(sound.bus.read(FRAME, 0xf800), 0xab);
+        assert_eq!(sound.bus.read(FRAME, 0x8000), 0x42);
+        sound.remap(3 * FRAME);
+        assert_eq!(sound.bus.read(FRAME, 0x8000), 0);
+        sound.sync(3 * (FRAME + 380));
+        assert!(!sound.bus.irq());
+        sound.sync(3 * (FRAME + 384));
+        assert!(sound.bus.irq());
+        sound.finish(6 * FRAME);
+        assert!(sound.audio().iter().any(|&[l, r]| l < 0 && r > 0));
+        assert_eq!(sound.bus.input(2 * FRAME, 6), 1);
+        sound.exchange_roms(&mut active);
+        assert_eq!(active.delta, Some(vec![0x11; 256]));
+        assert_eq!(active.samples, vec![0x99; 256]);
+        assert_eq!(sound.bus.read(2 * FRAME, 0), 0x76);
+    }
+
+    #[test]
+    fn bus_request_idles_exact_cycles_but_ym_keeps_playing_and_reloading() {
+        // LD A,$53; OUT ($0c),A; HALT. Stop before the OUT.
+        let mut sound = Sound::new(vec![0x3e, 0x53, 0xd3, 12, 0x76], vec![0x11; 256]);
+        for (port, reg, value) in [
+            (6, 1, 63),
+            (6, 8, 0x9f),
+            (6, 0x20, 0),
+            (6, 0, 1),
+            (4, 0x24, 255),
+            (4, 0x25, 3),
+            (4, 0x27, 5),
+        ] {
+            sound.bus.output(0, port, reg);
+            sound.bus.output(0, port + 1, value);
+        }
+        sound.sync(3);
+        sound.set_bus_request(true);
+        sound.sync(6);
+        assert_eq!(sound.position(), (7, 2));
+        assert_eq!(sound.reply(3 * 149), 0);
+        assert_eq!(sound.position(), (149, 2));
+        assert!(sound.bus.irq());
+        sound.bus.output(149, 5, 0x15);
+        sound.sync(3 * 215);
+        assert!(!sound.bus.irq());
+        sound.sync(3 * 216);
+        assert!(sound.bus.irq());
+        sound.finish(3 * FRAME);
+        assert!(sound.audio().iter().any(|&[l, _]| l > 0));
+        assert_eq!(sound.position(), (FRAME, 2));
+        let mut bytes = vec![0; 16384];
+        sound.save(&mut Writer::new(&mut bytes)).unwrap();
+        for restore in [false, true] {
+            if restore {
+                sound.install(Sound::load(&mut Reader::new(&bytes), FRAME).unwrap());
+                sound.set_bus_request(true);
+            }
+            assert_eq!(sound.reply(3 * (FRAME + 1)), 0);
+            sound.set_bus_request(false);
+            assert_eq!(sound.reply(3 * (FRAME + 2)), 0x53);
+            assert_eq!(sound.position(), (FRAME + 12, 4));
+        }
+    }
 
     #[test]
     fn separate_delta_rom_survives_restore_with_active_stereo_voices() {

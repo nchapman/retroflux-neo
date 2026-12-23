@@ -1,4 +1,4 @@
-# MVS audio: single-slot cartridge path
+# MVS audio: cartridge slots and sound timing
 
 Behavioral audit against [libretro/FBNeo 88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab](https://github.com/libretro/FBNeo/tree/88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab/src/burn).
 Paths below are relative to its `src/burn`. Scope: BIOS index 0, stock clocks,
@@ -31,6 +31,26 @@ of game coverage.
   saves a pending NMI plus asserted Timer A with one cycle of carry and
   checks command consumption, reply visibility and IRQ acknowledgement both
   directly and after restore. It drives the sound boundary, not a 68000 core.
+
+## Cartridge selection and BUSREQ
+
+`neo_run.cpp:NeoMapActiveCartridge` synchronizes the old Z80 mapping first.
+For a populated slot the board exchanges M1, ADPCM-A and the optional
+Delta-T region, releases BUSREQ and reinstalls the initial bank windows.
+`Sound::exchange_roms` only transfers ownership: the outgoing exchange
+leaves Sound empty until the incoming exchange pads a short M1 to 512 KiB.
+`snd/burn_ym2610.cpp:BurnYM2610MapADPCMROM` calls `snd/fm.c:YM2610SetRom`
+without flushing the stream or resetting voice decoders. The generated
+swap test checks RAM, bank selection, PC, Timer B phase and stereo playback
+across a change from shared to separate sample ROMs.
+
+The empty-slot branch asserts BUSREQ and returns **before** changing the
+sound mapping. `../cpu/z80_intf.cpp:ZetRun` charges the requested cycles
+without executing instructions. `timer.cpp:BurnTimerUpdate` still stops at
+each timer deadline. A generated probe holds the Z80 between LD and OUT,
+checks Timer A reloads and ADPCM playback, then verifies the reply after
+release both directly and after restore. The board reapplies BUSREQ from
+the selected slot after installing sound state; the sound format is unchanged.
 
 ## Synthesis and continuation
 
@@ -75,8 +95,8 @@ first-chip stride **per region**; the pin sizes normal A by largest chip
 multiplied by count, B by summed lengths, plus driver-specific allowances.
 Offsets, swaps and cartridge transforms belong to loading, not synthesis.
 The generated page-one B probe is not evidence for boot or gameplay.
-Other BIOS/SM1 switching, multi-slot remapping, alternate clocks, replacement
-soundtracks and YM2610B are not verified by these tests. Exact game-level
+[SM1 switching](mvs-slots.md) has separate generated program coverage.
+Alternate clocks, replacement soundtracks and YM2610B are not verified by these tests. Exact game-level
 CPU interleaving and PCM still require [frozen replay](lab-diagnostics.md).
 
 ```sh

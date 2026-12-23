@@ -2,7 +2,7 @@
 
 Subsystem comparisons: [68000](m68k-parity.md), [Z80](z80-parity.md),
 [display](mvs-video.md), [audio](mvs-audio.md), [calendar](mvs-calendar.md) and
-[cabinet and storage](mvs-cabinet.md).
+[cabinet and storage](mvs-cabinet.md). See also [cartridge slots and firmware](mvs-slots.md).
 
 The [SDK adapter](../src/adapter.rs) owns host callbacks. It
 constructs a [`ProgramBus`](../src/mvs.rs) and starts a

@@ -1,0 +1,137 @@
+//! Cartridge connectors and the shared motherboard. See FBNeo 88e7f4a5,
+//! NeoInit, NeoMapActiveCartridge, WriteIO1, NeoUpdateVector and NeoScan.
+use super::{Boot, CoreError, MainBus, ProgramBus, Reader, Writer};
+
+// The hot path owns its current ROMs directly. Only inactive cartridges
+// live here. An empty selection holds the sound CPU without replacing the
+// previous sample ROM, so selected and resident may legitimately differ.
+#[derive(Default)]
+pub(super) struct Slots {
+    parked: Vec<Option<ProgramBus>>,
+    selected: u8,
+    resident: u8,
+}
+
+impl Boot {
+    pub(crate) fn verification_slots(
+        mut media: Vec<Option<ProgramBus>>,
+    ) -> Result<Self, CoreError> {
+        let capacity = match media.iter().rposition(Option::is_some) {
+            Some(1) => 2,
+            Some(2 | 3) => 4,
+            Some(4 | 5) => 6,
+            _ => return Err("expected two to six MVS cartridges".into()),
+        };
+        media.resize_with(capacity, || None);
+        for program in media.iter_mut().flatten() {
+            // BurnDrvNeoGeoMVS owns geometry and raster policy for the rack.
+            program.graphics.width = 320;
+        }
+        let first = media[0].take().ok_or("MVS slot 1 must be populated")?;
+        for program in media.iter_mut().flatten() {
+            // Firmware belongs to the motherboard, not the connector.
+            program.bios = Vec::new();
+            program.sm1 = Vec::new();
+        }
+        let mut board = Self::verification(first);
+        board.bus.program.graphics.configure("neogeo");
+        board.bus.slots.parked = media;
+        Ok(board)
+    }
+}
+
+impl MainBus {
+    pub(super) fn capacity(&self) -> usize {
+        self.slots.parked.len().max(1)
+    }
+
+    pub(super) fn cartridge(&self, index: u8) -> Option<&ProgramBus> {
+        if index == self.slots.resident {
+            Some(&self.program)
+        } else {
+            self.slots.parked.get(usize::from(index))?.as_ref()
+        }
+    }
+
+    // Swap immutable media without disturbing latches, sound voices or RAM.
+    pub(super) fn bind(&mut self, selected: u8, resident: u8) {
+        if resident != self.slots.resident {
+            let mut next = self.slots.parked[usize::from(resident)]
+                .take()
+                .expect("occupied slot");
+            self.sound.exchange_roms(&mut self.program);
+            std::mem::swap(&mut next, &mut self.program);
+            std::mem::swap(&mut next.bios, &mut self.program.bios);
+            std::mem::swap(&mut next.bios_index, &mut self.program.bios_index);
+            self.program.graphics.swap_board_text(&mut next.graphics);
+            self.sound.exchange_roms(&mut self.program);
+            self.slots.parked[usize::from(self.slots.resident)] = Some(next);
+            self.slots.resident = resident;
+        }
+        self.slots.selected = selected;
+        let empty = selected != resident;
+        self.program.empty = empty;
+        self.sound.set_bus_request(empty);
+        self.video.set_empty_slot(empty);
+    }
+
+    pub(super) fn select_slot(&mut self, at: u64, index: u8) {
+        let slot = if usize::from(index) < self.capacity() {
+            index
+        } else {
+            0
+        };
+        self.sound.sync(at);
+        if self.cartridge(slot).is_none() {
+            self.bind(slot, self.slots.resident);
+            self.program.board_vectors = true;
+            self.program.bank = 0;
+            return;
+        }
+        let vectors = self.program.board_vectors;
+        self.bind(slot, slot);
+        self.program.board_vectors = vectors;
+        self.program.bank = 0;
+        self.sound.remap(at);
+        self.video.remap();
+    }
+
+    pub(super) fn save_slots(&self, w: &mut Writer<'_>) -> Result<(), CoreError> {
+        // Zero is the previous single-slot padding byte.
+        w.write(&(self.slots.parked.len() as u8))?;
+        if self.capacity() > 1 {
+            for i in 0..self.capacity() {
+                let id = self.cartridge(i as u8).map_or("", |cart| cart.set);
+                w.bytes(id.as_bytes())?;
+                w.write(&0u8)?;
+            }
+            w.write(&self.slots.selected)?;
+            w.write(&self.slots.resident)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn decode_slots(&self, r: &mut Reader<'_>) -> Result<(u8, u8), CoreError> {
+        if usize::from(r.read::<u8>()?) != self.slots.parked.len() {
+            return Err("MVS slot count mismatch".into());
+        }
+        if self.capacity() == 1 {
+            return Ok((0, 0));
+        }
+        for i in 0..self.capacity() {
+            let id = self.cartridge(i as u8).map_or("", |cart| cart.set);
+            if r.bytes(id.len())? != id.as_bytes() || r.read::<u8>()? != 0 {
+                return Err("MVS cartridge order mismatch".into());
+            }
+        }
+        let selected = r.read::<u8>()?;
+        let resident = r.read::<u8>()?;
+        if usize::from(selected) >= self.capacity()
+            || self.cartridge(resident).is_none()
+            || (selected != resident && self.cartridge(selected).is_some())
+        {
+            return Err("invalid MVS slot selection".into());
+        }
+        Ok((selected, resident))
+    }
+}

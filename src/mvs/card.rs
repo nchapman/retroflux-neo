@@ -41,18 +41,19 @@ impl Card {
             Self::Wide | Self::WideProtected => true,
         };
         // The scan image keeps even the unconnected bytes on a normal card.
-        connected.then_some(SRAM_BYTES + (address as usize & (CARD_BYTES - 1)))
+        connected.then_some(address as usize & (CARD_BYTES - 1))
     }
 
     pub(super) fn read(self, storage: &[u8], address: u32) -> u8 {
-        self.index(address).map_or(0xff, |index| storage[index])
+        self.index(address)
+            .map_or(0xff, |index| storage[storage.len() - CARD_BYTES + index])
     }
 
     pub(super) fn write(self, storage: &mut [u8], address: u32, value: u8) {
         if self.writable()
             && let Some(index) = self.index(address)
         {
-            storage[index] = value;
+            storage[storage.len() - CARD_BYTES + index] = value;
         }
     }
 }

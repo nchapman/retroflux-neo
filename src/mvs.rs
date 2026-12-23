@@ -1,4 +1,4 @@
-//! MVS main processor diagnostics for standard single-slot cartridges.
+//! MVS main processor diagnostics for standard cartridges.
 //!
 //! Behavioral reference: FBNeo 88e7f4a5, NeoLoadCode, NeoUpdateVector,
 //! NeoLoadADPCM, MapVectorTable, Bankswitch and NeoMapActiveCartridge.
@@ -46,7 +46,10 @@ pub struct ProgramBus {
     delta: Option<Vec<u8>>,
     graphics: video::Graphics,
     bios: Vec<u8>,
+    bios_index: u8,
+    sm1: Vec<u8>,
     board_vectors: bool,
+    empty: bool,
 }
 
 impl ProgramBus {
@@ -93,15 +96,24 @@ impl ProgramBus {
     /// # Errors
     /// Rejects unsupported, incomplete, ambiguous or corrupt media.
     pub fn load(parent: &[u8], firmware: &[u8]) -> Result<Self, String> {
+        Self::load_with_bios(parent, firmware, 0)
+    }
+
+    pub(crate) fn load_with_bios(
+        parent: &[u8],
+        firmware: &[u8],
+        index: u8,
+    ) -> Result<Self, String> {
         let mut game = Archive::open(parent).map_err(|e| format!("parent: {e}"))?;
         let set = catalog::identify(game.members())?;
-        Self::load_cartridge(&mut game, set, firmware)
+        Self::load_cartridge(&mut game, set, firmware, index)
     }
 
     pub(crate) fn load_cartridge(
         game: &mut Archive<'_>,
         set: &catalog::Set,
         firmware: &[u8],
+        index: u8,
     ) -> Result<Self, String> {
         let sound = game.read(set.sound)?;
         let samples = Self::read_samples(game, set.samples)?;
@@ -112,7 +124,14 @@ impl ProgramBus {
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| format!("{}: {e}", set.id))?;
         let mut board = Archive::open(firmware).map_err(|e| format!("neogeo.zip: {e}"))?;
-        let bios = board.program(catalog::MVS_EUR, &[catalog::SM1], false)?;
+        let (_, system) = catalog::SYSTEM_ROMS
+            .get(usize::from(index))
+            .ok_or("invalid MVS firmware selection")?;
+        let (bios, sm1) = if index == 0 {
+            (board.program(*system, &[catalog::SM1], false)?, Vec::new())
+        } else {
+            (board.read(*system)?, board.read(catalog::SM1)?)
+        };
         let chips = set
             .sprites
             .iter()
@@ -126,6 +145,8 @@ impl ProgramBus {
         );
         let mut program =
             Self::assemble(set.id, set.placement, cart, bios, sound, samples, graphics);
+        program.bios_index = index;
+        program.sm1 = sm1;
         if !set.delta.is_empty() {
             program.delta = Some(Self::read_samples(game, set.delta)?);
         }
@@ -176,7 +197,10 @@ impl ProgramBus {
             delta: None,
             graphics,
             bios,
+            bios_index: 0,
+            sm1: Vec::new(),
             board_vectors: true,
+            empty: false,
         }
     }
 
@@ -213,6 +237,19 @@ impl ProgramBus {
         if address & 1 != 0 {
             return None;
         }
+        if self.empty {
+            match address {
+                0..VECTOR_BYTES => {
+                    return Some(u16::from_le_bytes([
+                        self.bios[address as usize],
+                        self.bios[address as usize + 1],
+                    ]));
+                }
+                VECTOR_BYTES..=0x3ff => return Some(0),
+                0x400..=0x0fffff | 0x200000..=0x2fffff => return Some(0xffff),
+                _ => {}
+            }
+        }
         // Only the first 128 bytes trade places; the rest of both pages stay put.
         let (region, offset) = match address {
             0..VECTOR_BYTES if self.board_vectors => (&self.bios, address as usize),
@@ -228,7 +265,7 @@ impl ProgramBus {
             }
             BIOS_BASE..=0xc7ffff => {
                 let offset = address - BIOS_BASE;
-                if self.board_vectors && offset < VECTOR_BYTES {
+                if !self.empty && self.board_vectors && offset < VECTOR_BYTES {
                     (&self.cart, offset as usize)
                 } else {
                     (&self.bios, offset as usize)
@@ -248,7 +285,8 @@ impl ProgramBus {
     fn rom_long(&self, address: u32) -> Option<u32> {
         let hi = self.read_word(address)?;
         let lo = match address {
-            0x3fe | 0xc003fe if self.board_vectors => 0,
+            0x3fe | 0xc003fe if self.board_vectors || self.empty => 0,
+            0x0ffffe | 0x2ffffe if self.empty => 0xffff,
             0x0ffffe => self.cart_word(BANK),
             0x2ffffe => self.cart_word((2 + usize::from(self.bank)) * BANK),
             _ => self.read_word(address + 2).unwrap_or(0),
@@ -274,7 +312,7 @@ impl ProgramBus {
     /// Write a vector or program-bank strobe. Returns false for unmodeled registers.
     pub fn write_byte(&mut self, address: u32, value: u8) -> bool {
         let address = address & 0xffffff;
-        if (0x2ffff0..=0x2fffff).contains(&address) && self.cart.len() > BANK {
+        if !self.empty && (0x2ffff0..=0x2fffff).contains(&address) && self.cart.len() > BANK {
             // Only three bank lines. Absent sockets select the first bank.
             let bank = value & 7;
             self.bank = if self.valid_bank(bank) { bank } else { 0 };

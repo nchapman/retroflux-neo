@@ -7,6 +7,47 @@ use zip::{ZipArchive, unstable::read::ZipIterable};
 // (over 63 MiB). Extracted data is bounded separately by each socket size.
 const MAX_ARCHIVE: usize = 64 * 1024 * 1024;
 const MAX_ENTRIES: usize = 64;
+const SLOT_NAMES: [&str; 6] = [
+    "slot1.zip",
+    "slot2.zip",
+    "slot3.zip",
+    "slot4.zip",
+    "slot5.zip",
+    "slot6.zip",
+];
+const MAX_CONTAINER: usize = SLOT_NAMES.len() * MAX_ARCHIVE + (1 << 20);
+
+type SlotArchives = Vec<Option<Vec<u8>>>;
+
+/// Only exact reserved names select multi-slot mode. The adapter opens each
+/// occupied slot as an ordinary cartridge, never as another container.
+pub(crate) fn slot_archives(bytes: &[u8]) -> Result<Option<SlotArchives>, String> {
+    let mut archive = Archive::open_bounded(bytes, MAX_CONTAINER)?;
+    let slots = SLOT_NAMES.map(|name| archive.zip.index_for_name_raw(name.as_bytes()));
+    let Some(last) = slots.iter().rposition(Option::is_some) else {
+        return Ok(None);
+    };
+    if slots[0].is_none() || last == 0 {
+        return Err("expected slot1.zip and at least one other slot".into());
+    }
+    if slots.iter().flatten().count() != archive.members.len() {
+        return Err("unexpected member in MVS slot container".into());
+    }
+    if archive
+        .members
+        .iter()
+        .any(|member| member.size > MAX_ARCHIVE)
+    {
+        return Err(format!("slot archive exceeds {} MiB", MAX_ARCHIVE >> 20));
+    }
+
+    // Different slots can legitimately hold byte-identical cartridges.
+    let mut result = Vec::with_capacity(last + 1);
+    for &index in &slots[..=last] {
+        result.push(index.map(|i| archive.read_index(i)).transpose()?);
+    }
+    Ok(Some(result))
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Member {
@@ -27,8 +68,12 @@ pub(crate) struct Archive<'a> {
 
 impl<'a> Archive<'a> {
     pub fn open(bytes: &'a [u8]) -> Result<Self, String> {
-        if bytes.len() > MAX_ARCHIVE {
-            return Err(format!("ROM archive exceeds {} MiB", MAX_ARCHIVE >> 20));
+        Self::open_bounded(bytes, MAX_ARCHIVE)
+    }
+
+    fn open_bounded(bytes: &'a [u8], limit: usize) -> Result<Self, String> {
+        if bytes.len() > limit {
+            return Err(format!("ROM archive exceeds {} MiB", limit >> 20));
         }
         // Check the count before building an index from the central directory.
         let reader = Cursor::new(bytes);
@@ -88,13 +133,21 @@ impl<'a> Archive<'a> {
         if matches.next().is_some() {
             return Err(format!("ambiguous member with CRC {:08x}", member.crc));
         }
-        let file = self.zip.by_index(index).map_err(zip_error)?;
-        // Only catalog sizes, never untrusted declarations, determine allocation.
+        self.read_index(index)
+    }
+
+    // Callers first match a catalog size or check the per-slot archive limit.
+    fn read_index(&mut self, index: usize) -> Result<Vec<u8>, String> {
+        let member = self.members[index];
+        let mut file = self.zip.by_index(index).map_err(zip_error)?;
         let mut data = Vec::with_capacity(member.size);
-        file.take(member.size as u64 + 1)
+        let invalid = |_| format!("invalid data for CRC {:08x}", member.crc);
+        file.by_ref()
+            .take(member.size as u64)
             .read_to_end(&mut data)
-            .map_err(|_| format!("invalid data for CRC {:08x}", member.crc))?;
-        if data.len() != member.size {
+            .map_err(invalid)?;
+        // Probe EOF for CRC and excess data without growing the bounded buffer.
+        if data.len() != member.size || file.read(&mut [0]).map_err(invalid)? != 0 {
             return Err(format!("wrong length for CRC {:08x}", member.crc));
         }
         Ok(data)

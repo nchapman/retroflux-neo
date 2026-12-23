@@ -168,23 +168,23 @@ impl Cabinet {
         !active
     }
 
-    pub fn coins(&self, input: &Inputs) -> u8 {
+    pub fn coins(&self, input: &Inputs, slots: usize) -> u8 {
         let active = if self.second {
             input.extra_coins
         } else if self.panel == Panel::Gambling {
             input.coins
         } else {
-            input.coins | 0x20
+            (input.coins & !0x20) | if slots == 6 { 0 } else { 0x20 }
         };
         !active & 0x3f
     }
 
-    pub fn switches(&self, input: &Inputs, offset: u8) -> u8 {
+    pub fn switches(&self, input: &Inputs, offset: u8, slots: usize) -> u8 {
         let bank = usize::from(self.second);
         match offset {
             1 => !input.dips[bank],
             0x81 => {
-                let slot = !self.second && self.panel != Panel::Gambling;
+                let slot = slots <= 2 && !self.second && self.panel != Panel::Gambling;
                 !((u8::from(slot) << 6) | (u8::from(input.test[bank]) << 7))
             }
             _ => 0xff,

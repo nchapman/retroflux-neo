@@ -76,10 +76,14 @@ impl Ym {
     }
 
     pub(super) fn swap_rom(&mut self, other: &mut Self) {
-        let a = &mut self.stream.adpcm;
-        let b = &mut other.stream.adpcm;
-        std::mem::swap(&mut a.rom, &mut b.rom);
-        std::mem::swap(&mut a.delta_rom, &mut b.delta_rom);
+        let other = &mut other.stream.adpcm;
+        self.exchange_roms(&mut other.rom, &mut other.delta_rom);
+    }
+
+    pub(super) fn exchange_roms(&mut self, samples: &mut Vec<u8>, delta: &mut Option<Vec<u8>>) {
+        let adpcm = &mut self.stream.adpcm;
+        std::mem::swap(&mut adpcm.rom, samples);
+        std::mem::swap(&mut adpcm.delta_rom, delta);
     }
 }
 
@@ -229,6 +233,20 @@ impl Ym {
                 // timer starts at its OUT callback, not at opcode fetch.
                 self.remaining[i] = period + (at - self.last);
             }
+        }
+    }
+
+    /// Under BUSREQ there is no instruction overshoot. BurnTimerUpdate still
+    /// ends each CPU segment at the first live deadline, including reloads.
+    pub(super) fn idle_until(&mut self, target: u64) {
+        while self.last < target {
+            let mut cycles = target - self.last;
+            for remaining in self.remaining {
+                if remaining != 0 {
+                    cycles = cycles.min(remaining);
+                }
+            }
+            self.advance(self.last + cycles);
         }
     }
 

@@ -15,6 +15,7 @@ use std::time::SystemTime;
 const BIOS: &str = "neogeo.zip";
 const PANEL: &str = "retroflux_neo_panel";
 const CARD: &str = "retroflux_neo_card";
+const SYSTEM: &str = "retroflux_neo_bios";
 const CLOCK: &str = "retroflux_neo_clock";
 
 /// Native MVS emulator and the implementation behind the libretro export.
@@ -28,12 +29,33 @@ pub struct Core {
 }
 
 impl Core {
-    fn load_zip(game: &[u8], bios: Option<&[u8]>, verification: bool) -> Result<Self, CoreError> {
+    fn load_zip(
+        game: &[u8],
+        bios: Option<&[u8]>,
+        verification: bool,
+        system: u8,
+    ) -> Result<Self, CoreError> {
+        if let Some(slots) = crate::media::slot_archives(game)? {
+            let bios = bios.ok_or("MVS requires neogeo.zip")?;
+            let media = slots
+                .into_iter()
+                .enumerate()
+                .map(|(index, bytes)| {
+                    bytes
+                        .map(|zip| {
+                            ProgramBus::load_with_bios(&zip, bios, system)
+                                .map_err(|e| format!("MVS slot {}: {e}", index + 1))
+                        })
+                        .transpose()
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            return Self::start_board(Boot::verification_slots(media)?, verification, true);
+        }
         let mut archive = Archive::open(game)?;
         let set = catalog::identify(archive.members())
             .map_err(|_| "unsupported or incomplete MVS cartridge")?;
         let bios = bios.ok_or("MVS requires neogeo.zip")?;
-        let program = ProgramBus::load_cartridge(&mut archive, set, bios)?;
+        let program = ProgramBus::load_cartridge(&mut archive, set, bios, system)?;
         Self::start(program, verification, true)
     }
 
@@ -45,7 +67,14 @@ impl Core {
     }
 
     fn start(program: ProgramBus, verification: bool, cartridge: bool) -> Result<Self, CoreError> {
-        let mut board = Boot::verification(program);
+        Self::start_board(Boot::verification(program), verification, cartridge)
+    }
+
+    fn start_board(
+        mut board: Boot,
+        verification: bool,
+        cartridge: bool,
+    ) -> Result<Self, CoreError> {
         if !verification {
             // Sample host UTC once, never in the machine's execution loop.
             board.set_utc(
@@ -121,7 +150,7 @@ impl Emulator for Core {
         },
         CoreOption {
             key: PANEL,
-            description: "MVS controller wiring (reload required)",
+            description: "MVS controller wiring (gambling changes save size, reload required)",
             default: "standard",
             values: &[
                 "standard",
@@ -134,14 +163,20 @@ impl Emulator for Core {
                 "ftc1b",
             ],
         },
+        CoreOption {
+            key: SYSTEM,
+            description: "MVS BIOS (reload required)",
+            default: catalog::BIOS_NAMES[0],
+            values: &catalog::BIOS_NAMES,
+        },
     ];
-    const STARTUP_ONLY_OPTIONS: &'static [&'static str] = &[CLOCK, CARD, PANEL];
+    const STARTUP_ONLY_OPTIONS: &'static [&'static str] = &[CLOCK, CARD, PANEL, SYSTEM];
     const INPUT_DESCRIPTORS: &'static [InputDescriptor] = &descriptors();
 
     fn load(content: Content<'_>) -> Result<Self, CoreError> {
         match content {
             Content::None => Self::start(ProgramBus::self_test(), false, false),
-            Content::Bytes(game) => Self::load_zip(game, None, false),
+            Content::Bytes(game) => Self::load_zip(game, None, false, 0),
         }
     }
 
@@ -163,9 +198,21 @@ impl Emulator for Core {
             Some("1mbit-protected") => Card::WideProtected,
             _ => return Err("invalid MVS memory card option".into()),
         };
+        let system =
+            options
+                .iter()
+                .find(|(key, _)| *key == SYSTEM)
+                .map_or(Ok(0), |(_, value)| {
+                    catalog::BIOS_NAMES
+                        .iter()
+                        .position(|name| name == value)
+                        .ok_or("invalid MVS BIOS option")
+                })?;
         let mut core = match content {
             Content::None => Self::start(ProgramBus::self_test(), verification, false),
-            Content::Bytes(game) => Self::load_zip(game, firmware.get(BIOS), verification),
+            Content::Bytes(game) => {
+                Self::load_zip(game, firmware.get(BIOS), verification, system as u8)
+            }
         }?;
         let panel = match options
             .iter()

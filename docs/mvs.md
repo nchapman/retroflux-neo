@@ -21,7 +21,9 @@ Five catalogued MVS drivers have [frozen gameplay evidence](lab-diagnostics.md).
 The other 121 have no such evidence. Match every socket by size and CRC,
 not just the first program chip. Clones require self-contained ZIPs.
 The generator covers standard two-player wiring and linear or P1 half-exchange
-placement. It excludes layouts such as separate Delta-T ROMs.
+placement. Separate Delta-T loading is wired, but split sets are not
+registered. [Multi-slot cabinets](mvs-slots.md) reuse the same cartridge
+identities and do not increase the coverage count.
 
 To reproduce, set `FBNEO_REPO` to a checkout of the [pinned source](reference.md).
 No game files or firmware are required.

@@ -1,6 +1,6 @@
 # MVS video: source comparison and limits
 
-Target: single active cartridge, normal layers, software XRGB8888, 100% CPU
+Target: one selected MVS slot, normal layers, software XRGB8888, 100% CPU
 speed, libretro `USE_SPEEDHACKS`. Compared against libretro/FBNeo
 `88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab` in the pinned source checkout.
 Paths below are under `src/burn/drv/neogeo` unless noted. This is a
@@ -55,7 +55,34 @@ media or recording inputs are needed for the device tests.
   reads paired tables at VRAM words `7500`/`7580`; a valid selector
   consumes two displayed rows. Alternate mode reads six inverted two-bit
   selectors per word, beginning at `7501`, using the uncropped column.
-  Cartridge remap clears the selector area. SFIX bypasses game banking.
+  Populated cartridge remap clears the selector area. SFIX bypasses game
+  banking.
+
+## Slot selection and sprite chains
+
+`NeoMapActiveCartridge` binds null C and S1 pointers on an empty slot, then
+returns before clearing text selectors. This also applies to remapping that
+slot on reset. `NeoRenderSprites` skips each empty-slot slice, leaving the
+backdrop and earlier slices intact. Switching back cannot redraw the missed
+rows. `NeoRenderText` uses the selection at frame end: no cartridge text
+on an empty slot, but SFIX still draws when selected by the board strobe.
+`Graphics::swap_board_text` keeps SFIX with the board when programs swap.
+`Video::set_empty_slot` only updates visibility; the board supplies it from
+slot selection on restore without remapping VRAM.
+
+`NeoRenderSprites` keeps X, Y, horizontal and vertical zoom, and strip size
+in file-static variables. A chain at bank zero can therefore inherit the
+last bank of an earlier slice or frame, even across slot switches and soft
+reset. A clipped anchor still contributes. Size zero suppresses both X wrap
+and horizontal zoom replacement, but does not prevent the next chained X
+advance. `NeoSpriteCalcLimit` shares Y and size only. With no C ROM the
+render loop does not advance these latches.
+
+The Rust state is per machine, initially all zero. Unlike FBNeo's `NeoScan`,
+we preserve these renderer locals for deterministic continuation: the
+snapshot tail uses nine bytes (signed 32-bit X, 16-bit Y, then one byte
+per zoom and size). Old zero padding decodes as cold latches; history not
+recorded in an older snapshot cannot be reconstructed.
 
 ## Driver profiles and slice timing
 
@@ -64,7 +91,7 @@ current registrations, `NeoInit` selects line rendering for `moshougi`,
 `neodrift` and `zedblade`, and a **+3** line adjustment to the IRQ slice
 end for `spinmast`. The `crswd2bl` family is not in this catalog.
 `Video::begin_frame` applies the driver settings at display start, including
-on the first frame after restore. No snapshot fields change: the timer,
+on the first frame after restore. The timer,
 IRQ latches, animation, VRAM, palette bytes and selector persist, but
 partial drawing, segment suppression and converted colors are transient.
 
@@ -81,6 +108,14 @@ suppresses all new IRQs in the line loop, **not** the write-triggered slices.
 After an IRQ the next deadline must be strictly later than the fired one.
 This guard ends at vblank; the ordinary pre-display segments don't use it.
 
+The internal IRQ timer is signed and frame-relative; boundary snapshots
+still encode an absolute deadline. Conversion saturates at `INT_MAX`.
+Unlike a relative write, autoload does **not** cancel a negative sum: it is
+already overdue at the next eligible segment. The model uses wrapping
+32-bit addition and frame subtraction, including the line-mode last-IRQ
+guard. This assumes two's-complement wrap for signed C++ overflow; the
+extreme values are device-tested, not verified against a compiled pin.
+
 `neo_sprite.cpp` (`NeoSpriteCalcLimit`) optionally latches a single bank
 cutoff from display-start VRAM. For each physical line 0–239, including the
 hidden top rows, count up to 96 vertically overlapping banks, inheriting
@@ -96,9 +131,8 @@ here. `bstars2` uses all 381 banks. The optional path is device-tested only.
   for `HARDWARE_SNK_ALTERNATE_TEXT`; otherwise it uses row commands.
   This does not implement CMC extraction or add cartridge registrations.
 - External blending tables and debug layer masks are not implemented.
-  An unanchored chain does not inherit static renderer locals from an
-  earlier draw. Repeated `SekRunAdjust` calls within a single segment and
-  pathological counter overflow in autoload loops lack parity evidence.
+  The `0x0085` Neo CD sprite-order workaround is not modeled. Repeated
+  `SekRunAdjust` calls within a single segment lack parity evidence.
 
 ## ROM-free checks
 
@@ -110,6 +144,7 @@ cargo test --offline --lib mvs::board::tests
 The video tests include before/after raster palette changes, restore across
 an armed deadline, rejection of stale deadlines, reset and freeze phase,
 masked and reprogrammed line deadlines, frame-wide bank cutoff, wrapped
-sprite slices and both fixed banking formats. Board tests exercise
+sprite slices, chain continuation after reset and restore, empty-slot
+visibility, overflowing autoload and both fixed banking formats. Board tests exercise
 port lanes, mirrors, palette selection and IRQ acknowledgement through the
 bus. These checks are not cold-boot replay or gameplay acceptance.

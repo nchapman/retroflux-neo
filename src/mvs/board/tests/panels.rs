@@ -37,6 +37,29 @@ fn watchdog_preserves_this_frames_encoder_sample_but_resets_the_accumulator() {
 }
 
 #[test]
+fn gambling_connector_has_independent_backup_ram_and_word_input_handlers() {
+    let mut board = machine(Panel::Gambling);
+    board.mount_card(Card::Wide);
+    assert_eq!(board.storage_bytes(), 0x32000);
+    let bus = &mut board.bus;
+    bus.input.coins = 0x31;
+    assert_eq!(bus.read8(0, 0x280001), 0xce);
+    assert_eq!(bus.read16(0, 0x280000), 0xce);
+    assert_eq!(bus.read16(0, 0x2c0000), 3);
+    assert_eq!(bus.read8(0, 0x2c0000), 0xff);
+    assert_eq!(bus.read16(0, 0x202000), 0xffff);
+    // Fetch remains backed by P-ROM over the data-only input handler.
+    assert_eq!(bus.fetch16(0, 0x280000), 0);
+    bus.write32(0, 0x200000, 0x1122_3344);
+    bus.write16(0, 0x800000, 0xabcd);
+    assert_eq!(bus.backup[0x10000..0x10004], [0x22, 0x11, 0x44, 0x33]);
+    assert_eq!(bus.backup[0x12000..0x12002], [0xab, 0xcd]);
+    board.reset();
+    assert_eq!(board.bus.read32(0, 0x200000), 0x1122_3344);
+    assert_eq!(board.bus.read16(0, 0xd00000), 0);
+}
+
+#[test]
 fn lockout_strobes_switch_the_entire_second_cabinet() {
     let mut board = machine(Panel::FourPlayer);
     board.mount_card(Card::Wide);

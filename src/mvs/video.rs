@@ -18,6 +18,10 @@ pub(super) struct Graphics {
 }
 
 impl Graphics {
+    pub(super) fn swap_board_text(&mut self, other: &mut Self) {
+        std::mem::swap(&mut self.text[1], &mut other.text[1]);
+    }
+
     pub(super) fn configure(&mut self, set: &str) {
         self.line_by_line = matches!(set, "moshougi" | "neodrift" | "zedblade");
         self.raster_adjust = if set == "spinmast" { 3 } else { 0 };
@@ -40,6 +44,7 @@ impl Graphics {
 
 pub(super) const LINE: u64 = 768;
 pub(super) const FRAME: u64 = 264 * LINE;
+const NO_IRQ: i32 = i32::MAX;
 
 pub(super) struct Video {
     vram: Vec<u16>,
@@ -50,19 +55,23 @@ pub(super) struct Video {
     refresh: bool,
     pub(super) pixels: Vec<u32>,
     first: usize,
-    banks: usize,
+    sprites: sprites::State,
     // In line mode NeoFrame only accepts deadlines at or beyond the
     // entry timer, then strictly later than the last delivered IRQ.
-    earliest_irq: u64,
+    last_irq: Option<i32>,
     pub(super) line_by_line: bool,
     pub(super) dirty: bool,
     next_line: Option<u64>,
     palette: usize,
+    empty_slot: bool,
     pub(super) board_text: bool,
     dark: bool,
     control: u16,
     interval: u32,
-    timer: Option<u64>,
+    // Signed frame-relative cycles, as in NeoFrame. An overflowing
+    // autoload can be negative (overdue) until the next frame boundary.
+    frame_start: u64,
+    timer: i32,
     // Transient: a run segment ends before every frame-boundary save.
     wait_segment: bool,
     pending: u8,
@@ -76,10 +85,18 @@ impl Video {
         address, modulo, board_text, dark, control, interval, pending, level, delay, animation
     );
 
+    pub(super) fn save_extra(&self, w: &mut Writer<'_>) -> retroflux_state::Result<()> {
+        self.sprites.save(w)
+    }
+
+    pub(super) fn load_extra(&mut self, r: &mut Reader<'_>) -> Result<(), CoreError> {
+        self.sprites.load(r)
+    }
+
     pub(super) fn save(&self, w: &mut Writer<'_>) -> retroflux_state::Result<()> {
         self.save_registers(w)?;
         w.write(&(self.palette != 0))?;
-        w.write(&self.timer.unwrap_or(u64::MAX))?;
+        w.write(&self.deadline().unwrap_or(u64::MAX))?;
         w.bytes(&self.colors)?;
         for word in &self.vram {
             w.write(word)?;
@@ -95,11 +112,14 @@ impl Video {
         if video.delay > 255
             || video.interval > 0x7fffffff
             || !matches!((video.pending, video.level), (0, 0) | (4 | 6, 1))
-            || (due != u64::MAX && !(start..=start + 0x7fffffff + LINE).contains(&due))
+            || (due != u64::MAX && !(start..start + NO_IRQ as u64).contains(&due))
         {
             return Err("invalid MVS video boundary".into());
         }
-        video.timer = (due != u64::MAX).then_some(due);
+        video.frame_start = start;
+        if due != u64::MAX {
+            video.timer = (due - start) as i32;
+        }
         r.bytes_into(&mut video.colors)?;
         for word in &mut video.vram {
             *word = r.read()?;
@@ -121,17 +141,19 @@ impl Video {
             refresh: false,
             pixels: vec![0; width * 224],
             first: 16,
-            banks: sprites::BANKS,
-            earliest_irq: 0,
+            sprites: sprites::State::default(),
+            last_irq: None,
             line_by_line: false,
             dirty: false,
             next_line: None,
             palette: 0,
+            empty_slot: false,
             board_text: false,
             dark: false,
             control: 4 << 8,
             interval: 0,
-            timer: None,
+            frame_start: 0,
+            timer: NO_IRQ,
             wait_segment: false,
             pending: 0,
             level: 0,
@@ -143,7 +165,7 @@ impl Video {
     pub(super) fn reset(&mut self) {
         self.remap();
         self.next_line = None;
-        self.earliest_irq = 0;
+        self.last_irq = None;
         self.dirty = false;
         self.address = 0;
         self.modulo = 0;
@@ -151,7 +173,7 @@ impl Video {
         self.board_text = false;
         self.control = 4 << 8;
         self.interval = 0;
-        self.timer = None;
+        self.timer = NO_IRQ;
         self.wait_segment = false;
         self.pending = 0;
         self.level = 0;
@@ -197,15 +219,23 @@ impl Video {
         self.refresh = true;
     }
 
+    pub(super) fn set_empty_slot(&mut self, empty: bool) {
+        self.empty_slot = empty;
+    }
+
     pub(super) fn remap(&mut self) {
-        self.vram[0x7500..0x7600].fill(0);
+        // NeoMapActiveCartridge returns before clearing selectors for an
+        // empty socket, including when reset remaps the current slot.
+        if !self.empty_slot {
+            self.vram[0x7500..0x7600].fill(0);
+        }
     }
 
     pub(super) fn begin_frame(&mut self, gfx: &Graphics) {
         self.line_by_line = gfx.line_by_line;
         self.begin();
-        if gfx.limit_sprites {
-            self.banks = sprites::bank_limit(&self.vram);
+        if gfx.limit_sprites && !self.empty_slot {
+            self.sprites.banks = self.sprites.bank_limit(&self.vram);
         }
     }
 
@@ -213,13 +243,9 @@ impl Video {
     // live video memory and the palette active at each raster boundary.
     pub(super) fn begin(&mut self) {
         self.wait_segment = false;
-        self.banks = sprites::BANKS;
+        self.sprites.banks = sprites::BANKS;
         self.next_line = self.line_by_line.then_some(0);
-        self.earliest_irq = if self.line_by_line {
-            self.timer.unwrap_or(u64::MAX)
-        } else {
-            0
-        };
+        self.last_irq = self.line_by_line.then(|| self.timer.wrapping_sub(1));
         self.dirty = false;
         if std::mem::take(&mut self.refresh) {
             for (color, &bytes) in self
@@ -238,16 +264,19 @@ impl Video {
         if end <= self.first {
             return;
         }
+        let first = std::mem::replace(&mut self.first, end);
+        if self.empty_slot {
+            return;
+        }
         let bank = self.palette / 2;
         gfx.sprites.draw(
             &mut self.pixels,
-            self.banks,
-            self.first..end,
+            &mut self.sprites,
+            first..end,
             &self.vram,
             self.animation,
             &self.converted[bank..bank + 4096],
         );
-        self.first = end;
     }
 
     pub(super) fn raster(&mut self, gfx: &Graphics, at: u64) {
@@ -264,6 +293,9 @@ impl Video {
 
     pub(super) fn finish(&mut self, gfx: &Graphics) {
         self.draw_to(gfx, 240);
+        if self.empty_slot && !self.board_text {
+            return;
+        }
         let bank = self.palette / 2;
         gfx.text[usize::from(self.board_text)].draw(
             &mut self.pixels,
@@ -290,7 +322,10 @@ impl Video {
     }
 
     pub(super) fn deadline(&self) -> Option<u64> {
-        self.timer
+        (self.timer != NO_IRQ).then(|| {
+            self.frame_start
+                .saturating_add_signed(i64::from(self.timer))
+        })
     }
 
     // SekRunAdjust is called on the enable edge or a relative reload,
@@ -325,7 +360,9 @@ impl Video {
             10 => {
                 self.interval = self.interval & 0xffff0000 | u32::from(value);
                 if self.control & 0x20 != 0 {
-                    self.schedule(at, 8);
+                    let now = (at - self.frame_start) as i32;
+                    let due = now.wrapping_add(self.irq_cycles(8));
+                    self.timer = if due < 0 { NO_IRQ } else { due };
                     self.wait_segment = false;
                 }
             }
@@ -341,11 +378,8 @@ impl Video {
         }
     }
 
-    fn schedule(&mut self, at: u64, offset: u64) {
-        let cycles = (u64::from(self.interval) + offset) * 2;
-        // The pin adds in signed, frame-relative cycle space. The sentinel
-        // and negative (overflowed) relative deadlines never fire.
-        self.timer = (at % FRAME + cycles < 0x7fff_ffff).then_some(at + cycles);
+    fn irq_cycles(&self, offset: u64) -> i32 {
+        ((u64::from(self.interval) + offset) * 2).min(NO_IRQ as u64) as i32
     }
 
     // True requests a sprite slice (an IRQ or, in line mode, a write).
@@ -355,29 +389,27 @@ impl Video {
             self.next_line = Some((at / LINE + 1) * LINE);
             self.wait_segment = false;
         }
-        if !self.wait_segment
-            && let Some(due) = self.timer
-            && due <= at
-        {
+        let now = (at - self.frame_start) as i32;
+        if !self.wait_segment && self.timer <= now {
             // Even a masked deadline ends NeoSekRun. Consume pending writes
             // once at that stop, not after each subsequent instruction.
-            if self.control & 0x10 == 0 || due < self.earliest_irq {
+            if self.control & 0x10 == 0 || self.last_irq.is_some_and(|last| self.timer <= last) {
                 self.wait_segment = true;
                 return self.next_line.is_some() && self.dirty;
             }
             if self.next_line.is_some() {
-                self.earliest_irq = due + 1;
+                self.last_irq = Some(self.timer);
             }
             self.pending |= 2;
             self.level = 2;
             if self.control & 0x80 != 0 {
-                self.schedule(due, 1);
+                self.timer = self.timer.wrapping_add(self.irq_cycles(1));
             }
             self.dirty = false;
             // NeoFrame runs straight to the segment boundary if the timer
             // is still overdue. Keep the deadline for the next segment,
             // rather than issuing an IRQ on every instruction or losing it.
-            self.wait_segment = self.timer.is_some_and(|next| next <= at);
+            self.wait_segment = self.timer <= now;
             return true;
         }
         boundary && self.dirty
@@ -396,16 +428,21 @@ impl Video {
 
     pub(super) fn vblank(&mut self, at: u64) {
         self.next_line = None;
-        self.earliest_irq = 0;
+        self.last_irq = None;
         self.pending |= 4;
         self.level = 1;
         self.wait_segment = false;
         // Vblank only replaces an existing deadline on a valid conversion.
-        if self.control & 0x40 != 0 && self.interval < 0x4000_0000 {
-            self.schedule(at, 0);
-        } else if self.timer.is_some_and(|due| due < at) {
-            self.timer = None;
+        let reload = self.irq_cycles(0);
+        if self.control & 0x40 != 0 && reload != NO_IRQ {
+            self.timer = reload;
+        } else if self.timer != NO_IRQ {
+            self.timer = self.timer.wrapping_sub(FRAME as i32);
+            if self.timer < 0 {
+                self.timer = NO_IRQ;
+            }
         }
+        self.frame_start = at;
     }
 }
 
@@ -422,10 +459,11 @@ mod tests {
         video.vblank(FRAME);
         assert!(!video.poll(FRAME + 19));
         assert!(video.poll(FRAME + 20));
-        video.vblank(2 * FRAME);
-        video.timer = Some(2 * FRAME - 1);
+        video.write(FRAME + 20, 12, 2);
+        // This first-frame deadline cannot be loaded one frame later.
         let mut bytes = vec![0; 0x25000];
         video.save(&mut Writer::new(&mut bytes)).unwrap();
+        assert!(Video::load(&mut Reader::new(&bytes), 320, FRAME).is_ok());
         assert!(Video::load(&mut Reader::new(&bytes), 320, 2 * FRAME).is_err());
     }
 
@@ -517,7 +555,7 @@ mod tests {
             let mut video = Video::new(320);
             gfx.configure(set);
             video.begin_frame(&gfx);
-            assert_eq!(video.banks, sprites::BANKS);
+            assert_eq!(video.sprites.banks, sprites::BANKS);
             video.write(40 * LINE + 4, 2, 0);
             assert!(!video.poll(41 * LINE));
             video.raster(&gfx, 41 * LINE);
@@ -540,21 +578,21 @@ mod tests {
         video.vram[0x8260] = (496 << 7) | 1;
         video.vram[0x8060] = 255;
         video.begin_frame(&gfx);
-        assert_eq!(video.banks, 96);
+        assert_eq!(video.sprites.banks, 96);
         video.raster(&gfx, 45 * LINE);
         video.write(45 * LINE, 0, 0x825f);
         video.write(45 * LINE, 2, 0);
         video.finish(&gfx);
         assert_eq!(video.pixels[8 * 320], 0);
         video.begin_frame(&gfx);
-        assert_eq!(video.banks, 97);
+        assert_eq!(video.sprites.banks, 97);
         video.finish(&gfx);
         assert_eq!(video.pixels[8 * 320], 0x040404);
     }
 
     #[test]
     fn line_mode_rejects_deadlines_before_the_display_entry_timer() {
-        for initial in [None, Some(60 * LINE)] {
+        for initial in [NO_IRQ, (60 * LINE) as i32] {
             let mut video = Video::new(320);
             video.line_by_line = true;
             video.timer = initial;
@@ -651,7 +689,7 @@ mod tests {
         video.write(FRAME + 32, 6, 0x30);
         video.write(FRAME + 32, 8, 0x3fff);
         video.write(FRAME + 32, 10, 0xfff0);
-        assert_eq!(video.timer, None);
+        assert_eq!(video.deadline(), None);
     }
 
     #[test]
@@ -672,6 +710,119 @@ mod tests {
             v.write(FRAME + 20, 12, 2);
             assert_eq!(v.level, 1);
         }
+    }
+
+    #[test]
+    fn empty_slot_reset_preserves_text_commands_until_populated_remap() {
+        let mut video = Video::new(320);
+        video.write(0, 0, 0x7500);
+        video.write(0, 2, 0x0200);
+        video.set_empty_slot(true);
+        video.reset();
+        video.write(0, 0, 0x7500);
+        assert_eq!(video.read(0, 2), 0x0200);
+        video.set_empty_slot(false);
+        video.remap();
+        assert_eq!(video.read(0, 2), 0);
+    }
+
+    #[test]
+    fn empty_slot_skips_game_layers_without_redrawing_finished_slices_or_hiding_sfix() {
+        let mut game = vec![0; 0x20000];
+        game[16] = 1;
+        let mut board = vec![0; 0x20000];
+        board[16] = 2;
+        let mut gfx = Graphics::new(320, game, board, vec![vec![255; 64]; 2]);
+        let mut video = Video::new(320);
+        video.paint(2, 0x80);
+        video.paint(4, 0xff);
+        video.paint(5, 0xff);
+        video.paint(30, 0x80);
+        video.vram[0x8000] = 0xfff;
+        video.vram[0x8200] = (496 << 7) | 1;
+        video.begin_frame(&gfx);
+        video.set_empty_slot(true);
+        video.raster(&gfx, 45 * LINE);
+        video.set_empty_slot(false);
+        video.finish(&gfx);
+        assert_eq!(&video.pixels[..2], &[0x040404, 0]);
+        assert_eq!(video.pixels[8 * 320 + 1], 0x040404);
+        video.begin_frame(&gfx);
+        video.set_empty_slot(true);
+        video.finish(&gfx);
+        assert!(video.pixels.iter().all(|&p| p == 0));
+        video.begin_frame(&gfx);
+        video.board_text = true;
+        let blank = vec![0; 0x20000];
+        let mut next = Graphics::new(320, blank.clone(), blank, vec![vec![0; 64]; 2]);
+        gfx.swap_board_text(&mut next);
+        video.finish(&next);
+        assert_eq!(&video.pixels[..2], &[0xffffff, 0]);
+    }
+
+    #[test]
+    fn first_chain_inherits_last_draw_even_across_reset_and_clipped_anchor() {
+        let blank = vec![0; 0x20000];
+        let gfx = Graphics::new(320, blank.clone(), blank, vec![vec![255; 64]; 2]);
+        let mut video = Video::new(320);
+        video.paint(30, 0x80);
+        video.vram[0x8000 + 380] = 0x3ff;
+        video.vram[0x8200 + 380] = (496 << 7) | 1;
+        video.vram[0x8400 + 380] = 508 << 7;
+        video.vram[0x8200] = 64;
+        video.begin_frame(&gfx);
+        video.raster(&gfx, 45 * LINE);
+        video.finish(&gfx);
+        assert_eq!(video.pixels[0], 0);
+        assert_eq!(video.pixels[8 * 320], 0x040404);
+        video.vblank(FRAME);
+        let mut bytes = vec![0; 0x25000];
+        let mut writer = Writer::new(&mut bytes);
+        video.save(&mut writer).unwrap();
+        video.save_extra(&mut writer).unwrap();
+        let mut reader = Reader::new(&bytes);
+        let mut restored = Video::load(&mut reader, 320, FRAME).unwrap();
+        restored.load_extra(&mut reader).unwrap();
+        video.reset();
+        for v in [&mut video, &mut restored] {
+            v.begin_frame(&gfx);
+            v.finish(&gfx);
+            assert_eq!(v.pixels[0], 0x040404);
+            assert_eq!(v.pixels[15 * 320], 0x040404);
+            assert_eq!(v.pixels[16 * 320], 0);
+        }
+    }
+
+    #[test]
+    fn sprite_tail_accepts_zero_padding_and_rejects_invalid_chain_registers() {
+        let mut video = Video::new(320);
+        video.load_extra(&mut Reader::new(&[0; 9])).unwrap();
+        for (offset, value) in [(5, 2), (6, 16), (8, 64)] {
+            let mut bytes = [0; 9];
+            bytes[offset] = value;
+            assert!(video.load_extra(&mut Reader::new(&bytes)).is_err());
+        }
+    }
+
+    #[test]
+    fn overflowed_autoload_remains_overdue_and_wraps_again_next_segment() {
+        let mut video = Video::new(320);
+        video.write(0, 6, 0xb0);
+        video.write(0, 10, 0); // due at 16
+        video.write(4, 8, 0x4000); // conversion saturates at INT_MAX
+        assert!(video.poll(16));
+        assert!(!video.poll(20));
+        video.line_zero();
+        assert!(video.poll(16 * LINE));
+        video.begin();
+        assert!(video.poll(40 * LINE));
+        video.vblank(FRAME);
+        // Subtracting the frame from INT_MIN + 13 wraps positive.
+        assert_eq!(video.deadline(), Some(0x8000_000d));
+        let mut bytes = vec![0; 0x25000];
+        video.save(&mut Writer::new(&mut bytes)).unwrap();
+        let restored = Video::load(&mut Reader::new(&bytes), 320, FRAME).unwrap();
+        assert_eq!(restored.deadline(), video.deadline());
     }
 
     #[test]

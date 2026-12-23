@@ -7,10 +7,19 @@ const PROGRAM: Member = Member::new(9, 0xcbf43926);
 const EXTRA: Member = Member::new(3, 0x352441c2);
 
 fn fixture(files: &[&[u8]]) -> Vec<u8> {
+    named_fixture(
+        files
+            .iter()
+            .enumerate()
+            .map(|(i, &bytes)| (format!("part-{i}"), bytes)),
+    )
+}
+
+fn named_fixture<'a>(files: impl IntoIterator<Item = (impl Into<String>, &'a [u8])>) -> Vec<u8> {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-    for (i, bytes) in files.iter().enumerate() {
-        zip.start_file(format!("part-{i}"), options).unwrap();
+    for (name, bytes) in files {
+        zip.start_file(name.into(), options).unwrap();
         zip.write_all(bytes).unwrap();
     }
     zip.finish().unwrap().into_inner()
@@ -71,4 +80,92 @@ fn rejects_invalid_oversized_and_duplicate_directories() {
         bytes[i + 5] = b'0';
     }
     assert!(Archive::open(&bytes).is_err());
+}
+
+#[test]
+fn only_exact_reserved_names_select_slot_mode() {
+    let bytes = named_fixture(
+        ["chip.zip", "Slot1.zip", "slot7.zip", "dir/slot2.zip"]
+            .map(|name| (name, b"abc".as_slice())),
+    );
+    assert_eq!(slot_archives(&bytes).unwrap(), None);
+    assert_eq!(slot_archives(&fixture(&[b"abc"])).unwrap(), None);
+}
+
+#[test]
+fn slot_order_preserves_holes_and_stops_at_last_supplied_slot() {
+    let first = fixture(&[b"abc"]);
+    let third = fixture(&[b"123456789"]);
+    let bytes = named_fixture([("slot3.zip", third.as_slice()), ("slot1.zip", &first)]);
+    assert_eq!(
+        slot_archives(&bytes).unwrap(),
+        Some(vec![Some(first), None, Some(third)])
+    );
+}
+
+#[test]
+fn all_six_slots_can_hold_identical_cartridges() {
+    let game = fixture(&[b"abc"]);
+    let bytes = named_fixture(SLOT_NAMES.map(|name| (name, game.as_slice())));
+    assert_eq!(slot_archives(&bytes).unwrap(), Some(vec![Some(game); 6]));
+}
+
+#[test]
+fn rejects_missing_slots_paths_and_extra_members() {
+    let game = fixture(&[b"abc"]);
+    for names in [
+        &["slot1.zip"][..],
+        &["slot2.zip", "slot3.zip"],
+        &["slot1.zip", "slot2.zip", "dir/slot3.zip"],
+        &["slot1.zip", "slot2.zip", "chip"],
+        &["slot1.zip", "slot2.zip", "slot7.zip"],
+    ] {
+        let bytes = named_fixture(names.iter().map(|&name| (name, game.as_slice())));
+        assert!(slot_archives(&bytes).is_err(), "{names:?}");
+    }
+}
+
+#[test]
+fn rejects_mismatched_headers_and_duplicate_slots() {
+    let game = fixture(&[b"abc"]);
+    let mut bytes =
+        named_fixture(["slot1.zip", "slot2.zip", "slot3.zip"].map(|name| (name, game.as_slice())));
+    for _ in 0..2 {
+        let offset = bytes.windows(9).position(|w| w == b"slot3.zip").unwrap();
+        bytes[offset + 4] = b'2';
+        assert!(slot_archives(&bytes).is_err());
+    }
+}
+
+#[test]
+fn validates_all_declared_sizes_before_reading_and_checks_crc_and_length() {
+    let game = fixture(&[b"abc"]);
+    let mut bytes = named_fixture(["slot1.zip", "slot2.zip"].map(|name| (name, game.as_slice())));
+    // Patch slot 2's uncompressed length in both the local and central headers.
+    let mut names = bytes
+        .windows(9)
+        .enumerate()
+        .filter(|(_, w)| *w == b"slot2.zip");
+    let local = names.next().unwrap().0 - 8;
+    let central = names.next().unwrap().0 - 22;
+    let data = bytes.windows(3).position(|w| w == b"abc").unwrap();
+    bytes[data] ^= 1;
+    assert!(slot_archives(&bytes).unwrap_err().contains("invalid data"));
+    for offset in [local, central] {
+        bytes[offset..offset + 4].copy_from_slice(&((MAX_ARCHIVE + 1) as u32).to_le_bytes());
+    }
+    assert!(slot_archives(&bytes).unwrap_err().contains("64 MiB"));
+    bytes[data] ^= 1;
+    for size in [game.len() - 1, game.len() + 1] {
+        for offset in [local, central] {
+            bytes[offset..offset + 4].copy_from_slice(&(size as u32).to_le_bytes());
+        }
+        assert!(slot_archives(&bytes).is_err());
+    }
+}
+
+#[test]
+fn slot_container_limit_applies_before_indexing() {
+    let bytes = vec![0; MAX_CONTAINER + 1];
+    assert!(slot_archives(&bytes).unwrap_err().contains("385 MiB"));
 }
