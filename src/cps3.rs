@@ -5,10 +5,12 @@
 //! Reference: FBNeo 88e7f4a5, cps3run.cpp and cps3snd.cpp; see docs/reference.md.
 
 mod characters;
+mod io;
 mod palette;
 mod pcm;
 mod video;
 
+pub use io::Cabinet;
 pub use video::{Display, Frame};
 
 /// Refresh in hundredths of a hertz, truncated by BurnSetRefreshRate.
@@ -40,18 +42,38 @@ pub struct Devices<'a> {
     characters: characters::Characters,
     sound: pcm::Mixer,
     video: video::Video,
+    cabinet: Cabinet,
+    config: io::Config,
 }
 
 impl<'a> Devices<'a> {
     /// Attach the interleaved user data, starting at sample address 0x400000.
     pub fn new(data: &'a [u8]) -> Self {
+        Self::with_configuration(data, [0; 512])
+    }
+
+    /// Power on with a raw pinned-build EEPROM image. The host loads
+    /// this after board initialization, not before the first reset.
+    pub fn with_configuration(data: &'a [u8], image: [u8; 512]) -> Self {
         Self {
             data,
             palette: palette::Palette::new(),
             characters: characters::Characters::new(),
             sound: pcm::Mixer::default(),
             video: video::Video::default(),
+            cabinet: Cabinet::default(),
+            config: io::Config::new(image),
         }
+    }
+
+    /// Entire disk image, including unmapped bytes. Excludes the read latch.
+    pub fn configuration(&self) -> &[u8; 512] {
+        &self.config.image
+    }
+
+    /// Latch the cabinet lines for this interval.
+    pub fn sample(&mut self, cabinet: Cabinet) {
+        self.cabinet = cabinet;
     }
 
     /// Board reset clears video RAM and DMA control, but not the PCM chip.
@@ -59,16 +81,20 @@ impl<'a> Devices<'a> {
         self.palette.reset();
         self.characters.reset();
         self.video.reset();
+        self.config.reset();
     }
 
     /// Read a mapped word. Unimplemented registers return zero.
-    pub fn read_word(&self, address: u32) -> u16 {
+    /// Selecting an EEPROM word updates the separate data latch.
+    pub fn read_word(&mut self, address: u32) -> u16 {
         let address = address & 0xc7ff_fffe;
         match address {
             COLORS..=0x040b_fffe => self.palette.word(((address - COLORS) / 2) as usize),
             DMA_STATUS => self.palette.status(),
             WINDOW..=0x041f_fffe => self.characters.read((address - WINDOW) as usize),
             SOUND..=0x040e_02fe => self.sound.read(((address - SOUND) / 2) as usize),
+            0x0500_0000..=0x0500_0ffe => self.cabinet.read(address),
+            0x0500_1000..=0x0500_1202 => self.config.read(address),
             _ => self.video.read(address),
         }
     }
@@ -99,6 +125,7 @@ impl<'a> Devices<'a> {
                     .map(|delay| delay.map(Dma::Yield));
             }
             SOUND..=0x040e_02fe => self.sound.write(((address - SOUND) / 2) as usize, value),
+            0x0500_1080..=0x0500_10fe => self.config.write(address, value),
             _ => self.video.write(address, value)?,
         }
         Ok(None)

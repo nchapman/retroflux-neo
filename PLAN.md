@@ -369,6 +369,37 @@ to `cps3VidWriteWord` / `cps3WriteWord` with RGB565 packing. Read
 `RamCRam` in guest byte order before computing the test checksums.
 These are component checks, not frozen routes or proof of gameplay.
 
+### CPS-3 cabinet and configuration
+
+The six-button [cabinet ports](src/cps3/io.rs) accept lines after
+opposing-direction filtering. P1 kicks run backwards on the auxiliary
+port; P2 strong kick shares the system word with credits and starts.
+[Tests](src/cps3/tests.rs) use isolated register transactions, not a
+game or a player. At the [reference revision](docs/reference.md),
+compare the four active-low input words with `cps3ReadWord`. For each
+of 64 EEPROM addresses, select, read, write, read the previous latch,
+select via the mirror, then read again. The 320 read observations and
+512 disk bytes give checksums `be5c85a4` and `34883715` respectively.
+Only the first 128 bytes are mapped; retain the rest unchanged.
+
+**Disk probe, not a game boot.** Run each parent in the pinned host
+for 256 steps, reset, then 256 more steps. Closing the reference wrote
+a 512-byte image, changing 36 bytes from zero on Red Earth and 42 on
+Third Strike. Rust did not generate those game writes. Relaunch with
+the saved image, then repeat separately with byte `i` set to
+`(47 × i + 13) mod 256`. In both cases, before any normal step:
+
+1. Compare all 64 selections and data reads to
+   `Devices::with_configuration` using the same image.
+2. Reset both, compare all 64 again, then close the reference and
+   compare its whole file to `Devices::configuration`.
+
+All four comparisons matched before and after reset, including all
+disk bytes. Default DIPs 0x53 and 0x03 both clear the high bytes at
+file offsets 0x23 and 0x53 on reset. Only the generated image changed
+there. The host loads the file **after** driver initialization, so do
+not apply that reset to newly imported bytes until the next reset.
+
 ### CPS-3 display comparison
 
 The [standard-width renderer](src/cps3/video.rs) and list DMA are available

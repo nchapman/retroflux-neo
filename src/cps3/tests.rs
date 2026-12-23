@@ -130,11 +130,11 @@ fn palette_sweeps_match_raw_and_display_planes() {
     for word in 0..=u16::MAX {
         set(&mut d, COLORS + 2 * u32::from(word), &[word]);
     }
-    let observe = |d: &Devices<'_>| {
+    let observe = |d: &mut Devices<'_>| {
         let raw = (0..65536).map(|i| d.read_word(COLORS + 2 * i));
         (checksum(raw), checksum(d.colors()[..65536].iter().copied()))
     };
-    assert_eq!(observe(&d), (0x7aa3cf8e, 0xf2338aa5));
+    assert_eq!(observe(&mut d), (0x7aa3cf8e, 0xf2338aa5));
     for (fade, raw, rgb) in [
         (0u32, 0x7aa3cf8e, 0x54d00454),
         (0x40400040, 0xc44277d7, 0),
@@ -162,7 +162,76 @@ fn palette_sweeps_match_raw_and_display_planes() {
             assert_eq!(d.write_word(DMA + 14, 2), Ok(Some(Dma::Yield(2500))));
             assert!(d.complete_dma());
         }
-        assert_eq!(observe(&d), (raw, rgb), "fade {fade:08x}");
+        assert_eq!(observe(&mut d), (raw, rgb), "fade {fade:08x}");
+    }
+}
+
+#[test]
+fn six_button_harness_splits_player_two_strong_kick_onto_the_coin_port() {
+    let mut d = Devices::new(&[]);
+    let ports = |d: &mut Devices<'_>| [0, 2, 4, 6].map(|offset| d.read_word(0x0500_0000 + offset));
+    assert_eq!(ports(&mut d), [0xffff; 4]);
+    d.sample(Cabinet {
+        players: [0x26, 0x49],
+        kicks: [5, 5],
+        buttons: 0x12,
+        service: 1,
+    });
+    assert_eq!(ports(&mut d), [0xe9fe, 0xb6d9, 0xffe5, 0xffff]);
+    for (player, kick, expected) in [(0, 1, 8), (0, 2, 4), (0, 4, 2), (1, 1, 16), (1, 2, 32)] {
+        let mut input = Cabinet::default();
+        input.kicks[player] = kick;
+        d.sample(input);
+        assert_eq!(ports(&mut d), [0xffff, 0xffff, !expected, 0xffff]);
+    }
+    d.sample(Cabinet {
+        kicks: [0, 4],
+        ..Cabinet::default()
+    });
+    assert_eq!(ports(&mut d), [0xfbff, 0xffff, 0xffff, 0xffff]);
+}
+
+#[test]
+fn configuration_port_sweep_matches_reference_reads_and_disk_order() {
+    let image = std::array::from_fn(|i| (i * 47 + 13) as u8);
+    let mut d = Devices::with_configuration(&[], image);
+    let mut observed = Vec::new();
+    for i in 0..64 {
+        observed.push(d.read_word(0x0500_1100 + 2 * i));
+        observed.push(d.read_word(0x0500_1202));
+        d.write_word(0x0500_1080 + 2 * i, (0xc133 + 919 * i) as u16)
+            .unwrap();
+        observed.push(d.read_word(0x0500_1202));
+        observed.push(d.read_word(0x2500_1100 + 2 * i));
+        observed.push(d.read_word(0x0500_1202));
+    }
+    assert_eq!(checksum(observed.into_iter()), 0xbe5c85a4);
+    assert_eq!(
+        checksum(d.configuration().iter().copied().map(u16::from)),
+        0x34883715
+    );
+    assert_eq!(&d.configuration()[128..], &image[128..]);
+}
+
+#[test]
+fn reset_updates_region_words_but_relaunch_loads_the_complete_image() {
+    let mut d = Devices::with_configuration(&[], [0x33; 512]);
+    d.write_word(0x0500_1080, 0xaabb).unwrap();
+    assert_eq!(d.read_word(0x0500_1100), 0);
+    assert_eq!(d.read_word(0x0500_1202), 0xaabb);
+    let disk = *d.configuration();
+    let mut next = Devices::with_configuration(&[], disk);
+    assert_eq!(next.read_word(0x0500_1202), 0);
+    assert_eq!(next.configuration(), &disk);
+    d.reset();
+    assert_eq!(d.read_word(0x0500_1202), 0);
+    let mut expected = disk;
+    expected[0x23] = 0;
+    expected[0x53] = 0;
+    assert_eq!(d.configuration(), &expected);
+    for offset in [0x20, 0x50] {
+        d.read_word(0x0500_1100 + offset);
+        assert_eq!(d.read_word(0x0500_1202), 0x33);
     }
 }
 
