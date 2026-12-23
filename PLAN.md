@@ -98,6 +98,15 @@ alpha. The oracle reports 4:3, 59.63 Hz and 805 stereo pairs per frame
 gameplay parity. Each parent ran in a fresh process without a player;
 neither counts as a route.
 
+A separate observer-only relink captured the sound CPU clock, PC,
+MSM6295 busy flags and the stereo buffer between OKI rendering and
+YM2151 mixing. Across the same 5,120 steps per game, the Rust clocks,
+PCs, flags and `adpcm()` samples matched on every step, including 2,486
+non-silent OKI frames in Final Fight and 3,964 in Street Fighter II.
+Use default linear sample interpolation. Each 805-sample mono block
+must equal both reference channels before FM. This diagnostic relink
+is **not** the pinned oracle for gameplay or mixed audio.
+
 ### Metal Slug pilot handoff
 
 - **This pilot only:** Neo Geo MVS, one slot, P1 digital, Metal Slug parent. Exclude
@@ -132,6 +141,6 @@ neither counts as a route.
   disk-backed SRAM. Reset matched FBNeo and both Rust adapters through a
   second full replay. Invalid snapshots are rejected. Never compare opaque
   states between emulators. See [timing results](suites/gameplay/README.md#mvs-gameplay-timing).
-- **Next test:** compare CPS-1 sound output. Reuse the frozen MVS inputs for
+- **Next test:** implement YM2151 synthesis and compare the full CPS-1 mix. Reuse the frozen MVS inputs for
   regression checks. The model did not defeat an enemy and
   advance past the bridge crate; that coverage remains open.

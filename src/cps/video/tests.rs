@@ -8,6 +8,7 @@ fn set(data: &mut [u8], offset: usize, word: u16) {
 fn graphics() -> ProgramBus {
     ProgramBus {
         set: "fixture",
+        audio: Default::default(),
         wiring: SETS[0].wiring,
         pixels: vec![15; 0x400000],
         words: Vec::new(),

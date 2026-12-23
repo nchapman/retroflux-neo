@@ -1,6 +1,6 @@
 //! CPS-1 non-raster main board. See docs/reference.md for the FBNeo sources.
 
-use super::{ProgramBus, video::Video};
+use super::{ProgramBus, sound::Sound, video::Video};
 use crate::m68k::{Bus, M68k};
 
 // CpsInit truncates once per frame rather than accumulating fractional cycles.
@@ -26,6 +26,12 @@ pub struct Boundary {
     pub pc: u32,
     /// Most recent sound code and its dispatch clock, if any.
     pub command: Option<(u64, u8)>,
+    /// Absolute Z80 clock, with instruction carry.
+    pub sound_cycles: u64,
+    /// Next Z80 program counter.
+    pub sound_pc: u16,
+    /// Active ADPCM channels at the end of this frame.
+    pub sample_status: u8,
 }
 
 /// Cold boot of the standard 10 MHz CPS-1 main board.
@@ -37,14 +43,13 @@ pub struct Boot {
 
 impl Boot {
     /// Fetch reset vectors from the assembled parent program.
-    pub fn new(program: ProgramBus) -> Self {
+    pub fn new(mut program: ProgramBus) -> Self {
         let mut bus = MainBus {
+            sound: Sound::new(std::mem::take(&mut program.audio)),
             program,
             ram: vec![0; 0x10000],
             video: Video::default(),
             input: Inputs::default(),
-            command: None,
-            fade: 0,
             vblank: false,
         };
         let mut cpu = M68k::default();
@@ -60,6 +65,11 @@ impl Boot {
     /// Current 384 × 224 RGB display in XRGB8888 order.
     pub fn screen(&self) -> &[u32] {
         &self.bus.video.screen
+    }
+
+    /// Mono OKI contribution, before the stereo FM mix.
+    pub fn adpcm(&self) -> &[i16] {
+        self.bus.sound.samples()
     }
 
     /// Assert the level-2 vblank line and run one display period.
@@ -84,10 +94,14 @@ impl Boot {
         }
         self.bus.video.draw(&self.bus.program);
         self.start += FRAME;
+        self.bus.sound.finish(self.cpu.ticks, self.start);
         Ok(Boundary {
             cycles: self.cpu.ticks,
             pc: self.cpu.pc(),
-            command: self.bus.command,
+            command: self.bus.sound.command(),
+            sound_cycles: self.bus.sound.cycles(),
+            sound_pc: self.bus.sound.pc(),
+            sample_status: self.bus.sound.status(),
         })
     }
 }
@@ -97,8 +111,7 @@ struct MainBus {
     ram: Vec<u8>,
     video: Video,
     input: Inputs,
-    command: Option<(u64, u8)>,
-    fade: u8,
+    sound: Sound,
     vblank: bool,
 }
 
@@ -150,8 +163,8 @@ impl Bus for MainBus {
         let a = addr & 0xffffff;
         match a {
             0x800000..=0x807fff => match a & 0x1ff {
-                0x181 => self.command = Some((at, value)),
-                0x189 => self.fade = value,
+                0x181 => self.sound.latch(at, value),
+                0x189 => self.sound.set_fade(at, value),
                 0x100..=0x1ff => {
                     self.video
                         .write(self.program.wiring.display, (a & 0xff) as usize, value)

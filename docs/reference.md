@@ -250,6 +250,14 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   `cps_scr.cpp`, `cpsr.cpp`, `cpsrd.cpp`, `cpst.cpp` and `ctv_do.h`.
   Rust uses raw pen indices (15 transparent) and clipped scanline spans
   rather than inverted packed pixels and generated drawing functions.
+- `src/cps/sound.rs`, `src/cps/sound/`: standard CPS-1 sound path,
+  not QSound. Followed `capcom/ps.cpp`, `ps_z.cpp`, `ps_m.cpp` and
+  `cps_rw.cpp` for the 4 MHz Z80, bank window, command/fade synchronization
+  and end-of-frame mixer. Timer behavior from `burn/timer.cpp` and
+  `burn/snd/ym2151.c` (Jarek Burczynski); four-channel ADPCM, sample
+  commands and interpolation from `burn/snd/msm6295.cpp` (Jan Klaassen),
+  under the FBNeo terms above. The timer implements interrupt delivery,
+  not the FM operators or CSM keying. No upstream DSP code imported.
 - `src/media.rs`: ZIP reading via the MIT-licensed Rust `zip` crate.
   No FBNeo archive library, source tree or binary is linked. No upstream
   source modifications for this diagnostic. Review notices anew before

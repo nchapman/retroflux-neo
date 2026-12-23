@@ -1,10 +1,11 @@
-//! CPS-1 main processor diagnostic. Video but no sound synthesis.
+//! CPS-1 main processor diagnostic. Video and ADPCM; no FM synthesis yet.
 //!
 //! Behavioral reference: FBNeo 88e7f4a5, Cps1LoadRoms, CpsMemInit and the
 //! 68000 interface's ReadWord and FetchWord. See docs/reference.md for terms.
 
 mod board;
 mod catalog;
+mod sound;
 mod video;
 
 pub use board::{Boot, Boundary, Inputs};
@@ -31,11 +32,12 @@ pub struct ProgramBus {
     wiring: catalog::Wiring,
     words: Vec<u16>,
     pixels: Vec<u8>,
+    audio: sound::Roms,
 }
 
 impl ProgramBus {
     /// Validate a self-contained `ffight` or `sf2` parent ZIP by size and CRC.
-    /// Keep the 68000 program and decoded tiles resident. Listed PLDs may be omitted.
+    /// Keep the programs, samples and decoded tiles resident. Listed PLDs may be omitted.
     ///
     /// # Errors
     /// Rejects unsupported, incomplete, ambiguous, mixed or corrupt archives.
@@ -59,7 +61,8 @@ impl ProgramBus {
         let mut expected = set.lanes.len() * 2
             + usize::from(set.little_endian.is_some())
             + set.tiles.len()
-            + set.other.len();
+            + 1
+            + set.samples.len();
         for &member in A_BOARD_PLDS.iter().chain(set.optional) {
             if archive.contains(member) {
                 archive.read(member)?;
@@ -69,8 +72,9 @@ impl ProgramBus {
         if archive.len() != expected {
             return Err("unexpected parent member count".into());
         }
-        for &member in set.other {
-            archive.read(member)?;
+        let mut samples = Vec::new();
+        for &member in set.samples {
+            samples.extend(archive.read(member)?);
         }
 
         // FBNeo places the first chip at odd offsets of a low-byte-first buffer.
@@ -94,6 +98,10 @@ impl ProgramBus {
             set: set.id,
             wiring: set.wiring,
             pixels: video::decode(archive, set.tiles)?,
+            audio: sound::Roms {
+                program: archive.read(set.sound)?,
+                samples,
+            },
             words,
         })
     }

@@ -25,7 +25,7 @@ const LANES: &[[Member; 2]] = &[
 ];
 
 fn generated(parent: &Set) -> Set {
-    const OTHER: &[Member] = &[Member::new(5, 0x1c1584bb)];
+    const SOUND: Member = Member::new(5, 0x1c1584bb);
     const PLDS: &[Member] = &[Member::new(3, 0x282730a8)];
     Set {
         id: parent.id,
@@ -35,7 +35,8 @@ fn generated(parent: &Set) -> Set {
             .little_endian
             .map(|m| Member::new(m.size, 0x33c0b213)),
         tiles: &[],
-        other: OTHER,
+        sound: SOUND,
+        samples: &[],
         optional: PLDS,
     }
 }
@@ -72,7 +73,8 @@ fn parent_manifests_have_distinct_members_and_fill_the_rom_window() {
         members.extend(set.little_endian);
         assert_eq!(members.iter().map(|m| m.size).sum::<usize>(), 0x100000);
         members.extend_from_slice(set.tiles);
-        members.extend_from_slice(set.other);
+        members.push(set.sound);
+        members.extend_from_slice(set.samples);
         assert_eq!(members.len(), required);
         members.extend_from_slice(A_BOARD_PLDS);
         members.extend_from_slice(set.optional);
@@ -115,6 +117,22 @@ fn both_parents_fetch_from_rom_in_cpu_byte_order() {
         assert_eq!(bus.read_word(0x100000), None);
         assert_eq!(bus.read_byte(0xff0000), None);
     }
+}
+
+#[test]
+fn audio_chips_load_in_socket_order_and_reject_corrupt_sample_data() {
+    const SAMPLES: &[Member] = &[Member::new(5, 0x63d16616), Member::new(5, 0xfad837ac)];
+    let sets = [Set {
+        samples: SAMPLES,
+        ..generated(&SETS[0])
+    }];
+    let mut bytes = fixture(&sets[0], &[b"bankB", b"tiles", b"bankA"]);
+    let bus = ProgramBus::load_from(&bytes, &sets).unwrap();
+    assert_eq!(bus.audio.program, b"tiles");
+    assert_eq!(bus.audio.samples, b"bankAbankB");
+    let at = bytes.windows(5).position(|v| v == b"bankB").unwrap();
+    bytes[at] ^= 1;
+    assert!(ProgramBus::load_from(&bytes, &sets).is_err());
 }
 
 #[test]
@@ -162,6 +180,7 @@ fn reset_rejects_odd_and_unmapped_fetches() {
         let bus = ProgramBus {
             set: "fixture",
             pixels: Vec::new(),
+            audio: Default::default(),
             wiring: SETS[0].wiring,
             words: vec![0, 0, high, low],
         };

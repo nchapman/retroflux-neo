@@ -19,7 +19,8 @@ pub(super) struct Set {
     pub little_endian: Option<Member>,
     pub tiles: &'static [Member],
     // Z80 code and OKI samples.
-    pub other: &'static [Member],
+    pub sound: Member,
+    pub samples: &'static [Member],
     pub optional: &'static [Member],
 }
 
@@ -54,8 +55,8 @@ pub(super) const SETS: &[Set] = &[
             Member::new(0x80000, 0x0b605e44),
             Member::new(0x80000, 0x52291cd2),
         ],
-        other: &[
-            Member::new(0x10000, 0xb8367eb5),
+        sound: Member::new(0x10000, 0xb8367eb5),
+        samples: &[
             Member::new(0x20000, 0x375c66e7),
             Member::new(0x20000, 0x1ef137f9),
         ],
@@ -95,8 +96,8 @@ pub(super) const SETS: &[Set] = &[
             Member::new(0x80000, 0xc1befaa8),
             Member::new(0x80000, 0x0627c831),
         ],
-        other: &[
-            Member::new(0x10000, 0xa4823a1b),
+        sound: Member::new(0x10000, 0xa4823a1b),
+        samples: &[
             Member::new(0x20000, 0x7f162009),
             Member::new(0x20000, 0xbeade53f),
         ],

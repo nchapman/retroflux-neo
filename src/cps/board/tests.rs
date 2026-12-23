@@ -2,6 +2,10 @@ use super::*;
 use crate::cps::catalog::SETS;
 
 fn machine(index: usize) -> Boot {
+    with_audio(index, Default::default())
+}
+
+fn with_audio(index: usize, audio: crate::cps::sound::Roms) -> Boot {
     let set = &SETS[index];
     let mut words = vec![0; 0x100];
     words[..4].copy_from_slice(&[0x00ff, 0x1000, 0, 0x80]);
@@ -16,8 +20,31 @@ fn machine(index: usize) -> Boot {
         set: set.id,
         wiring: set.wiring,
         pixels: Vec::new(),
+        audio,
         words,
     })
+}
+
+#[test]
+fn frame_end_runs_the_sound_program_and_drains_the_sample_block() {
+    let mut samples = vec![0; 0x40000];
+    samples[8..14].copy_from_slice(&[0, 4, 0, 0, 4, 1]);
+    samples[0x400] = 0x7f;
+    let program = vec![
+        0x3a, 8, 0xf0, 0x32, 2, 0xf0, // copy the command to the OKI
+        0x3e, 0x10, 0x32, 2, 0xf0, // voice 0 at full volume
+        0x76,
+    ];
+    let mut board = with_audio(0, crate::cps::sound::Roms { program, samples });
+    board.bus.write8(0, 0x800181, 0x81);
+    let boundary = board.advance(Inputs::default()).unwrap();
+    assert!((67084..=67087).contains(&boundary.sound_cycles));
+    assert_eq!((boundary.sound_pc, boundary.sample_status), (11, 0));
+    assert_eq!(board.adpcm().len(), 805);
+    assert_eq!(&board.adpcm()[7..10], &[14, 36, 58]);
+    assert!(board.adpcm()[26..].iter().all(|&v| v == 0));
+    board.advance(Inputs::default()).unwrap();
+    assert!(board.adpcm().iter().all(|&v| v == 0));
 }
 
 #[test]
@@ -72,7 +99,7 @@ fn separate_rom_ram_graphics_and_output_lanes() {
     assert_eq!(&bus.ram[0xfffe..], &[0x67, 0x45]);
     bus.write16(123, 0x800380, 0x1234);
     bus.write16(456, 0x800188, 0x5633);
-    assert_eq!(bus.command, Some((123, 0x34)));
-    assert_eq!(bus.fade, 0x33);
+    assert_eq!(bus.sound.command(), Some((123, 0x34)));
+    assert_eq!(bus.sound.fade(), 0x33);
     assert_eq!(&bus.video.registers[0x80..0x82], &[0, 0x12]);
 }
