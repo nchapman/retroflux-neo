@@ -277,6 +277,13 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   consistent with both. The unit test compares checksums of generated
   register sequences against this build, not a recording. No observer
   binaries, traces or local build configuration are distributed.
+- `src/cps/eeprom.rs`: [FBNeo terms](../LICENSE-FBNeo), same revision.
+  Traced `cps2_eeprom_interface`, initialization and reset in
+  `capcom/cps_run.cpp`, pin mapping in `capcom/cps_rw.cpp` and the MAME-derived
+  serial device in `burn/devices/eeprom.cpp` and `eeprom.h` (no individual
+  author identified there). This configuration has exact command prefixes,
+  no write lock, no read delay and no sequential reads. Its disk image is
+  independent of the serial state.
 - `src/cps/qsound.rs`, `src/cps/qsound/`: DL-1425 sound diagnostic,
   [FBNeo terms](../LICENSE-FBNeo), same revision. See `capcom/qs_c.cpp`
   by superctr (Ian Karlsson), with thanks to Valley Bell. Followed

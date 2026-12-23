@@ -15,9 +15,10 @@ Don't wait for the whole collection before starting a board.
 | CPS-2 | Alien vs. Predator | Street Fighter Alpha 3 | [Z80 and QSound probes](PLAN.md#cps-2-qsound-probe); no boot yet |
 | CPS-3 | Red Earth | Street Fighter III: Third Strike | [PCM and video DMA probes](PLAN.md#cps-3-peripheral-probes); no boot yet |
 
-The CPS-2 and CPS-3 pairs matched the pinned arcade DAT by size and CRC in the
-ZIP directories, not by boot or replay. Before recording, confirm the
-driver, parent, BIOS and control layout. Inspect and replay the first game
+Both CPS-2 and CPS-3 pairs [boot reproducibly in FBNeo](PLAN.md#cps-2-and-cps-3-reference-baselines),
+not yet in Rust. Use empty save directories for each cold run: these
+games persist configuration outside libretro save RAM. Neither pair has
+a reviewed gameplay recording. Inspect and replay the first game
 before starting the second. Use distinct parent titles, not regional sets.
 When only one title is available, record the gap rather than filling it
 with a game from unrelated hardware. Broaden coverage later by board
