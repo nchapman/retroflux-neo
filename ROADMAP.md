@@ -24,6 +24,29 @@ When only one title is available, record the gap rather than filling it
 with a game from unrelated hardware. Broaden coverage later by board
 variant, timing, peripherals and features the first two games miss.
 
+## Gameplay recordings: five titles per system
+
+Record on the pinned FBNeo reference; Rust boot is not a prerequisite.
+Keep the first pairs above in order. These are distinct parent drivers in
+FBNeo `88e7f4a5`, not regional clones. The table tracks reviewed recordings,
+not acceptance or Rust parity. A driver in the queue does not authorize play.
+
+| System | Frozen diagnostics | Queue in play order |
+| --- | --- | --- |
+| MVS | `mslug`, `pbobblen` | `blazstar`, `wjammers`, `samsho2` |
+| CPS-1 | None | `ffight`, `sf2`, `ghouls`, `strider`, `1941` |
+| CPS-2 | None | `avsp`, `sfa3`, `19xx`, `spf2t`, `ddsom` |
+| CPS-3 | None | `redearth`, `sfiii3`, `jojo`, `jojoba`, `sfiii2` |
+
+Start with the [Final Fight pilot](suites/gameplay/presets/cps1.json).
+After approval, verify the isolated parent and reference pins, then watch for
+P1 hitting an enemy and advancing right. Inspect and watch the replay before
+starting another title. For each game, record an observed gameplay event
+and its one-based frame, freeze the inputs and reproduce them offline on
+video, audio, AV and system RAM. Link the evidence here before moving a
+title out of the queue. Retry menu-only runs in a fresh trial. Neither
+unattended boot traces nor repeat runs of one title fill another slot.
+
 ## Work plan
 
 1. **Here — MVS pilots.** The [Rust export](suites/gameplay/README.md#rust-candidate-replay)
