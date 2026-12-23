@@ -11,12 +11,13 @@ use retroflux_sdk::CoreError;
 use retroflux_state::{Reader, Writer};
 
 mod envelope;
+mod operator;
 mod pitch;
 #[cfg(test)]
 mod tests;
 
-use crate::yamaha::Wave;
 use envelope::Envelope;
+use operator::Wave;
 use pitch::{Lfo, Pitch};
 
 pub(super) struct Fm {
@@ -284,7 +285,7 @@ impl Channel {
             2 => am >> 1,
             _ => am,
         };
-        crate::yamaha::route(
+        operator::route(
             self.algorithm,
             self.feedback,
             &mut self.history,

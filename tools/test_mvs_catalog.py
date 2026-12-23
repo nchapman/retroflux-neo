@@ -11,27 +11,35 @@ class CartridgeTest(unittest.TestCase):
         self.chips = [(1, 0x100000, 1), (2, 0x20000, 2), (3, 0x100000, 3),
                       (3, 0x100000, 4), (4, 0x20000, 5), (5, 0x100000, 6)]
         self.bios = [{'name': 'board', 'merge': 'board'}]
-        self.row = dict(registration=dict(catalog.CALLBACKS, hardware=catalog.BASE,
-                                         players='2', flags='BDF_GAME_WORKING | BDF_CLONE'),
-                        video={'width': '304', 'height': '224'})
+        self.reg = dict(catalog.CALLBACKS, hardware=catalog.BASE, players='2',
+                        flags='BDF_GAME_WORKING | BDF_CLONE')
+        self.video = {'width': '304', 'height': '224'}
 
     def select(self):
         rom = [{'size': str(n), 'crc': f'{crc:08x}'} for _, n, crc in self.chips]
-        self.row['media'] = {'rom': rom + self.bios}
-        return catalog.select(self.row, self.chips, self.bios)
+        self.media = rom + self.bios
+        return catalog.select(self.reg, self.video, self.media, self.chips, self.bios)
 
     def test_full_clone_identifies_each_region(self):
         self.assertEqual(self.select(), ([(0x100000, 1)], (0x20000, 2),
                                          [(0x100000, 3), (0x100000, 4)],
                                          (0x20000, 5), [(0x100000, 6)]))
-        self.row['media']['rom'][0]['crc'] = 'ffffffff'
-        self.assertIsNone(catalog.select(self.row, self.chips, self.bios))
+        self.media[0]['crc'] = 'ffffffff'
+        self.assertIsNone(catalog.select(self.reg, self.video, self.media, self.chips, self.bios))
 
-    def test_catalog_inventory_reads_all_committed_program_identities(self):
-        path = catalog.arcade.ROOT / 'src/catalog/sets.rs'
-        keys = list(catalog.arcade.rust_entries(path.read_text(), 'mvs'))
-        self.assertEqual(len({name for name, _, _ in keys}), 130)
-        self.assertIn(('mslug', 0x200000, 0x08d8daa5), keys)
+    def test_literal_registration_ignores_bios_and_rejects_ambiguity(self):
+        text = '''struct BurnDriver Demo = {
+            "parent", NULL, NULL, NULL, "1994", "Title, // not a comment", NULL, "A", "B",
+            NULL, NULL, NULL, NULL, BDF_GAME_WORKING, 2, HARDWARE_A | HARDWARE_B, 0, 0,
+            NULL, RomInfo, RomName, NULL, NULL, NULL, NULL, Input, DIP,
+            Start, Exit, Frame, Draw, Scan, NULL, 256, 320, 240, 4, 3
+        };'''
+        board = text.replace('BDF_GAME_WORKING', 'BDF_BOARDROM')
+        record = catalog.registrations({'parent'}, board + text + text)['parent']
+        self.assertEqual(record['hardware'], 'HARDWARE_A | HARDWARE_B')
+        self.assertEqual((record['inputs'], record['init'], record['scan']), ('Input', 'Start', 'Scan'))
+        with self.assertRaisesRegex(ValueError, 'ambiguous'):
+            catalog.registrations({'parent'}, text + text.replace('Start', 'OtherStart'))
 
     def test_reject_unsafe_lengths_and_counts(self):
         for index, size in [(0, 0), (0, 0x900040), (1, 64), (2, 65), (4, 64),
@@ -48,10 +56,10 @@ class CartridgeTest(unittest.TestCase):
         for key, value in [('hardware', catalog.BASE + ' | OTHER'), ('inputs', 'Analog'),
                            ('dips', 'Home'), ('init', 'OtherInit'), ('players', '4')]:
             with self.subTest(field=key):
-                previous = self.row['registration'][key]
-                self.row['registration'][key] = value
+                previous = self.reg[key]
+                self.reg[key] = value
                 self.assertIsNone(self.select())
-                self.row['registration'][key] = previous
+                self.reg[key] = previous
 
     def test_reject_unmatched_pair_and_overlapping_sample_sockets(self):
         self.chips.append((5, 0x200000, 7))

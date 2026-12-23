@@ -51,7 +51,7 @@ fn crc_check_covers_discarded_streams_not_just_the_program() {
     let offset = bytes.windows(3).position(|w| w == b"abc").unwrap();
     bytes[offset] ^= 1;
     let mut archive = Archive::open(&bytes).unwrap();
-    assert!(archive.contains(EXTRA));
+    assert!(archive.members().contains(&EXTRA));
     assert!(archive.program(PROGRAM, &[EXTRA], true).is_err());
 }
 

@@ -14,6 +14,7 @@ use retroflux_state::{Reader, Writer};
 
 mod adpcm;
 mod fm;
+mod interpolation;
 mod psg;
 mod stream;
 

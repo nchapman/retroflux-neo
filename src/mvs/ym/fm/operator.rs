@@ -8,13 +8,13 @@
 
 /// Quarter-wave log attenuation and one octave of linear amplitudes. Only
 /// initialization uses floating point; sign and octave are applied separately.
-pub(crate) struct Wave {
+pub(super) struct Wave {
     log_sine: [i32; 256],
     linear: [i32; 256],
 }
 
 impl Wave {
-    pub(crate) fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             log_sine: std::array::from_fn(|i| {
                 let angle = (i as f64 + 0.5) * std::f64::consts::TAU / 1024.0;
@@ -27,7 +27,7 @@ impl Wave {
         }
     }
 
-    pub(crate) fn sample(&self, pos: usize, attenuation: i32) -> i32 {
+    pub(super) fn sample(&self, pos: usize, attenuation: i32) -> i32 {
         let index = if pos & 256 == 0 { pos } else { !pos } & 255;
         let level = self.log_sine[index] + 4 * attenuation;
         let magnitude = self.linear[level as usize & 255] >> (level >> 8);
@@ -39,9 +39,9 @@ impl Wave {
     }
 }
 
-// The two chips wire their four operators identically. Address slots by physical
+// Address the YM2610 operators by physical
 // register order (M1, M2, C1, C2 indices), with phase offsets in sine-table units.
-pub(crate) fn route(
+pub(super) fn route(
     algorithm: u8,
     feedback: u8,
     history: &mut [i32; 2],
@@ -91,7 +91,7 @@ pub(crate) fn route(
 }
 
 /// None means the divider didn't fire; a zero step still tests transitions.
-pub(crate) fn increment(rate: u8, tick: u32, attacking: bool, immediate: bool) -> Option<i32> {
+pub(super) fn increment(rate: u8, tick: u32, attacking: bool) -> Option<i32> {
     if rate == 0 {
         return Some(0);
     }
@@ -103,7 +103,7 @@ pub(crate) fn increment(rate: u8, tick: u32, attacking: bool, immediate: bool) -
     }
     let octave = rate / 4;
     let shift = 11_u8.saturating_sub(octave);
-    if !immediate && tick & ((1 << shift) - 1) != 0 {
+    if tick & ((1 << shift) - 1) != 0 {
         return None;
     }
     let cycle = tick >> shift & 7;
@@ -142,7 +142,7 @@ const DETUNE: [i32; 37] = {
     levels
 };
 
-pub(crate) fn detune(code: u8, setting: u8) -> i32 {
+pub(super) fn detune(code: u8, setting: u8) -> i32 {
     // An octave every eight key codes, with the three curves separated
     // by one octave and half an octave. Clamp before applying the offset.
     let origin = match setting & 3 {

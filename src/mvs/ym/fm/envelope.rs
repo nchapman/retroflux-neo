@@ -175,7 +175,7 @@ impl Envelope {
         let mut flip = 0;
         if self.stage != Stage::Off {
             let rate = self.effective[self.stage as usize];
-            let step = crate::yamaha::increment(rate, tick, self.stage == Stage::Attack, false);
+            let step = super::operator::increment(rate, tick, self.stage == Stage::Attack);
             match self.stage {
                 Stage::Attack => {
                     if let Some(step) = step {

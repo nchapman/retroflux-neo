@@ -2,14 +2,13 @@
 
 Port the pinned FBNeo MVS implementation to idiomatic Rust. Read the
 [plan](PLAN.md), [roadmap](ROADMAP.md), [machine boundaries](docs/architecture.md)
-and [source and license notes](docs/reference.md). Other arcade boards and
-their registered diagnostics are historical, not development targets.
+and [source and license notes](docs/reference.md).
 
 ## Commands
 
 - `mise run check` runs ROM-free checks. See [quality](docs/quality.md)
   for benchmarks and profiling.
-- `mise run lab -- suite list` includes non-MVS history. Build with
+- `mise run lab -- suite list` lists frozen routes. Build with
   `mise run build:export`, review `retroflux.local.toml`, then use the
   [five named MVS suites](docs/lab-diagnostics.md). For one case:
   `mise run lab -- --local retroflux.local.toml suite run --suite mvs-pilot-04 --case mslug-mission1`.

@@ -5,15 +5,41 @@ import argparse
 from pathlib import Path
 import re
 
-import arcade_inventory as arcade
+import mvs_inventory as inventory
 
 
-SOURCE = 'neogeo/d_neogeo.cpp'
 BASE = 'HARDWARE_PREFIX_CARTRIDGE | HARDWARE_SNK_NEOGEO'
 PLACEMENTS = {BASE: 'Linear', BASE + ' | HARDWARE_SNK_SWAPP': 'ExchangeHalves'}
 CALLBACKS = dict(init='NeoInit', exit='NeoExit', frame='NeoFrame', redraw='NeoRender',
                  scan='NeoScan', inputs='neogeoInputInfo', dips='neogeoDIPInfo')
 FLAGS = {'BDF_GAME_WORKING', 'BDF_CLONE', 'BDF_HISCORE_SUPPORTED'}
+
+
+# Field offsets follow src/burn/burnint.h at PIN.
+FIELDS = ('flags players hardware genre family zip rom_info rom_name disk_info disk_name '
+          'sample_info sample_name inputs dips init exit frame redraw scan').split()
+
+
+def registrations(games, text):
+    records = {}
+    # Isolate literal BurnDriver initializers. Protect quoted commas and
+    # comment markers in titles, and do not treat debug/excluded sets as live.
+    token = r'"(?:\\.|[^"\\])*"'
+    text = re.sub(token + r'|//[^\n]*|/\*.*?\*/',
+                  lambda m: m[0] if m[0].startswith('"') else ' ', text, flags=re.S)
+    pattern = r'\bstruct\s+BurnDriver\s+(\w+)\s*=\s*\{\s*"([^"\n]+)"\s*,(.*?)\}\s*;'
+    for symbol, name, body in re.findall(pattern, text, re.S):
+        fields = [v.strip() for v in re.sub(token, 'STRING', body).rstrip().rstrip(',').split(',')]
+        if len(fields) != 37 or '#' in body:
+            continue
+        # BIOS and multi-slot system registrations can share a name.
+        if name not in games or 'BDF_BOARDROM' in fields[12]:
+            continue
+        record = dict(symbol=symbol, **dict(zip(FIELDS, fields[12:31], strict=True)))
+        if name in records and records[name] != record:
+            raise ValueError(f'ambiguous registration for {name}')
+        records[name] = record
+    return records
 
 
 def sockets(source):
@@ -30,18 +56,15 @@ def sockets(source):
                                    for size, crc, role in chip.findall(body)]
 
 
-def select(row, chips, bios):
-    reg = row['registration']
+def select(reg, video, media, chips, bios):
     flags = {flag.strip() for flag in reg['flags'].split('|')}
     if not (reg['hardware'] in PLACEMENTS and CALLBACKS.items() <= reg.items()
             and 'BDF_GAME_WORKING' in flags and flags <= FLAGS and reg['players'] == '2'):
         return None
-    video = row['video']
     if video['width'] not in ('304', '320') or video['height'] != '224':
         return None
     # The DAT includes BIOS dependencies after the cartridge. A clone needs
     # its own complete, non-merged archive including shared parent members.
-    media = row['media']['rom']
     if not chips or media[len(chips):] != bios:
         return None
     if [(str(n), f'{crc:08x}') for _, n, crc in chips] != [
@@ -64,28 +87,31 @@ def select(row, chips, bios):
 
 
 def generate(source):
-    result = arcade.inventory(*arcade.upstream(source), [])
-    _, text = next(arcade.driver_sources(source, [SOURCE]))
-    arcade.attach_sources(result, [(SOURCE, text)])
-    rows = [row for row in result['entries'] if row['sourcefile'] == SOURCE]
-    bios = [dict(m, merge=m['name']) for m in next(row['media']['rom'] for row in rows
-                                                  if row['name'] == 'neogeo')]
+    dat, driver = inventory.upstream(source, 'src/burn/drv/' + inventory.SOURCE)
+    games = inventory.games(dat)
+    text = driver.decode('utf-8')
+    records = registrations(games, text)
+    bios = [dict(m.attrib, merge=m.attrib['name']) for m in games['neogeo'].findall('rom')]
     layouts = dict(sockets(text))
-    yield '// Socket identities from FBNeo 88e7f4a5. See docs/reference.md and tools/mvs_catalog.py.'
+    yield f'// Socket identities from FBNeo {inventory.PIN[:8]}. See docs/reference.md and tools/mvs_catalog.py.'
     yield 'use super::{Member, Placement, Set};'
     yield ''
     yield '#[rustfmt::skip]'
     yield 'pub(super) const SETS: &[Set] = &['
-    for row in rows:
-        reg = row['registration']
-        layout = select(row, layouts.get(reg['rom_info']), bios)
+    for name, game in sorted(games.items()):
+        if game.get('isbios') == 'yes':
+            continue
+        reg = records[name]
+        video = game.find('video').attrib
+        media = [m.attrib for m in game.findall('rom')]
+        layout = select(reg, video, media, layouts.get(reg['rom_info']), bios)
         if layout is None:
             continue
         p, s, c, m, v = layout
         yield '    Set {'
-        yield f'        id: "{row["name"]}",'
+        yield f'        id: "{name}",'
         yield f'        placement: Placement::{PLACEMENTS[reg["hardware"]]},'
-        yield f'        width: {row["video"]["width"]},'
+        yield f'        width: {video["width"]},'
         for key, members in [('program', p), ('fixed', s), ('sprites', c), ('sound', m), ('samples', v)]:
             if isinstance(members, list):
                 value = '&[' + ', '.join(member(*socket) for socket in members) + ']'

@@ -2,7 +2,7 @@
 //! burn/{burn.cpp,burn_sound.cpp,burn_sound.h,snd/burn_ym2610.cpp},
 //! drv/neogeo/neo_run.cpp, burner/libretro/libretro.cpp. See docs/reference.md.
 
-use crate::audio::interpolate;
+use super::interpolation::interpolate;
 use retroflux_dsp::floor_pcm;
 use retroflux_sdk::CoreError;
 use retroflux_state::{Reader, Writer};

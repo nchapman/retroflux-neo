@@ -27,18 +27,9 @@ To reproduce, set `FBNEO_REPO` to a checkout of the [pinned source](reference.md
 No game files or firmware are required.
 
 ```sh
-python3 -B tools/test_mvs_catalog.py
+python3 -B -m unittest discover -s tools -p 'test_mvs_*.py'
+python3 -B tools/mvs_inventory.py --source "$FBNEO_REPO"
 python3 -B tools/mvs_catalog.py --source "$FBNEO_REPO" | cmp - src/catalog/sets.rs
-mkdir -p target
-python3 -B tools/arcade_inventory.py --source "$FBNEO_REPO" --json > target/inventory.json
-python3 - <<'PY'
-from collections import Counter
-import json
-with open("target/inventory.json") as report:
-    entries = json.load(report)["entries"]
-print(Counter((row["kind"], row["rust_catalog"]) for row in entries
-              if row["family"] == "Neo Geo MVS" and row["kind"] != "bios"))
-PY
 ```
 
 ## Power-on contract

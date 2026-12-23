@@ -16,8 +16,8 @@ system RAM. These are diagnostic results, not an acceptance run.
 The second entry in each manifest pins the original lock by SHA-256.
 See the [first two reviews](../suites/gameplay/README.md#frozen-private-diagnostic)
 and [event ledger](../suites/gameplay/diagnostics/frozen.md#reviewed-routes).
-The ledger and Lab registry retain 15 other arcade trials. Select MVS by
-suite name; `--group diagnostics` and `--all` are broader than this target.
+Use `--group diagnostics` for the complete set or `--suite mvs-pilot-04`
+for Metal Slug alone.
 
 ## Public checks
 
@@ -37,18 +37,15 @@ overrides it. For offline work, cache the pinned release first.
 Copy `retroflux.local.example.toml` to `retroflux.local.toml` and review
 every path. Loading a core executes native code. Use only trusted libraries,
 authorized original trial trees, the [verification build](reference.md#private-verification-build)
-and pinned firmware. Build the candidate at the configured path. The group
-doctor checks the entire historical registry; for an MVS-only workspace
-use the individual suite runs below, which validate their own pins.
+and pinned firmware. Build the candidate at the configured path. The local
+doctor checks the five trial trees and pins before loading either core.
 
 ```sh
 unset RETROFLUX_LAB
 export CARGO_NET_OFFLINE=true
-mise run build:export || exit 1
-for suite in mvs-pilot-04 puzzle-pilot-01 wjammers-pilot-01 samsho2-pilot-01 blazstar-pilot-02
-do
-  sh tools/lab.sh --local retroflux.local.toml suite run --suite "$suite" || exit $?
-done
+mise run build:export &&
+  sh tools/lab.sh --local retroflux.local.toml doctor --group diagnostics &&
+  sh tools/lab.sh --local retroflux.local.toml suite run --group diagnostics
 ```
 
 No player or prior save is needed. Each plan supplies
@@ -56,7 +53,7 @@ No player or prior save is needed. Each plan supplies
 reference side. Do not regenerate missing inputs. Append `--json` to a
 single run for a private report. Check the final frame against the table.
 Exit codes: 0 matched, 1 differing, 2 blocked. Count unrun cases as blocked
-if the loop stops early. Report the first differing channel and step.
+if the run stops early. Report the first differing channel and step.
 
 ## Lifecycle evidence
 

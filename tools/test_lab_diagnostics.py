@@ -19,29 +19,30 @@ def reviewed_trials():
     runbook = (GAMEPLAY / 'README.md').read_text()
     mslug, puzzle = re.findall(r'Lock (?:file|SHA-256): `([a-f0-9]{64})`', runbook)
     trials = {
-        'mvs-pilot-04': ('mvs', 'mslug', mslug),
-        'puzzle-pilot-01': ('mvs', 'pbobblen', puzzle),
+        'mvs-pilot-04': ('mslug', mslug),
+        'puzzle-pilot-01': ('pbobblen', puzzle),
     }
     review = (GAMEPLAY / 'diagnostics/frozen.md').read_text()
     hashes = dict(re.findall(r'\| `(\w+)` \| `([a-f0-9]{64})` \|', review))
-    for board, name in re.findall(r'\| (MVS|CPS-\d) \| `([\w-]+)` \|', review):
+    for name in re.findall(r'\| `([\w-]+-pilot-\d+)` \|', review):
         parent = name.split('-')[0]
-        trials[name] = (board.lower().replace('-', ''), parent, hashes[parent])
+        trials[name] = (parent, hashes[parent])
     return trials
 
 
 class DiagnosticsTest(unittest.TestCase):
     def test_reviewed_lock_belongs_to_named_trial(self):
         trials = reviewed_trials()
-        self.assertEqual(len(trials), 20)
+        self.assertEqual(len(trials), 5)
+        self.assertEqual(set(PROJECT['modes']), {'mvs'})
         self.assertEqual(set(PROJECT['suites']), set(trials))
         self.assertEqual(PROJECT['project']['workspace'], '.retroflux')
-        for name, (mode, parent, digest) in trials.items():
+        for name, (parent, digest) in trials.items():
             with self.subTest(name=name):
                 suite = PROJECT['suites'][name]
                 self.assertEqual(suite['group'], 'diagnostics')
                 self.assertEqual(suite.get('kind', 'frozen'), 'frozen')
-                self.assertEqual(suite['mode'], mode)
+                self.assertEqual(suite['mode'], 'mvs')
                 self.assertEqual(suite['workspace'], f'trials/{name}')
                 stem = f'suites/gameplay/diagnostics/{name}'
                 self.assertEqual(suite['plan'], stem + '.json')
@@ -57,17 +58,14 @@ class DiagnosticsTest(unittest.TestCase):
                 self.assertEqual(case['compare'], 'video,audio,av,system')
 
     def test_replay_profiles(self):
+        profile = json.loads((GAMEPLAY / 'presets/mvs.json').read_bytes())
+        self.assertEqual(PROJECT['modes']['mvs']['candidate_options'],
+                         ['retroflux_neo_clock=verification'])
         for name, suite in PROJECT['suites'].items():
             with self.subTest(name=name):
-                mvs = suite['mode'] == 'mvs'
-                preset = 'mvs.json' if mvs else 'cps1.json'
-                profile = json.loads((GAMEPLAY / 'presets' / preset).read_bytes())
                 plan = json.loads((ROOT / suite['plan']).read_bytes())
                 self.assertEqual(plan['reference_options'], profile['reference_options'])
-                self.assertEqual(plan.get('firmware'), profile.get('firmware'))
-                mode = PROJECT['modes'][suite['mode']]
-                self.assertEqual(mode.get('candidate_options', []),
-                                 ['retroflux_neo_clock=verification'] if mvs else [])
+                self.assertEqual(plan['firmware'], profile['firmware'])
 
 
 if __name__ == '__main__':

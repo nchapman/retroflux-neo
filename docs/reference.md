@@ -1,8 +1,7 @@
 # Neo Geo MVS reference and rights review
 
 Start with the [MVS source map](#source-map-paths-under-src) and
-[device provenance](#board-diagnostic-provenance). Notices for historical
-boards remain applicable to their code; they do not define project scope.
+[device provenance](#board-diagnostic-provenance).
 
 Read directly from a temporary checkout of
 [libretro/FBNeo at 88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab](https://github.com/libretro/FBNeo/tree/88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab).
@@ -177,7 +176,7 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   and factual cartridge socket sizes, roles and CRCs from `d_neogeo.cpp`.
   [Generation](mvs.md#cartridge-coverage) cross-checks
   the DAT and registration flags at the same pin. No ROM bytes included.
-- `src/arcade.rs`: SDK and export startup, Classic pad wiring and opposing
+- `src/adapter.rs`: SDK and export startup, Classic pad wiring and opposing
   directions from `retro_input.cpp`, `retro_common.cpp`, `devices/joyprocess.h`
   and `neo_run.cpp`. Timing and startup video behavior from `libretro.cpp`.
   Ordinary sessions initialize from UTC rather than FBNeo's local time.
@@ -188,7 +187,7 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   synchronization can fire a timer against the previous frame's cycle count
   (`timer.cpp`: `BurnTimerEndFrame`, `BurnTimerUpdate`). `BurnYM2610Reset`
   doesn't discard the resulting samples in the wrapper.
-- `src/arcade/snapshot.rs` and device codecs: original Rust frame-boundary
+- `src/adapter/snapshot.rs` and device codecs: original Rust frame-boundary
   format. Checked the inventory of volatile state against `NeoScan` in
   `neo_run.cpp` and `BurnYM2610Scan` in `burn_ym2610.cpp`. The SDK separates
   battery storage from volatile snapshots. Neither FBNeo nor older synthetic
@@ -240,222 +239,25 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   resistor library imported. Both pilots enable `fbneo-allow-depth-32`
   (`burner/libretro/retro_common.cpp`, `libretro.cpp`).
 
-### Historical Capcom components
-
-- `src/cps.rs`, `src/cps/`: CPS-1 parent and revision listings and lane placement
-  from `capcom/d_cps1.cpp` and `cps_config.cpp`; read/fetch aperture from
-  `cps_mem.cpp`, `cps_run.cpp`, `burn/load.cpp` and `cpu/m68000_intf.cpp`.
-  The original pair uses `DrvInit`, not the raster path. `CpsInit` in `cps.cpp`
-  truncates 10 MHz at 59.63 Hz to 167,700 cycles. `Cps1Frame` asserts a
-  held IRQ2 and runs four slices with instruction overshoot carried forward.
-  `cpu/m68k/m68kcpu.c` and `m68k_in.c` account for STOP and self-branches
-  against the current slice, not the one-cycle MVS dispatch budget.
-  Port mirrors, cabinet bits and defaults follow `cps_rw.cpp` and the parent
-  input/DIP lists. `burner/libretro/retro_memory.cpp` selects `CpsRamFF`.
-  `src/arcade.rs` follows `retro_input.cpp` (Classic, including the
-  six-button layout), `libretro.cpp` (`retro_reset`, `ForceFrameStep`,
-  `retro_get_system_av_info`) and `burn.cpp` (`BurnDrvGetFullSize`,
-  `BurnDrvGetAspect`).
-  `DrvReset` in `cps_run.cpp` preserves RAM, sound devices and the Z80
-  carry from `ps.cpp`, clearing the 68000 carry. The Rust snapshot format
-  is local to the two adapters, not FBNeo scan data.
-- `src/cps/video.rs`: FBNeo's Capcom driver at the revision above, under
-  the same [FBNeo terms](../LICENSE-FBNeo). Followed `CpsLoadTiles` in
-  `cps.cpp`, `CpsLoadStars` and the star planes in `cps_draw.cpp`. Followed
-  S224B, STF29, DM620, ST24M1 and YI24B in `cps_config.cpp`, the palette
-  strobe in `cps_rw.cpp`, `GetPalette` in `cps.h` and `cps_pal.cpp`.
-  `SetCpsBId` configures board ID, layer enables, priority, star and palette
-  ports independently of the graphics mapper. The two six-button harnesses
-  use `Sf2InputList` and `Sf2ueInputList` in `d_cps1.cpp` and active-low
-  reads at offsets `0x177` and `0x1fd` in `cps_rw.cpp`.
-  Traced layer and object order through `cps_draw.cpp`, `cps_obj.cpp`,
-  `cps_scr.cpp`, `cpsr.cpp`, `cpsrd.cpp`, `cpst.cpp` and `ctv_do.h`.
-  Rust uses raw pen indices (15 transparent) and clipped scanline spans
-  rather than inverted packed pixels and generated drawing functions.
-- `src/cps/video/cps2.rs` and `src/cps/video/cps2/`: same FBNeo license,
-  authors and revision as above. The [device media](capcom-baselines.md#capcom-device-media)
-  loader joins the five reviewed graphics and sound layouts using
-  `CpsGetROMs` and device identities from `d_cps2.cpp`. Graphics use
-  nonlinear bank placement from `Cps2LoadTiles` and `Cps2LoadOne` in
-  `cps.cpp`. Traced `CPS_B_21_DEF` in `cps_config.cpp`, the register
-  snapshots in `cps_run.cpp`, `Cps2Layers` in `cps_draw.cpp` and
-  `CpsObjGet` / `Cps2ObjDraw` in `cps_obj.cpp`, with the scroll, tile
-  and palette paths above. Rust resolves object order into a per-pixel
-  priority plane before compositing the scrolls rather than interleaving
-  sprite batches through a Z buffer. See the [video probe](cps2.md#cps-2-video-probe).
-- `src/cps/video/cps2/controller.rs`: same [FBNeo terms](../LICENSE-FBNeo)
-  and pin. Traced `CpsRunRasterFrame`, `CpsRasterRead`, `CpsRasterWrite`,
-  `CpsRasterReset` and the frame register latches in `capcom/cps_run.cpp`.
-  Byte strobes and low-byte read latching follow `cps_rw.cpp`. Object
-  windows follow `CpsDoMapObjectBanks` and `CpsObjWindowWriteByte` in
-  `cps_mem.cpp`. Only the two reachable 8 KiB banks are stored.
-- `src/cps/sound.rs`, `src/cps/sound/`: standard CPS-1 sound path,
-  not QSound. Followed `capcom/ps.cpp`, `ps_z.cpp`, `ps_m.cpp` and
-  `cps_rw.cpp` for the 4 MHz Z80, bank window, command/fade synchronization
-  and end-of-frame mixer. Timer behavior from `burn/timer.cpp` and
-  `burn/snd/ym2151.c` (Jarek Burczynski); four-channel ADPCM, sample
-  commands and interpolation from `burn/snd/msm6295.cpp` (Jan Klaassen),
-  under the FBNeo terms above. YM2151 synthesis and CSM follow
-  `ym2151.c`, `ym2151.h` (© 1997–2002 Jarek Burczynski, optimization
-  ideas by Tatsuyuki Satoh), `burn_ym2151.cpp` and `BurnSynchroniseStream`
-  in `burn.cpp`. `BurnTimerUpdate` schedules up to the rounded-up cycle
-  but collects all expiries through its last tick, including a second
-  fractional deadline. No upstream DSP code imported. `src/yamaha.rs` factors
-  out the Rust YM2610 sine, routing, rate and detune math.
-- `src/cps/sound/opm/measurements.rs`: device calibration, not game data.
-  An isolated observer build at the same revision swept key codes and
-  fractions at octave 2, multiplier 1, both detunes off, at 3,579,540 Hz
-  and 55,930 samples/s. Group the phase deltas in 1/64-semitone steps
-  around 48 anchors. For the periodic random LFO, observe both modulation
-  outputs at maximum depths at each phase and choose the lowest level
-  consistent with both. The unit test compares checksums of generated
-  register sequences against this build, not a recording. No observer
-  binaries, traces or local build configuration are distributed.
-- `src/cps/raster_board.rs`: [FBNeo terms](../LICENSE-FBNeo), same pin.
-  Reuses the Rust 68000 and Z80 ports above. Followed `CpsRunInit`,
-  `DrvReset` and `Cps2Frame` in `capcom/cps_run.cpp` for initial routes,
-  gain timing, interrupts and CPU carry. See `cps_mem.cpp` for RAM and
-  shared ports, `cps_rw.cpp` for active-low cabinet reads, EEPROM and
-  sound CPU reset strobes, `d_cps2.cpp` for the two harnesses and
-  `cpu/m68000_intf.h` for word access order. Only generated programs in
-  the [board comparison](cps2.md#cps-2-dual-cpu-board-diagnostic).
-- `src/cps/eeprom.rs`: [FBNeo terms](../LICENSE-FBNeo), same revision.
-  Traced `cps2_eeprom_interface`, initialization and reset in
-  `capcom/cps_run.cpp`, pin mapping in `capcom/cps_rw.cpp` and the MAME-derived
-  serial device in `burn/devices/eeprom.cpp` and `eeprom.h` (no individual
-  author identified there). This configuration has exact command prefixes,
-  no write lock, no read delay and no sequential reads. Its disk image is
-  independent of the serial state.
-- `src/cps/qsound.rs`, `src/cps/qsound/`: DL-1425 sound diagnostic,
-  [FBNeo terms](../LICENSE-FBNeo), same revision. See `capcom/qs_c.cpp`
-  by superctr (Ian Karlsson), with thanks to Valley Bell. Followed
-  `qs.cpp`, `qs_z.cpp`, `cps.cpp` and `cps_run.cpp` for command timing,
-  sample budget and route gains, `burner/libretro/retro_common.cpp` for
-  the four-point default, and `burn/burn_sound.cpp` and `burn_sound.h`
-  for fixed-point interpolation. See the [shared audio path](#four-point-audio).
-  Standalone sound probes use unity gain. The integrated board test
-  includes the initial boost at startup.
-  For the Z80 board see `qs_z.cpp`, `qs.cpp`, `cps_mem.cpp`,
-  `burn/timer.cpp` and `cpu/z80_intf.cpp`: held 252 Hz interrupts,
-  bank and fetch maps, shared RAM synchronization and warm reset timing.
-  Same Rust Z80 port as MVS with separate instruction-stream reads and
-  interrupt acknowledgement. Sound member sizes, CRCs and ordering:
-  `AvspRomDesc` and `Sfa3RomDesc` in `capcom/d_cps2.cpp`, default
-  `Cps2Init` → `CpsGetROMs` in `capcom/cps.cpp`. No game bytes included.
-- `src/cps/qsound/calibration.rs`: measurements of the pinned DSP,
-  not game data. Use an isolated device with one constant 0x40 PCM byte
-  and gain 0x4000. Sweep pan from 0x110 to 0x160; observe the left dry
-  delay input and wet filter input after the first normal tick. Mirror
-  positions for the right side. For the filters, refresh the 95-tap path,
-  flush with zeros, send a unit impulse followed by 94 zeros and divide
-  the accumulator output by four. Measure five presets starting at
-  0xd53 spaced by 95, then the overlapping window at 0xf2e, 0xf8d and
-  0xfa0. Keep responses in playback order; only two regions of the
-  overlapping window are nonzero. Compare the [separate register probe](cps2.md#cps-2-qsound-probe)
-  against the unmodified device object. No upstream source or binary
-  linked into the Rust candidate.
-- `src/cps3/sh2.rs` and `src/cps3/sh2/`: Rust instruction port of Juergen Buchmueller's
-  portable SH-2 core, Finalburn Alpha port by OopsWare, at
-  [the pinned revision](https://github.com/libretro/FBNeo/blob/88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab/src/cpu/sh2/sh2.cpp).
-  Retained the [full component notice and change declaration](../src/cps3/sh2.rs).
-  Non-commercial only; credit the author, retain notices, mark modifications
-  and contact the author about commercial use. Traced reset, `Sh2Run`,
-  `sh2_opid`, integer, MAC and transfer handlers, delay slots, `Sh2GetPC`,
-  `CHECK_PENDING_IRQ`,
-  `sh2_exception`, external line handling, clock carry and stop requests.
-  [On-chip timers, arbitration and DMAC](../src/cps3/sh2/on_chip.rs)
-  follow `Sh2InnerRead*`/`Sh2InnerWrite*`, `sh2_internal_r/w`,
-  `sh2_timer_*`, `sh2_wdt_sync`, `sh2_recalc_irq`, `sh2_dmac_unit`,
-  `sh2_dmac_callback` and the `Sh2Run` event order. See `src/cpu/sh2_intf.h`
-  for level and pulse DREQ inputs. The Rust module retains the component
-  notice and marks the port; see the [generated trace](cps3.md#cps-3-sh-2-board-comparison).
-  No upstream instruction source or generated dispatch tables imported.
-  This is a Neo-local diagnostic, not a general processor in the SDK.
-- `src/cps3/media.rs`: graphics and sound SIMM sizes and CRCs checked
-  against `cps3/d_cps3.cpp` and the arcade DAT for the five reviewed layouts.
-  Followed the paired `RomUser` loads in `cps3run.cpp` at the same revision
-  and under the same terms. Device-only ZIP limit: 81 MiB (forty 2 MiB
-  SIMMs plus firmware and directory). No change to the host's 64 MiB limit.
-- `src/cps3/board.rs`: [FBNeo terms](../LICENSE-FBNeo), same pin.
-  See `CPU_RUN_SYNCINT` in `burn.h`, `cps3Frame`, `cps3WriteWord`
-  and SH-2 mapping in `cps3/cps3run.cpp` for frame deadlines, interrupts,
-  palette DMA and mixed byte/word/longword access. Only the
-  [generated test board](cps3.md#cps-3-sh-2-board-comparison) uses this bus.
-- `src/cps3.rs`, `src/cps3/`: [FBNeo terms](../LICENSE-FBNeo),
-  same pinned revision. The CPS-3 sound device follows Philip Bennett's
-  `cps3/cps3snd.cpp`. For character and palette DMA, register mapping,
-  reset and interrupt timing, traced `cps3/cps3run.cpp` (David Haywood
-  with Tomasz Slanina and ElSemi, FBA port by OopsWare, fixes by MetalliC).
-  For [video](cps3.md#cps-3-display-comparison), followed the
-  `cps3WriteWord` list strobe, `DrvCps3Draw`, the tilemap strip routine
-  and the three `cps3_drawgfxzoom_*` paths in the same driver. See
-  `cps3Scan` for the live and buffered regions. Both parent entries in
-  `cps3/d_cps3.cpp` specify 16-bit output.
-  For [cabinet and configuration](cps3.md#cps-3-cabinet-and-configuration),
-  traced `cps3InputList` and the region DIP tables, `cps3Frame`,
-  `cps3ReadWord`, `cps3WriteWord`, reset and `cps3Scan` in those drivers.
-  Followed the raw image through `burner/nvram.cpp` and the libretro
-  load, reset and unload paths. No compressed or headered saves tested.
-  See `BurnSetRefreshRate` in `burn.cpp`, and `AudioBufferInit` and
-  `HighCol16` in `burner/libretro/libretro.cpp`. Rust stores character
-  bytes and palette words in guest order rather than the host's native
-  longword layout. Only the [device tests](cps3.md#cps-3-peripheral-probes)
-  use results from isolated reference calls. No game samples, images,
-  program data or reference emulator code included.
-- `src/media.rs`: ZIP reading via the MIT-licensed Rust `zip` crate.
-  No FBNeo archive library, source tree or binary is linked. No upstream
-  source modifications for this diagnostic. Review notices anew before
-  extracting code or distributing builds.
+The YM2610 operator math in `src/mvs/ym/fm/operator.rs` covers the sine
+table, routing, rate and detune. Its source review also included
+`burn/snd/ym2151.c` (© 1997–2002 Jarek Burczynski, optimization ideas
+by Tatsuyuki Satoh). Retain the file-specific notices.
 
 ### Four-point audio
 
-[The stereo interpolator](../src/audio.rs) follows Team FB Neo and
+[The stereo interpolator](../src/mvs/ym/interpolation.rs) follows Team FB Neo and
 contributors' `src/burn/burn_sound.cpp` and `burn_sound.h` at the pin above.
 The verification build's `burn_sound.o` produced identical tables in two
 fresh processes. To reproduce the test digest, call `cmc_4p_Precalc()` and
 hash the 4,096 rows of `Precalc` in order, four little-endian signed 16-bit
 coefficients each, with BLAKE3. The Rust test stores only the digest.
 
-Compare `snd/burn_ym2610.cpp`, `snd/burn_ym2151.cpp` and
-`drv/capcom/qs_c.cpp`: Q14 division truncates toward zero, so an arithmetic
-shift changes negative samples. Keep the result wide through route gain.
-MVS applies PSG gain before interpolation; CPS-1 applies FM gain afterward;
-QSound retains its own DSP tick and history. Use `retroflux-dsp`'s
-`floor_pcm::<0>` for signed saturation at the existing clip points, and
-`floor_pcm::<8>` for the signed shift and clip in the CPS-1 MSM6295 output
-path (`snd/msm6295.cpp`). No generic queue replaces the chips' indexed tap
-windows or overshoot stored across frames.
-
-### Standard Namco maze hardware
-
-- At the pin above, `src/burn/drv/pre90s/d_pacman.cpp` (MAME work by Nicola
-  Salmoria and others): `pacman_load`, `DrvDoReset`, `DrvFrame`, `DrvDraw`
-  and `DrvScan`. The fixed-ROM maps are `StandardMap` (`puckmanInit`),
-  `WoodpekMap` (`lizwizInit`) and `MspacmanbMap` (`mspacmanbInit`).
-  These last two map separate ROM at 8000–bfff; direct reads and fetches
-  on the fixed daughterboard bypass the bank handler and its write handler
-  ignores the 5001 mute latch. `DrvInputList` and `lizwizInputList` determine
-  coin, service, tilt and fire lines; Classic B drives fire 1. Service and
-  tilt remain board-level contacts, not mapped host shortcuts.
-  The Z80 receives the output-port
-  vector on IRQ acknowledge (one-byte IM0 and IM2); IM1 still uses RST 38.
-- `devices/joyprocess.cpp` (dink and iq_132), `snd/namco_snd.cpp`
-  (Nicola Salmoria and Aaron Giles) and `tiles_generic.cpp` under
-  `src/burn`: four-way gate, buffered three-voice WSG, PROM colours,
-  sprite priority and clipping. Attribution and terms in `src/pac.rs`,
-  `src/z80.rs` and the license files above. No reference code imported.
-- `src/pac/trace.rs` generates its own program, tables, graphics and PROMs.
-  Reference digests cover 48 cold intervals plus 48 following a hidden
-  reset step, using the driver's default DIPs, 288 × 224 little-endian
-  XRGB8888, 800 signed stereo pairs at 48 kHz and the 0x1815-byte All Ram
-  scan area. In addition to the original standard board, the `lizwiz`
-  and `mspacmab` probes execute code in the upper window, test empty
-  sockets and toggle the WSG gate. The Rust side also restores each upper
-  board into a fresh machine after interval 37 of each pass, comparing the
-  continuation against the uninterrupted trace. The digests come from an
-  independent object-linked driver harness
-  with synthetic socket data, not the pinned libretro binary or a game
-  recording. This does not establish real-set boot or acceptance parity.
+In `snd/burn_ym2610.cpp`, Q14 division truncates toward zero, so an
+arithmetic shift changes negative samples. Apply PSG gain before
+interpolation. Use `retroflux-dsp`'s `floor_pcm::<0>` for signed saturation
+at the mixer's clip points. Preserve the indexed tap windows and overshoot
+across frames.
 
 ## Source map (paths under `src/`)
 

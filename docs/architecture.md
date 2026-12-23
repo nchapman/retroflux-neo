@@ -1,6 +1,6 @@
 # Inside the Neo Geo MVS machine
 
-The [SDK adapter](../src/arcade.rs) owns host callbacks. Its MVS path
+The [SDK adapter](../src/adapter.rs) owns host callbacks. It
 constructs a [`ProgramBus`](../src/mvs.rs) and starts a
 [`Boot` machine](../src/mvs/board.rs). The [libretro export](../libretro/)
 uses the same core. Device code does not call either frontend.

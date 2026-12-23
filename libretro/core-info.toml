@@ -1,7 +1,7 @@
-# MVS pilot; no-content mode uses the generated board self-test.
+# No-content mode uses the generated MVS board self-test.
 id = "retroflux_neo"
 expected_name = "retroflux-neo"
-display_name = "Retroflux Neo (Arcade, MVS pilot)"
-systemname = "Arcade (FBNeo)"
+display_name = "Retroflux Neo (Neo Geo MVS)"
+systemname = "Neo Geo MVS"
 supports_no_game = true
 savestate = true

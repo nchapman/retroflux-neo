@@ -1,4 +1,4 @@
-//! Retroflux arcade core. MVS, standard CPS-1 and Namco maze boards.
+//! Retroflux Neo Geo MVS core.
 #![forbid(unsafe_code)]
 
 // Declare each scalar register list once, in wire order. Compound devices
@@ -17,22 +17,16 @@ macro_rules! registers {
     };
 }
 
-mod arcade;
-mod audio;
+mod adapter;
 mod catalog;
-pub mod cps;
-#[cfg(any(test, feature = "diagnostics"))]
-pub mod cps3;
 mod fixture;
 mod m68k;
 mod machine;
 mod media;
 pub mod mvs;
-pub mod pac;
 #[cfg(feature = "profile")]
 pub mod profile;
-mod yamaha;
 mod z80;
 
-pub use arcade::Core;
+pub use adapter::Core;
 pub use fixture::{Fixture, REVERSE};

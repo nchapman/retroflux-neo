@@ -2,7 +2,7 @@ version = 1
 
 [project]
 name = "retroflux-neo"
-system = "Arcade (FBNeo)"
+system = "Neo Geo MVS"
 workspace = ".retroflux"
 
 [reference]
@@ -16,16 +16,6 @@ candidate_options = ["retroflux_neo_clock=verification"]
 content = "mvs"
 presets = "suites/gameplay/presets/mvs.json"
 player = "model"
-
-[modes.cps1]
-content = "cps1"
-presets = "suites/gameplay/presets/cps1.json"
-player = "model"
-
-# Replay only; no content roots or generation presets.
-[modes.cps2]
-
-[modes.cps3]
 
 [transitions]
 replay_memory = ["system"]
@@ -74,108 +64,3 @@ group = "diagnostics"
 plan = "suites/gameplay/diagnostics/blazstar-pilot-02.json"
 workspace = "trials/blazstar-pilot-02"
 pins = "suites/gameplay/diagnostics/blazstar-pilot-02.sha256"
-
-[suites.ffight-pilot-01]
-mode = "cps1"
-group = "diagnostics"
-plan = "suites/gameplay/diagnostics/ffight-pilot-01.json"
-workspace = "trials/ffight-pilot-01"
-pins = "suites/gameplay/diagnostics/ffight-pilot-01.sha256"
-
-[suites.sf2-pilot-01]
-mode = "cps1"
-group = "diagnostics"
-plan = "suites/gameplay/diagnostics/sf2-pilot-01.json"
-workspace = "trials/sf2-pilot-01"
-pins = "suites/gameplay/diagnostics/sf2-pilot-01.sha256"
-
-[suites.ghouls-pilot-01]
-mode = "cps1"
-group = "diagnostics"
-plan = "suites/gameplay/diagnostics/ghouls-pilot-01.json"
-workspace = "trials/ghouls-pilot-01"
-pins = "suites/gameplay/diagnostics/ghouls-pilot-01.sha256"
-
-[suites.1941-pilot-02]
-mode = "cps1"
-group = "diagnostics"
-plan = "suites/gameplay/diagnostics/1941-pilot-02.json"
-workspace = "trials/1941-pilot-02"
-pins = "suites/gameplay/diagnostics/1941-pilot-02.sha256"
-
-[suites.strider-pilot-03]
-mode = "cps1"
-group = "diagnostics"
-plan = "suites/gameplay/diagnostics/strider-pilot-03.json"
-workspace = "trials/strider-pilot-03"
-pins = "suites/gameplay/diagnostics/strider-pilot-03.sha256"
-
-[suites.avsp-pilot-03]
-mode = "cps2"
-group = "diagnostics"
-plan = "suites/gameplay/diagnostics/avsp-pilot-03.json"
-workspace = "trials/avsp-pilot-03"
-pins = "suites/gameplay/diagnostics/avsp-pilot-03.sha256"
-
-[suites.19xx-pilot-01]
-mode = "cps2"
-group = "diagnostics"
-plan = "suites/gameplay/diagnostics/19xx-pilot-01.json"
-workspace = "trials/19xx-pilot-01"
-pins = "suites/gameplay/diagnostics/19xx-pilot-01.sha256"
-
-[suites.spf2t-pilot-01]
-mode = "cps2"
-group = "diagnostics"
-plan = "suites/gameplay/diagnostics/spf2t-pilot-01.json"
-workspace = "trials/spf2t-pilot-01"
-pins = "suites/gameplay/diagnostics/spf2t-pilot-01.sha256"
-
-[suites.ddsom-pilot-01]
-mode = "cps2"
-group = "diagnostics"
-plan = "suites/gameplay/diagnostics/ddsom-pilot-01.json"
-workspace = "trials/ddsom-pilot-01"
-pins = "suites/gameplay/diagnostics/ddsom-pilot-01.sha256"
-
-[suites.sfa3-pilot-03]
-mode = "cps2"
-group = "diagnostics"
-plan = "suites/gameplay/diagnostics/sfa3-pilot-03.json"
-workspace = "trials/sfa3-pilot-03"
-pins = "suites/gameplay/diagnostics/sfa3-pilot-03.sha256"
-
-[suites.redearth-pilot-03]
-mode = "cps3"
-group = "diagnostics"
-plan = "suites/gameplay/diagnostics/redearth-pilot-03.json"
-workspace = "trials/redearth-pilot-03"
-pins = "suites/gameplay/diagnostics/redearth-pilot-03.sha256"
-
-[suites.sfiii3-pilot-03]
-mode = "cps3"
-group = "diagnostics"
-plan = "suites/gameplay/diagnostics/sfiii3-pilot-03.json"
-workspace = "trials/sfiii3-pilot-03"
-pins = "suites/gameplay/diagnostics/sfiii3-pilot-03.sha256"
-
-[suites.jojo-pilot-03]
-mode = "cps3"
-group = "diagnostics"
-plan = "suites/gameplay/diagnostics/jojo-pilot-03.json"
-workspace = "trials/jojo-pilot-03"
-pins = "suites/gameplay/diagnostics/jojo-pilot-03.sha256"
-
-[suites.sfiii2-pilot-03]
-mode = "cps3"
-group = "diagnostics"
-plan = "suites/gameplay/diagnostics/sfiii2-pilot-03.json"
-workspace = "trials/sfiii2-pilot-03"
-pins = "suites/gameplay/diagnostics/sfiii2-pilot-03.sha256"
-
-[suites.sfiii-pilot-01]
-mode = "cps3"
-group = "diagnostics"
-plan = "suites/gameplay/diagnostics/sfiii-pilot-01.json"
-workspace = "trials/sfiii-pilot-01"
-pins = "suites/gameplay/diagnostics/sfiii-pilot-01.sha256"

@@ -18,8 +18,7 @@ it is never a runtime dependency or fallback.
   persistent storage, reset and deterministic state continuation on both hosts.
 
 AES, Neo Geo CD, Pocket and unrelated arcade boards are not deliverables.
-Retain existing notices, historical evidence and frozen pins. The presence
-of a module or Lab registration does not expand the target.
+Retain source notices and frozen MVS pins.
 
 ## How to port a behavior
 

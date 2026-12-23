@@ -1,6 +1,6 @@
 # Checking retroflux-neo
 
-The SDK adapter in `src/arcade.rs` owns host callbacks; `libretro/` exports
+The SDK adapter in `src/adapter.rs` owns host callbacks; `libretro/` exports
 it. No content runs generated programs on the MVS machine. The moving bar
 in `src/machine.rs` and `src/fixture.rs` is a separate benchmark. Compare
 it only against bases with the `Fixture` API, not the former synthetic

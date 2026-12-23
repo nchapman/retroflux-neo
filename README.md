@@ -52,6 +52,3 @@ system directory. Keep the archives intact. No games or firmware are included.
 - [Source, licenses and attribution](docs/reference.md) — read before
   porting or distributing. `NOTICE-Retroflux` covers starter material only.
   Both packages have publishing disabled.
-
-Earlier arcade experiments remain in the tree. Their code, registrations
-and historical results are not part of the MVS roadmap.

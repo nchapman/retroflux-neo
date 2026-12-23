@@ -15,7 +15,7 @@ pub const REVERSE: Control = Control {
     id: 0,
 };
 
-/// No-content microbenchmark, separate from the arcade core.
+/// No-content microbenchmark, separate from the MVS core.
 pub struct Fixture(Machine);
 
 impl Emulator for Fixture {

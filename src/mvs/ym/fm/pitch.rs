@@ -22,7 +22,7 @@ impl Pitch {
                 _ => 3,
             };
         let base = scaled(number << 11) >> (7 - block);
-        let mut step = base as i32 + crate::yamaha::detune(code, tuning >> 4 & 7);
+        let mut step = base as i32 + super::operator::detune(code, tuning >> 4 & 7);
         if step < 0 {
             step += scaled(1 << 23) as i32;
         }

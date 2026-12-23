@@ -5,7 +5,7 @@
 /// Evaluate a stereo window at a 12-bit phase. Leave headroom for route
 /// gains: even signed 16-bit inputs can overshoot the PCM range here.
 #[inline]
-pub(crate) fn interpolate(phase: usize, tap: impl Fn(usize) -> [i32; 2]) -> [i32; 2] {
+pub(super) fn interpolate(phase: usize, tap: impl Fn(usize) -> [i32; 2]) -> [i32; 2] {
     debug_assert!(phase < 4096);
     let mut mix = [0; 2];
     for (i, weight) in coefficients(phase).into_iter().enumerate() {
