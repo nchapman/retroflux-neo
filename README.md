@@ -1,15 +1,16 @@
 # Retroflux Neo — Arcade (FBNeo)
 
-Retroflux Neo targets the arcade hardware families supported by FBNeo.
+Retroflux Neo ports FBNeo arcade hardware to Rust, one integrated board
+family at a time. The [plan](PLAN.md) explains how to port and verify a
+subsystem. The [roadmap](ROADMAP.md) starts with CPS-2 integration.
 The Rust export matches five [frozen gameplay routes](suites/gameplay/diagnostics/frozen.md#rust-candidate-results)
 each on **Neo Geo MVS** (one slot, Europe/Asia) and **standard CPS-1**.
 CPS-2 and CPS-3 have hardware diagnostics but no game boot. These results
-are not an acceptance suite. See the [plan](PLAN.md), [source and license
-notes](docs/reference.md), [driver inventory](docs/arcade-inventory.md)
-and [roadmap](ROADMAP.md).
+are not an acceptance suite. See the [source and license notes](docs/reference.md)
+and [full driver inventory](docs/arcade-inventory.md).
 
-`src/arcade.rs` connects both boards to the [Retroflux SDK](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/CORE_SDK.md);
-`libretro/` exports the same implementation. Supply a supported parent ZIP
+`src/arcade.rs` connects MVS, CPS-1 and fixed-ROM Namco boards to the [Retroflux SDK](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/CORE_SDK.md);
+`libretro/` exports the same implementation. Supply a supported self-contained ZIP
 and, for MVS only, the [pinned](suites/gameplay/presets/mvs.json) `neogeo.zip` via the
 host's system directory. No content runs a generated two-CPU board test,
 not a game. The separate moving-bar fixture remains a microbenchmark.
@@ -53,7 +54,7 @@ Update the declarations as your core changes. These commands execute native
 code in-process and do not qualify a release or prove RetroArch support.
 
 Read [PLAN.md](PLAN.md) and [ROADMAP.md](ROADMAP.md) before implementing devices.
-The `mvs` mode requires the approved model player. Run
+Offline replay needs no player. New gameplay recording requires explicit approval. Run
 `mise run doctor:public` to check the [20 frozen diagnostics](docs/lab-diagnostics.md)
 and their pins without local files. Neither CI nor `check` proves parity.
 

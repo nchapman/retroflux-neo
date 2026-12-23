@@ -266,7 +266,7 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   Rust uses raw pen indices (15 transparent) and clipped scanline spans
   rather than inverted packed pixels and generated drawing functions.
 - `src/cps/video/cps2.rs` and `src/cps/video/cps2/`: same FBNeo license,
-  authors and revision as above. The [device media](../PLAN.md#capcom-device-media)
+  authors and revision as above. The [device media](capcom-baselines.md#capcom-device-media)
   loader joins the five reviewed graphics and sound layouts using
   `CpsGetROMs` and device identities from `d_cps2.cpp`. Graphics use
   nonlinear bank placement from `Cps2LoadTiles` and `Cps2LoadOne` in
@@ -275,7 +275,7 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   `CpsObjGet` / `Cps2ObjDraw` in `cps_obj.cpp`, with the scroll, tile
   and palette paths above. Rust resolves object order into a per-pixel
   priority plane before compositing the scrolls rather than interleaving
-  sprite batches through a Z buffer. See the [video probe](../PLAN.md#cps-2-video-probe).
+  sprite batches through a Z buffer. See the [video probe](cps2.md#cps-2-video-probe).
 - `src/cps/video/cps2/controller.rs`: same [FBNeo terms](../LICENSE-FBNeo)
   and pin. Traced `CpsRunRasterFrame`, `CpsRasterRead`, `CpsRasterWrite`,
   `CpsRasterReset` and the frame register latches in `capcom/cps_run.cpp`.
@@ -311,7 +311,7 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   shared ports, `cps_rw.cpp` for active-low cabinet reads, EEPROM and
   sound CPU reset strobes, `d_cps2.cpp` for the two harnesses and
   `cpu/m68000_intf.h` for word access order. Only generated programs in
-  the [board comparison](../PLAN.md#cps-2-dual-cpu-board-diagnostic).
+  the [board comparison](cps2.md#cps-2-dual-cpu-board-diagnostic).
 - `src/cps/eeprom.rs`: [FBNeo terms](../LICENSE-FBNeo), same revision.
   Traced `cps2_eeprom_interface`, initialization and reset in
   `capcom/cps_run.cpp`, pin mapping in `capcom/cps_rw.cpp` and the MAME-derived
@@ -344,7 +344,7 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   the accumulator output by four. Measure five presets starting at
   0xd53 spaced by 95, then the overlapping window at 0xf2e, 0xf8d and
   0xfa0. Keep responses in playback order; only two regions of the
-  overlapping window are nonzero. Compare the [separate register probe](../PLAN.md#cps-2-qsound-probe)
+  overlapping window are nonzero. Compare the [separate register probe](cps2.md#cps-2-qsound-probe)
   against the unmodified device object. No upstream source or binary
   linked into the Rust candidate.
 - `src/cps3/sh2.rs` and `src/cps3/sh2/`: Rust instruction port of Juergen Buchmueller's
@@ -361,7 +361,7 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   `sh2_timer_*`, `sh2_wdt_sync`, `sh2_recalc_irq`, `sh2_dmac_unit`,
   `sh2_dmac_callback` and the `Sh2Run` event order. See `src/cpu/sh2_intf.h`
   for level and pulse DREQ inputs. The Rust module retains the component
-  notice and marks the port; see the [generated trace](../PLAN.md#cps-3-sh-2-board-comparison).
+  notice and marks the port; see the [generated trace](cps3.md#cps-3-sh-2-board-comparison).
   No upstream instruction source or generated dispatch tables imported.
   This is a Neo-local diagnostic, not a general processor in the SDK.
 - `src/cps3/media.rs`: graphics and sound SIMM sizes and CRCs checked
@@ -373,18 +373,18 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   See `CPU_RUN_SYNCINT` in `burn.h`, `cps3Frame`, `cps3WriteWord`
   and SH-2 mapping in `cps3/cps3run.cpp` for frame deadlines, interrupts,
   palette DMA and mixed byte/word/longword access. Only the
-  [generated test board](../PLAN.md#cps-3-sh-2-board-comparison) uses this bus.
+  [generated test board](cps3.md#cps-3-sh-2-board-comparison) uses this bus.
 - `src/cps3.rs`, `src/cps3/`: [FBNeo terms](../LICENSE-FBNeo),
   same pinned revision. The CPS-3 sound device follows Philip Bennett's
   `cps3/cps3snd.cpp`. For character and palette DMA, register mapping,
   reset and interrupt timing, traced `cps3/cps3run.cpp` (David Haywood
   with Tomasz Slanina and ElSemi, FBA port by OopsWare, fixes by MetalliC).
-  For [video](../PLAN.md#cps-3-display-comparison), followed the
+  For [video](cps3.md#cps-3-display-comparison), followed the
   `cps3WriteWord` list strobe, `DrvCps3Draw`, the tilemap strip routine
   and the three `cps3_drawgfxzoom_*` paths in the same driver. See
   `cps3Scan` for the live and buffered regions. Both parent entries in
   `cps3/d_cps3.cpp` specify 16-bit output.
-  For [cabinet and configuration](../PLAN.md#cps-3-cabinet-and-configuration),
+  For [cabinet and configuration](cps3.md#cps-3-cabinet-and-configuration),
   traced `cps3InputList` and the region DIP tables, `cps3Frame`,
   `cps3ReadWord`, `cps3WriteWord`, reset and `cps3Scan` in those drivers.
   Followed the raw image through `burner/nvram.cpp` and the libretro
@@ -392,7 +392,7 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   See `BurnSetRefreshRate` in `burn.cpp`, and `AudioBufferInit` and
   `HighCol16` in `burner/libretro/libretro.cpp`. Rust stores character
   bytes and palette words in guest order rather than the host's native
-  longword layout. Only the [device tests](../PLAN.md#cps-3-peripheral-probes)
+  longword layout. Only the [device tests](cps3.md#cps-3-peripheral-probes)
   use results from isolated reference calls. No game samples, images,
   program data or reference emulator code included.
 - `src/media.rs`: ZIP reading via the MIT-licensed Rust `zip` crate.

@@ -1,4 +1,4 @@
-//! Generated on-chip register traces and programs. Reference protocol: PLAN.md.
+//! Generated on-chip register traces and programs. Reference protocol: docs/cps3.md.
 
 use super::*;
 

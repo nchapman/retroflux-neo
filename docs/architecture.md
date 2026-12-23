@@ -1,12 +1,10 @@
-# Proposed architecture for the FBNeo arcade port
+# Architecture of the FBNeo arcade port
 
-**One core, one machine per loaded board, two games per family to start.**
-Keep the native SDK and libretro entry points in this repository. Share the
-loader and actual devices, not a universal machine loop. Start with MVS and
-use CPS-1 as the first independent test of the design. The [board diagnostics](../PLAN.md#mvs-reset-probe) now execute the
-MVS and CPS-1 main and sound processors. Both boards run through the SDK
-and export; both original pairs match frozen play. See the [CPS-1 lifecycle results](../PLAN.md#cps-1-adapter-and-reset-probe). The [roadmap](../ROADMAP.md) tracks reference coverage,
-not Rust support.
+**One core, one machine per loaded board, two host adapters.** The native SDK
+and libretro export use the same machine. Share devices where their behavior
+matches, not a universal machine loop. Keep scheduling, wiring and firmware
+selection with the board. See the [plan](../PLAN.md) for delivery criteria
+and the [roadmap](../ROADMAP.md) for the current integration targets.
 
 ## Parallel subsystem ports
 
@@ -35,7 +33,7 @@ us what was exercised, not what to implement.
    play and formal acceptance separately. Reference-fed renderer memory
    verifies drawing, not whether the CPU produced that memory.
 
-For example, the [SH-2 port](../PLAN.md#cps-3-sh-2-board-comparison) splits
+For example, the [SH-2 port](cps3.md#cps-3-sh-2-board-comparison) splits
 ALU and transfers from control and exception dispatch. The instruction sweep
 checks handlers; the board programs check their interaction with IRQ and DMA
 deadlines. Neither requires a recording or demonstrates a game boot.
@@ -92,7 +90,7 @@ separation between registration and execution, not the global callbacks.
 
 A family is a working hypothesis about shared hardware. Check init, maps,
 frame, sound and scan paths before grouping titles. Neither a common company
-nor a shared driver file is sufficient. The [first pairs](../ROADMAP.md#first-pairs)
+nor a shared driver file is sufficient. The [proposed pairs](board-pairs.md)
 are probes for these decisions, not an exhaustive compatibility matrix.
 
 ## Load once; resolve by contents
@@ -106,7 +104,7 @@ missing or conflicting members before constructing a machine. Bound member
 counts and expanded sizes; check the actual bytes, not just the ZIP directory.
 Use pinned digests for verification. Don't infer behavior from a filename.
 
-The first pair demonstrates the split. In `neogeo/d_neogeo.cpp` both sets
+The original MVS pair demonstrates the split. In `neogeo/d_neogeo.cpp` both sets
 use the same init, frame, render and scan functions, but only Metal Slug
 sets `HARDWARE_SNK_SWAPP`. Test the program placement with distinct patterns
 in each half of a generated image. Select the layout during assembly, not
@@ -222,25 +220,23 @@ families such as SH-2 are separate projects, not decoder configuration.
   loads leave output and state unchanged before enabling atomic recovery.
   Test native ↔ export continuation, not interchange with FBNeo state blobs.
 
-## First implementation and decision gates
+## Integration checks
 
-1. **Power on MVS early.** Resolve the two sets, validate BIOS selection and
-   run a generated reset-vector fixture through both adapters. Trace the
-   first real BIOS fetch, bank change, sound command and vblank. Don't wait
-   for a complete audio implementation to start checking CPU and RAM.
-2. **Close the first pair.** Compare Metal Slug through 5,120 steps and Puzzle
-   Bobble through 4,608 on video, audio, AV and system RAM. Find the first
-   divergence with an optional `ObservedEmulator` trace of board tick, CPU,
-   PC, bus access, IRQ and latch. Also check reset, RTC rollover, rejected
-   states, persistence and continuation. These are diagnostic routes, not
-   evidence that every feature is covered.
-3. **Challenge reuse with CPS-1.** Final Fight and Street Fighter II should
-   exercise the same CPU implementations without MVS firmware, timing,
-   video or cabinet assumptions. Promote only demonstrated common devices.
-   Test CPS-2 against the CPS family split and keep CPS-3 independent.
-4. **Extend by pairs.** Add a single-CPU board and a different sound path
-   before generalizing scheduling or mixing. Keep generated tests public and
-   authorized replay assets private. For CPU changes, apply the SDK
-   [performance gate](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/docs/cpu-performance.md)
-   and benchmark affected guests against their baselines. Never waive a
-   digest or replay mismatch for speed.
+Trace a transaction through its caller and consumer. For example, follow a
+sound command from the 68000 write through Z80 synchronization and latch
+visibility to the PCM batch. Compare the ordered events, then repeat with
+a checkpoint between write and consumption. If the trace diverges, record
+guest tick, CPU, PC, bus access, IRQ and latch state at the first difference.
+
+Keep existing machines as independent regressions:
+
+- [MVS](mvs.md): distinguish watchdog restart from host reset. Check BIOS
+  fetch, banking, sound synchronization, RTC rollover and disk-backed SRAM.
+- [CPS-1](cps1.md): exercise the same CPU implementations without MVS
+  firmware, calendar, video or cabinet assumptions.
+- [Namco](reference.md#standard-namco-maze-hardware): check that a single
+  Z80 can drive display and sound without a separate sound CPU.
+
+For CPU changes, apply the SDK [performance gate](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/docs/cpu-performance.md)
+and benchmark affected guests against their baselines. Never waive a digest
+or replay mismatch for speed.

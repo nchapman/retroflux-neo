@@ -1,58 +1,53 @@
-# Retroflux Neo — porting Arcade (FBNeo)
+# Porting FBNeo arcade hardware
 
-Target FBNeo arcade boards, not just Neo Geo MVS. Read [scope](PLAN.md),
-[architecture](docs/architecture.md), [roadmap](ROADMAP.md) and the
-[pinned source and license notes](docs/reference.md) before porting.
+**Port broadly, verify deeply.** Read the [plan](PLAN.md), [roadmap](ROADMAP.md)
+and [pinned source and license notes](docs/reference.md). Deliver integrated
+board families and the devices they use. A first frame, passing probe or
+new catalog entry is a checkpoint. Continue through the agreed milestone.
 
 ## Commands
 
-- `mise run check` formats (check only), lints, documents, builds and tests without ROMs.
-- `mise run lab -- suite list` lists registered suites, not private diagnostics.
-- `mise run build:export` builds the candidate. Check the configured path in
-  `retroflux.local.toml` before comparing. For trusted, configured acceptance
-  inputs run `mise run doctor`, then `mise run verify`.
+- `mise run check` runs ROM-free checks. See [quality](docs/quality.md) for
+  release benchmarks and profiling.
+- `mise run lab -- suite list` lists registered suites. For [offline replay](docs/lab-diagnostics.md),
+  review trusted paths in `retroflux.local.toml`, run `mise run build:export`,
+  then `mise run lab -- --local retroflux.local.toml doctor --group diagnostics`.
+  Focus with `mise run lab -- --local retroflux.local.toml suite run --suite NAME --case ID`.
+- For configured acceptance suites, run `mise run doctor` and `mise run verify`.
+  An empty selection is blocked, not a pass.
 
-## Port whole subsystems
+## Conventions
 
-- Emulator ports are **source-guided, not clean-room**. Read the pinned FBNeo
-  implementation, including its quirks. Port behavior into idiomatic Rust;
-  don't copy code. Record revision, license, attribution and per-file notices.
-- Scope work by the upstream subsystem, not the next failing test or game.
-  Port a CPU instruction set, sound chip, video controller or board path as
-  a unit. Don't stop at the opcodes or registers exercised by one probe.
-- [Split independent work across agents](docs/architecture.md#parallel-subsystem-ports).
-  Agree on interfaces and file ownership first. One lead owns integration.
-  Use existing CPU toolkit patterns; keep board timing and wiring explicit.
-- Connect a real execution path early. Share each machine between native SDK
-  and libretro. Identify the driver before choosing firmware, controls and
-  channels. Don't apply MVS defaults to other boards or special-case a game.
-
-## Verify at the right boundary
-
-- A generated program or differential probe can be the primary subsystem
-  check. Test edge cases as you go; don't block integration on exhaustive
-  probes or wait for recordings. Distinguish ported, integrated and verified.
-- Reuse frozen inputs offline from power-on with fresh storage. For a registered
-  case: `mise run lab -- --local retroflux.local.toml suite run --suite NAME --case ID`.
-  For private trials follow the [replay runbook](suites/gameplay/README.md).
-- Debug the first difference: reproduce it in a failing test, fix the machine
-  and replay. Never weaken comparisons or change pins to pass.
-- Only full replay of **every** frozen acceptance case through its final frame
-  on all agreed channels counts as acceptance. Check native/export parity,
-  reset, snapshots, saves and performance separately. A fixture, preset,
-  reference self-match or diagnostic is not acceptance.
-- Report revision, scope, evidence and gaps. For replay give lock digest,
-  matched/differing/blocked counts, first mismatch and reproduction command.
-  Missing coverage is blocked, not a pass.
+- This is a source-guided emulator port, not clean-room frontend research.
+  Read the pinned FBNeo implementation and callers, including init, timing,
+  reset and scan. Record revision, attribution, licenses and file-specific
+  notices. Port behavior into idiomatic Rust; don't copy reference code.
+- Define scope from the hardware, not one game's trace. Identify the driver
+  and variants before choosing firmware, clocks, controls and channels.
+  Don't assume MVS wiring or require a recording before implementing a device.
+- Write failing tests for related behaviors. Connect them through the real
+  board bus and scheduler early. Use `retroflux-cpu` where appropriate. Share
+  production paths across tests, probes, native SDK and libretro. No FBNeo
+  fallback, game-specific shortcuts or reference state in candidate execution.
+- For [parallel work](docs/architecture.md#parallel-subsystem-ports), agree on
+  interfaces and file ownership first. One lead owns integration and replay.
+- Compare ordered observations against repeatable reference runs. Reduce the
+  first difference to a regression test, fix the underlying behavior and rerun.
+  Check reset, cross-restore, invalid states, saves and performance separately.
 
 ## Boundaries
 
-- Before generating, read the [pilot prerequisites](suites/gameplay/README.md).
-  Require trusted binary and firmware pins, isolated authorized content and
-  explicit approval for the model and endpoint. Use `--player model` only;
-  project trials need `--endpoint`, standalone plans may use `--env-file .env`.
-  If unavailable, stop generation. No scripts or offline player substitutes.
-- Put startup hints in the goal. Inspect and watch one pilot before batching;
-  label observed gameplay and frame, freeze and verify offline self-replay.
+- Missing assets or unstable references block the affected comparison, not
+  independent implementation. Reuse frozen inputs from power-on. Don't change
+  pins or relax comparisons. Report what is ported, integrated and verified;
+  include revision, lock digest, matched/differing/blocked counts and the first
+  mismatch with its replay command. Only full acceptance replay counts.
+- Don't start a recording campaign by default. Follow the [pilot guide](suites/gameplay/README.md):
+  trusted pins, isolated authorized content and explicit model and endpoint
+  approval. Use `--player model` only (`--endpoint` for project trials;
+  standalone plans may use `--env-file .env`). If unavailable, stop generation.
+  No scripts or substitute player. Put startup hints in the goal. Inspect and
+  watch one pilot, label an event and frame, freeze and confirm offline
+  self-replay before batching.
 - Keep ROMs, saves, recordings, binaries, private paths, endpoints and
   credentials out of Git.

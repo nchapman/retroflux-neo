@@ -1,4 +1,4 @@
-//! Generated tests for the SH-2 port. Reference protocol: PLAN.md.
+//! Generated tests for the SH-2 port. Reference protocol: docs/cps3.md.
 
 use super::{Cpu, FLAGS, test_bus};
 

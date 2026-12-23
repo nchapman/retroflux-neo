@@ -8,7 +8,7 @@
 
 ## How to read the decisions
 
-- **M — mandatory:** keep the roadmap order within each pair. Start with MVS (#25), then CPS-1 (#1), CPS-2 (#3) and CPS-3 (#4).
+- **M — mandatory:** retain the original reference pairs for MVS (#25), CPS-1 (#1), CPS-2 (#3) and CPS-3 (#4). Their order is for comparison, not a prerequisite for [subsystem work](../ROADMAP.md).
 - **F — family:** source confirms a shared implementation path for these parents, not identical physical PCBs or every variant in the bucket.
 - **P — provisional:** two parents worth comparing, but the indicated boundary or title independence needs review before counting a pair.
 - **C — clone gap / S — split:** no qualifying pair proposed. Keep the two original probes visible for investigation only. Parent names in the clone register are not substitutes.
