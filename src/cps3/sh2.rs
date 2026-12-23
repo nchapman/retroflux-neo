@@ -1,4 +1,4 @@
-//! Changed for Retroflux: partial Rust interpreter for linear test ROMs.
+//! Changed for Retroflux: Rust instruction interpreter for linear test ROMs.
 //! Source: FBNeo 88e7f4a5, src/cpu/sh2/sh2.cpp. See docs/reference.md.
 //! No on-chip timers, cache or DMAC. Unsupported operations stop the probe.
 
@@ -33,7 +33,15 @@
  *
  *****************************************************************************/
 
+mod alu;
+#[cfg(test)]
+mod tests;
+mod transfer;
+
 use super::board::Bus;
+#[cfg(test)]
+use super::board::test_bus;
+use retroflux_cpu::decoder;
 
 const FLAGS: u32 = 0x3f3;
 const MASK: u32 = 0xc7ff_ffff;
@@ -45,6 +53,9 @@ pub(super) struct Cpu {
     sr: u32,
     vbr: u32,
     pr: u32,
+    gbr: u32,
+    mach: u32,
+    macl: u32,
 }
 
 impl Cpu {
@@ -58,6 +69,9 @@ impl Cpu {
             sr: 0xf0,
             vbr: 0,
             pr: 0,
+            gbr: 0,
+            mach: 0,
+            macl: 0,
         }
     }
 
@@ -76,10 +90,10 @@ impl Cpu {
 
     fn exception(&mut self, bus: &mut Bus<'_>, vector: u32) -> Result<(), &'static str> {
         let sp = self.r[15].wrapping_sub(8);
-        let handler = bus.long(self.vbr.wrapping_add(vector * 4))?;
+        // The vector table can overlap the stack in work RAM.
         *bus.stack_frame(sp)? = [self.pc, self.sr];
         self.r[15] = sp;
-        self.pc = handler & MASK;
+        self.pc = bus.long(self.vbr.wrapping_add(vector * 4))? & MASK;
         Ok(())
     }
 
@@ -94,102 +108,98 @@ impl Cpu {
         Ok(())
     }
 
+    // Keep step → execute → transfer → alu in one dispatch path. Out-of-line
+    // fallbacks cost about 30% on both generated board loops on arm64.
+    #[inline(always)]
     pub fn step(&mut self, bus: &mut Bus<'_>) -> Result<u32, &'static str> {
         let op = bus.fetch(self.next_pc())?;
-        if op == 0x002b && self.slot.is_none() {
-            let sp = self.r[15];
-            let [target, flags] = *bus.stack_frame(sp)?;
-            self.pc = self.pc.wrapping_add(2);
-            self.jump(target);
-            self.sr = flags & FLAGS;
-            self.r[15] = sp.wrapping_add(8);
-            return Ok(4);
-        }
+        let position = (self.pc, self.slot);
         if self.slot.take().is_none() {
             self.pc = self.pc.wrapping_add(2);
-        } else if matches!(
-            op,
-            0x000b | 0x002b | 0x8900..=0x89ff | 0x8b00..=0x8bff | 0xa000..=0xbfff
-        ) {
-            // The saved PC for an illegal slot is the branch destination.
+        } else if Self::branch(op).is_some() {
+            // Illegal slot: stack the branch destination, not the slot address.
             self.exception(bus, 6)?;
             return Ok(1);
         }
-        let n = usize::from((op >> 8) & 15);
-        let m = usize::from((op >> 4) & 15);
-        let displacement = u32::from(op & 255);
-        let immediate = i32::from(op as i8) as u32;
-        match op {
-            0x0009 => (),
-            0x000b => {
-                self.jump(self.pr);
-                return Ok(2);
-            }
-            0x7000..=0x7fff => self.r[n] = self.r[n].wrapping_add(immediate),
-            0x8900..=0x89ff | 0x8b00..=0x8bff => {
-                if (self.sr & 1 != 0) == (op & 0x200 == 0) {
-                    self.pc = self.pc.wrapping_add(2).wrapping_add(immediate << 1) & MASK;
-                    return Ok(3);
-                }
-            }
-            0x9000..=0x9fff => {
-                let address = self.pc.wrapping_add(2 + displacement * 2);
-                self.r[n] = i32::from(bus.word(address)? as i16) as u32;
-            }
-            0xa000..=0xbfff => {
-                let delta = i32::from(((op << 4) as i16) >> 4) * 2;
-                let origin = self.pc.wrapping_add(2);
-                if op & 0x1000 != 0 {
-                    self.pr = origin;
-                }
-                self.jump(origin.wrapping_add_signed(delta));
-                return Ok(2);
-            }
-            0xd000..=0xdfff => {
-                let base = self.pc.wrapping_add(2) & !3;
-                self.r[n] = bus.long(base.wrapping_add(displacement * 4))?;
-            }
-            0xe000..=0xefff => self.r[n] = immediate,
-            _ => self.register_op(bus, op, n, m)?,
-        }
-        Ok(1)
+        self.execute(bus, op).inspect_err(|_| {
+            // Keep the faulting address for diagnosis. The board still requires
+            // reset: register and bus side effects are not rolled back.
+            (self.pc, self.slot) = position;
+        })
     }
 
-    fn register_op(
-        &mut self,
-        bus: &mut Bus<'_>,
-        op: u16,
-        n: usize,
-        m: usize,
-    ) -> Result<(), &'static str> {
-        let source = self.r[m];
-        match op & 0xf00f {
-            0x2001 => bus.store_word(self.r[n], source as u16)?,
-            0x2002 => bus.store_long(self.r[n], source)?,
-            0x2008 => self.condition(self.r[n] & source == 0),
-            0x3000 => self.condition(self.r[n] == source),
-            0x300c => self.r[n] = self.r[n].wrapping_add(source),
-            0x400e if m == 0 => self.sr = self.r[n] & FLAGS,
-            0x400e if m == 2 => self.vbr = self.r[n],
-            0x4000 if m == 1 => {
-                self.r[n] = self.r[n].wrapping_sub(1);
-                self.condition(self.r[n] == 0);
+    // Only control transfers get named here: the same checked map identifies
+    // forbidden delay-slot instructions, including untaken branches and TRAPA.
+    #[inline(always)]
+    #[decoder(16, identify = branch)]
+    fn execute(&mut self, bus: &mut Bus<'_>, op: u16) -> Result<u32, &'static str> {
+        let origin = self.pc.wrapping_add(2);
+        match op {
+            Relative("101 link:bool disp:s12") => {
+                if link {
+                    self.pr = origin;
+                }
+                self.jump(origin.wrapping_add(disp << 1));
+                Ok(2)
             }
-            0x6001 | 0x6005 => {
-                self.r[n] = i32::from(bus.word(source)? as i16) as u32;
-                if op & 4 != 0 && m != n {
-                    self.r[m] = source.wrapping_add(2);
+            RegisterRelative("0000 reg:r4 00 plain:bool 00011") => {
+                if !plain {
+                    self.pr = origin;
+                }
+                self.jump(origin.wrapping_add(self.r[reg]));
+                Ok(2)
+            }
+            Indirect("0100 reg:r4 00 plain:bool 01011") => {
+                if !plain {
+                    self.pr = origin;
+                }
+                self.jump(self.r[reg]);
+                // In the pinned interpreter JMP has no extra cycle, unlike JSR.
+                Ok(if plain { 1 } else { 2 })
+            }
+            Conditional("1000 1 delayed:bool invert:bool 1 disp:s8") => {
+                if (self.sr & 1 != 0) == invert {
+                    return Ok(1);
+                }
+                let target = origin.wrapping_add(disp << 1);
+                if delayed {
+                    self.jump(target);
+                    Ok(2)
+                } else {
+                    self.pc = target & MASK;
+                    Ok(3)
                 }
             }
-            0x6002 | 0x6006 => {
-                self.r[n] = bus.long(source)?;
-                if op & 4 != 0 && m != n {
-                    self.r[m] = source.wrapping_add(4);
-                }
+            Return(0x000b) => {
+                self.jump(self.pr);
+                Ok(2)
             }
-            0x6003 => self.r[n] = source,
-            _ => return Err("unsupported SH-2 diagnostic opcode"),
+            ReturnException(0x002b) => {
+                let sp = self.r[15];
+                let [target, flags] = *bus.stack_frame(sp)?;
+                self.jump(target);
+                self.sr = flags & FLAGS;
+                self.r[15] = sp.wrapping_add(8);
+                Ok(4)
+            }
+            Trap("11000011 vector:u8") => {
+                self.exception(bus, vector)?;
+                Ok(8)
+            }
+            _ => match op {
+                0x0009 => Ok(1),
+                0x001b => {
+                    // SLEEP retries at the same PC until an exception intervenes.
+                    self.pc = self.pc.wrapping_sub(2);
+                    Ok(3)
+                }
+                _ => self.transfer(
+                    bus,
+                    op,
+                    usize::from(op >> 8 & 15),
+                    usize::from(op >> 4 & 15),
+                ),
+            },
         }
-        Ok(())
     }
 }

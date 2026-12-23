@@ -5,8 +5,40 @@ Keep the native SDK and libretro entry points in this repository. Share the
 loader and actual devices, not a universal machine loop. Start with MVS and
 use CPS-1 as the first independent test of the design. The [board diagnostics](../PLAN.md#mvs-reset-probe) now execute the
 MVS and CPS-1 main and sound processors. Both boards run through the SDK
-and export; only MVS has frozen play. See the [CPS-1 lifecycle results](../PLAN.md#cps-1-adapter-and-reset-probe). The [roadmap](../ROADMAP.md) tracks reference coverage,
+and export; both original pairs match frozen play. See the [CPS-1 lifecycle results](../PLAN.md#cps-1-adapter-and-reset-probe). The [roadmap](../ROADMAP.md) tracks reference coverage,
 not Rust support.
+
+## Parallel subsystem ports
+
+Choose a unit that can be exercised end to end: the instruction set of a
+CPU, the complete signal path of a chip, a board scheduler and its bus,
+or a family of cartridge layouts. Use pinned init, run, reset and state
+paths to list required behavior and explicit exclusions. A recording tells
+us what was exercised, not what to implement.
+
+1. The lead defines the boundary first: register and memory ownership, bus
+   widths and byte order, cycle accounting, interrupts, reset and errors.
+   Agree on a runnable integration target and what it will observe.
+2. Assign independent agents non-overlapping modules and their tests. Give
+   each the source pin, relevant notices, interface and verification target.
+   Reserve shared dispatch, host wiring and final integration for one owner.
+   Reuse checked `retroflux-cpu` decoders and arithmetic where they fit;
+   don't invent a shared scheduler just to parallelize two boards.
+3. Run through the real board path as soon as interfaces connect. Use small
+   tests for boundaries and compare the whole subsystem against the pinned
+   implementation. A generated CPU program or chip register sequence can
+   exercise more than a game. Use the first difference to focus investigation,
+   not to set a ceiling on implementation.
+4. Hand off what is **ported** (behavior and exclusions), **integrated**
+   (actual caller and build mode) and **verified** (stimulus, reference,
+   observations, first difference or digest). Report game boot, controlled
+   play and formal acceptance separately. Reference-fed renderer memory
+   verifies drawing, not whether the CPU produced that memory.
+
+For example, the [SH-2 port](../PLAN.md#cps-3-sh-2-board-comparison) splits
+ALU and transfers from control and exception dispatch. The instruction sweep
+checks handlers; the board programs check their interaction with IRQ and DMA
+deadlines. Neither requires a recording or demonstrates a game boot.
 
 ## Where to draw the boundaries
 

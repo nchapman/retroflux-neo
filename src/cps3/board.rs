@@ -24,7 +24,7 @@ pub struct Output<'a> {
     pub stereo: [[i16; 2]; PAIRS],
 }
 
-/// Partial SH-2 plus the peripheral bus. This diagnostic accepts only
+/// SH-2 instruction core plus the peripheral bus. This diagnostic accepts only
 /// plain generated programs; unsupported instructions and maps stop it.
 pub struct Board<'a> {
     cpu: Cpu,
@@ -174,6 +174,18 @@ pub(super) struct Bus<'a> {
     transfers: u32,
 }
 
+#[cfg(test)]
+pub(in crate::cps3) fn test_bus(program: &[u32]) -> Bus<'_> {
+    Bus {
+        program,
+        work: vec![0; 0x20000].into_boxed_slice(),
+        devices: Devices::new(&[]),
+        pending: 0,
+        delay: None,
+        transfers: 0,
+    }
+}
+
 impl Bus<'_> {
     pub fn level(&self) -> u32 {
         if self.pending & (1 << 12) != 0 {
@@ -195,6 +207,15 @@ impl Bus<'_> {
         } else {
             value as u16
         })
+    }
+
+    pub fn byte(&self, address: u32) -> Result<u8, &'static str> {
+        let a = address & 0xc7ff_ffff;
+        // Never synthesize a byte read from a device word with side effects.
+        if !matches!(a, 0..=0x7ffff | WORK..=LAST) {
+            return Err("unmapped SH-2 byte read");
+        }
+        Ok(self.long(a & !3)?.to_be_bytes()[(a & 3) as usize])
     }
 
     pub fn word(&mut self, address: u32) -> Result<u16, &'static str> {
@@ -241,6 +262,17 @@ impl Bus<'_> {
             return Err("invalid SH-2 longword write");
         }
         self.work[((a - WORK) / 4) as usize] = value;
+        Ok(())
+    }
+
+    pub fn store_byte(&mut self, address: u32, value: u8) -> Result<(), &'static str> {
+        let a = address & 0xc7ff_ffff;
+        if !(WORK..=LAST).contains(&a) {
+            return Err("invalid SH-2 byte write");
+        }
+        let dest = &mut self.work[((a - WORK) / 4) as usize];
+        let shift = (3 - (a & 3)) * 8;
+        *dest = (*dest & !(0xff << shift)) | (u32::from(value) << shift);
         Ok(())
     }
 

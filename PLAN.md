@@ -337,16 +337,36 @@ output here. No machine boot or gameplay claim for either title.
 
 ### CPS-3 SH-2 board comparison
 
-A [partial SH-2 interpreter](src/cps3/sh2.rs) executes ordinary generated
+The [SH-2 instruction interpreter](src/cps3/sh2.rs) executes generated
 instructions from vectors at zero. The [diagnostic board](src/cps3/board.rs)
 uses the existing sound, video, configuration and cabinet devices.
-**Not a game loader or an adapter.** Only a subset of integer, transfer,
-branch and exception instructions is implemented. The internal timers,
-DMAC and cache are not modeled. Unsupported opcodes stop the run.
+**Not a game loader or an adapter.** The CPU executes canonical integer,
+divide, multiply/accumulate, transfer, control and exception instructions.
+It lacks on-chip timers, DMAC and cache. Byte access covers ROM reads and
+work RAM, not peripheral ports. The diagnostic deliberately rejects reserved
+words and undocumented aliases even where FBNeo dispatches a NOP or ignores
+bits. This is not parity on arbitrary instruction streams.
 
 ```sh
-mise exec -- cargo test --release --locked --lib --features diagnostics cps3::board::
+mise exec -- cargo test --release --locked --lib --features diagnostics cps3::
 ```
+
+**Instruction probe.** The [sweep](src/cps3/sh2/tests.rs) tries all 65,536
+words, resetting CPU registers but retaining memory between instructions.
+For the independent comparison use the pinned `sh2.cpp` handlers, dispatch
+and cycle charges in isolation (Clang, `-O2 -fwrapv`, no busy-loop hacks).
+Initialize 2,048 big-endian bus longwords at 0x02000000 and registers as in
+the test. Write each word at offset 4096, including rejected encodings.
+Select the reference's non-NOP IDs plus 0x0009, excluding noncanonical
+aliases in groups 0 and 4 (unused bits must be zero). Enter each selected
+handler with PC advanced two bytes, no pending delay or IRQ and one base
+cycle. Compare little-endian u32s: opcode, cycles, masked destination PC,
+slot address or zero, SR, PR, VBR, GBR, MACH, MACL, R0–R15. Append the final
+2,048 longwords. All 53,752 records and final RAM matched BLAKE3
+`126395f7d03d2cb00b4c16ce970331cc17e59756d877111653ac0c0874e2803c`.
+This tests one operand context per encoding, not every input or an intact
+reference core. Separate tests exercise signed limits, aliases between
+registers, delayed control transfers, trap vectors and fault paths.
 
 The board runs four absolute deadlines within 419,533 cycles. IRQ10
 fires every third interleave across frame boundaries and on DMA
