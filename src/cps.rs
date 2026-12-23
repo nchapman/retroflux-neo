@@ -1,4 +1,4 @@
-//! Standard CPS-1 board and isolated CPS-2 device diagnostics.
+//! Standard CPS-1 board and CPS-2 hardware diagnostics.
 //!
 //! Behavioral reference: FBNeo 88e7f4a5, Cps1LoadRoms, CpsMemInit and the
 //! 68000 interface's ReadWord and FetchWord. See docs/reference.md for terms.
@@ -13,6 +13,8 @@ mod catalog;
 pub mod eeprom;
 #[cfg(any(test, feature = "diagnostics"))]
 pub mod qsound;
+#[cfg(any(test, feature = "diagnostics"))]
+pub mod raster_board;
 mod sound;
 mod video;
 #[cfg(any(test, feature = "diagnostics"))]

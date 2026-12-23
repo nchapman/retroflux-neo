@@ -48,10 +48,15 @@ impl<'a> SoundBoard<'a> {
     /// the previous frame's ZetTotalCycles is still visible, before
     /// ZetNewFrame clears the CPU count. DSP, bank, latches and RAM survive.
     pub fn reset(&mut self) {
-        self.cpu.reset();
+        self.reset_cpu();
         self.ports.origin = self.cpu.ticks;
-        self.ports.irq = false;
         self.next = self.cpu.ticks * TICKS + self.last_frame * TICKS + PERIOD;
+    }
+
+    /// A word write to the board reset port only pulses the CPU.
+    pub(in crate::cps) fn reset_cpu(&mut self) {
+        self.cpu.reset();
+        self.ports.irq = false;
     }
 
     /// Active program counter.
@@ -113,10 +118,21 @@ impl<'a> SoundBoard<'a> {
 
     /// Finish the sound interval and carry any excess cycles into the next.
     pub fn finish(&mut self) -> &[[i16; 2]; PAIRS] {
+        self.finish_mix(false)
+    }
+
+    pub(in crate::cps) fn finish_mix(&mut self, boost: bool) -> &[[i16; 2]; PAIRS] {
         self.sync(MAIN_CYCLES);
         self.last_frame = u64::from(self.cycles());
         self.ports.origin += u64::from(CYCLES);
-        self.ports.dsp.finish()
+        let dsp = &mut self.ports.dsp;
+        dsp.finish();
+        if boost {
+            for sample in dsp.output.iter_mut().flatten() {
+                *sample = sample.saturating_mul(2);
+            }
+        }
+        &dsp.output
     }
 }
 
@@ -191,5 +207,7 @@ impl Bus for Ports<'_> {
     fn output(&mut self, _: u64, _: u16, _: u8) {}
 }
 
+#[cfg(test)]
+pub(in crate::cps) use tests::program as test_program;
 #[cfg(test)]
 mod tests;

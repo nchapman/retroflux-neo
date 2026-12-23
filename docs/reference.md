@@ -292,6 +292,14 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   consistent with both. The unit test compares checksums of generated
   register sequences against this build, not a recording. No observer
   binaries, traces or local build configuration are distributed.
+- `src/cps/raster_board.rs`: [FBNeo terms](../LICENSE-FBNeo), same pin.
+  Reuses the Rust 68000 and Z80 ports above. Followed `CpsRunInit`,
+  `DrvReset` and `Cps2Frame` in `capcom/cps_run.cpp` for initial routes,
+  gain timing, interrupts and CPU carry. See `cps_mem.cpp` for RAM and
+  shared ports, `cps_rw.cpp` for active-low cabinet reads, EEPROM and
+  sound CPU reset strobes, `d_cps2.cpp` for the two harnesses and
+  `cpu/m68000_intf.h` for word access order. Only generated programs in
+  the [board comparison](../PLAN.md#cps-2-dual-cpu-board-diagnostic).
 - `src/cps/eeprom.rs`: [FBNeo terms](../LICENSE-FBNeo), same revision.
   Traced `cps2_eeprom_interface`, initialization and reset in
   `capcom/cps_run.cpp`, pin mapping in `capcom/cps_rw.cpp` and the MAME-derived
@@ -306,7 +314,8 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   sample budget and route gains, `burner/libretro/retro_common.cpp` for
   the four-point default, and `burn/burn_sound.cpp` and `burn_sound.h`
   for fixed-point interpolation. Reuse the Rust Q14 weights in `yamaha.rs`.
-  This diagnostic uses unity gain, not the initial boost at board startup.
+  Standalone sound probes use unity gain. The integrated board test
+  includes the initial boost at startup.
   For the Z80 board see `qs_z.cpp`, `qs.cpp`, `cps_mem.cpp`,
   `burn/timer.cpp` and `cpu/z80_intf.cpp`: held 252 Hz interrupts,
   bank and fetch maps, shared RAM synchronization and warm reset timing.

@@ -9,6 +9,8 @@ mod roms;
 mod spatial;
 mod voices;
 
+#[cfg(test)]
+pub(super) use board::test_program;
 pub use board::{MAIN_CYCLES, SoundBoard};
 pub use roms::SoundRoms;
 use spatial::{Echo, Side};

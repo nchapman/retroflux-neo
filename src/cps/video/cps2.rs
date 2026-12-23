@@ -99,7 +99,11 @@ impl Display {
         self.compose(pens, frame)
     }
 
-    fn compose(&mut self, pens: &[u8], frame: &Frame<'_>) -> Result<&[u32], &'static str> {
+    pub(in crate::cps) fn compose(
+        &mut self,
+        pens: &[u8],
+        frame: &Frame<'_>,
+    ) -> Result<&[u32], &'static str> {
         let raster = frame.raster;
         if raster.first().is_none_or(|r| r.start != 0)
             || raster.iter().any(|r| usize::from(r.start) >= HEIGHT)

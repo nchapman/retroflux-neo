@@ -7,6 +7,31 @@ fn write(p: &mut Ports, address: u32, value: u16) {
 }
 
 #[test]
+fn every_counter_mirror_decodes_to_the_same_three_registers() {
+    let mut ctl = Controller::default();
+    let p = ctl.ports();
+    write(p, 0x800150, 0x81a5);
+    write(p, 0x800152, 0x805b);
+    write(p, 0x80014e, 0x0103);
+    let mut mirrors = 0;
+    ctl.run_frame(|event, p| {
+        if event == Event::Interrupt(2) {
+            for base in (0x800000..0x808000).step_by(0x200) {
+                let values = [0x14e, 0x150, 0x152].map(|reg| {
+                    u16::from_be_bytes([
+                        p.read(base + reg, 0).unwrap(),
+                        p.read(base + reg + 1, 30).unwrap(),
+                    ])
+                });
+                assert_eq!(values, [0x103, 0x1a4, 0x5a], "mirror {base:x}");
+                mirrors += 1;
+            }
+        }
+    });
+    assert_eq!(mirrors, 64);
+}
+
+#[test]
 fn counter_reads_and_register_splits_match_pinned_raster_frame() {
     // CpsRunRasterFrame(2) with no instruction overshoot.
     let mut ctl = Controller::default();

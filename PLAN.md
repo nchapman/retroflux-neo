@@ -195,6 +195,45 @@ with just that save directory restored. For each parent, two independent
 chains produced identical saves and identical relaunch traces, but the
 relaunch differed from cold boot. Keep this as a separate persistence test.
 
+### CPS-2 dual-CPU board diagnostic
+
+The [raster board](src/cps/raster_board.rs) runs a generated, linear 68000
+program from its reset vectors. It drives both interrupt handlers, video
+RAM, palette strobe, sprite list, beam reads, and the low-byte mailbox.
+The sound CPU runs its own bank and DSP test. Neither processor takes
+state from an oracle. Run:
+
+```sh
+mise exec -- cargo test --release --locked --lib --features diagnostics cps::raster_board::
+```
+
+**No game boot or gameplay claim.** This is the hardware path for test
+programs, not a parent loader or an SDK/export game mode. It assumes
+default digital volume with no service adjustments. The first four
+frames use the initial double gain. A separate small program reads the
+cabinet and writes the last EEPROM word over the serial bus.
+
+To reproduce the independent macOS arm64 comparison, use a private host
+with the [pinned library](retroflux.toml) in an empty working directory.
+Select the `avsp` descriptor for display geometry only, not its game
+initializer. Initialize the library, sound and timers; call `CpsInit`
+with CPS-2, 64 KiB main, 64 KiB packed graphics, 128 KiB Z80 and
+128 KiB samples. Supply the [generated main program](src/cps/raster_board/tests.rs)
+in little-endian words, packed graphics filled with 0xee (raw pen 1),
+the [Z80 program](src/cps/qsound/board/tests.rs) and the generated sample
+pattern. Call `CpsRunInit`, then `Cps2Frame` 64 times with frame numbers
+1–64 and reset asserted only at 33. Use 100% CPU speed, all layers
+and objects, XRGB8888, 48 kHz and four-point interpolation.
+
+The direct comparison matched all 64 frames: 63 nonblank, 64 with
+nonzero sound. Each record has five little-endian u32s (68000 PC and
+frame cycles including overshoot, Z80 PC and frame cycles including
+overshoot, object bank), 384 × 224 little-endian XRGB words, 805 signed
+16-bit stereo pairs, 64 KiB of work RAM, then both 4 KiB Z80 RAM pages
+(shared first). The Rust test checks the concatenated records against
+BLAKE3 `96ffe0e24db1986a240be21e7ef0c766e0ecaf8f57ef89b0452d255ecaee6d1c`.
+This is not a Lab lock. No game images or recordings enter this probe.
+
 ### CPS-2 video probe
 
 The [Rust renderer](src/cps/video/cps2.rs) takes scroll RAM, register

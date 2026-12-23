@@ -168,6 +168,11 @@ impl Controller {
         &mut self.ports
     }
 
+    /// Currently selected read/write object bank.
+    pub fn object_bank(&self) -> usize {
+        self.ports.bank
+    }
+
     /// Between-frame warm reset: select bank zero and reset the line
     /// counters, retaining RAM, registers and horizontal reload.
     pub fn reset(&mut self) {

@@ -1,7 +1,7 @@
 use super::*;
 
 /// Generated Z80 code, no game program or recorded inputs.
-fn program() -> Vec<u8> {
+pub(in crate::cps) fn program() -> Vec<u8> {
     let mut code = vec![0; 0x20000];
     let mut setup = vec![0x31, 0xfe, 0xff]; // LD SP,fffe
     for (register, value) in [(2u8, 0x1020u16), (5, 0x3000), (4, 0x2000), (6, 0x1800)] {
