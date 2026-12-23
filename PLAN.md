@@ -359,14 +359,37 @@ instructions from vectors at zero. The [diagnostic board](src/cps3/board.rs)
 uses the existing sound, video, configuration and cabinet devices.
 **Not a game loader or an adapter.** The CPU executes canonical integer,
 divide, multiply/accumulate, transfer, control and exception instructions.
-It lacks on-chip timers, DMAC and cache. Byte access covers ROM reads and
-work RAM, not peripheral ports. The diagnostic deliberately rejects reserved
-words and undocumented aliases even where FBNeo dispatches a NOP or ignores
-bits. This is not parity on arbitrary instruction streams.
+The [on-chip subsystem](src/cps3/sh2/on_chip.rs) adds the free-running
+and watchdog timers, vectored interrupts and two DMA channels. Byte access
+covers ROM reads, work RAM and implemented internal registers, not board
+peripheral ports. Cache and unrelated internal registers remain unsupported.
+The diagnostic deliberately rejects reserved words and undocumented aliases
+even where FBNeo dispatches a NOP or ignores bits. This is not parity on
+arbitrary instruction streams.
 
 ```sh
 mise exec -- cargo test --release --locked --lib --features diagnostics cps3::
 ```
+
+**On-chip probe.** The [register trace](src/cps3/board/tests/on_chip.rs)
+matched isolated FBNeo `sh2.cpp` handlers at `88e7f4a5` (Clang `-O2 -fwrapv`),
+BLAKE3 `e677d4fae56080c7dbac56314456c1d9a67dc646c0a48a74db77a377f8c53cd6`.
+For each of 256 cases zero the core and extension, disable SCI link, use
+512 bytes of big-endian work RAM and apply the test's `sh2_internal_w`
+sequence. Sweep all FRT clocks and DMA sizes and address modes. For 128
+steps charge the extra cycles, run the `Sh2Run` watchdog and DMA checks,
+charge one base cycle and run the FRT check. Every fourth step append the
+nine `sh2_internal_r` results in test order, internal level and vector
+(zero when inactive), all little-endian u32s. Append raw RAM after each case.
+This checks event logic, not reference instruction dispatch. A separate
+Rust program exercises delayed IRQ entry, all three sources and reset.
+
+As in the pin, priority ties favor FRT, DMA0, DMA1, then interval WDT;
+the internal vector wins an external tie. Clearing CHCR alone does not
+refresh the IRQ latch. External FRT clock and capture have no input and
+watchdog mode does not reset the machine. Diagnostic reset cold-clears
+WDT and DREQ too, unlike the upstream CPU-only reset. A 64-bit clock
+tracks retired cycles across frames; 32-bit reference wrap is not tested.
 
 **Instruction probe.** The [sweep](src/cps3/sh2/tests.rs) tries all 65,536
 words, resetting CPU registers but retaining memory between instructions.

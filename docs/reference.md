@@ -348,6 +348,12 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   `sh2_opid`, integer, MAC and transfer handlers, delay slots, `Sh2GetPC`,
   `CHECK_PENDING_IRQ`,
   `sh2_exception`, external line handling, clock carry and stop requests.
+  [On-chip timers, arbitration and DMAC](../src/cps3/sh2/on_chip.rs)
+  follow `Sh2InnerRead*`/`Sh2InnerWrite*`, `sh2_internal_r/w`,
+  `sh2_timer_*`, `sh2_wdt_sync`, `sh2_recalc_irq`, `sh2_dmac_unit`,
+  `sh2_dmac_callback` and the `Sh2Run` event order. See `src/cpu/sh2_intf.h`
+  for level and pulse DREQ inputs. The Rust module retains the component
+  notice and marks the port; see the [generated trace](../PLAN.md#cps-3-sh-2-board-comparison).
   No upstream instruction source or generated dispatch tables imported.
   This is a Neo-local diagnostic, not a general processor in the SDK.
 - `src/cps3/board.rs`: [FBNeo terms](../LICENSE-FBNeo), same pin.

@@ -1,7 +1,10 @@
 //! Generated-program CPS-3 host. See FBNeo 88e7f4a5 cps3run.cpp,
 //! cps3Frame and CPU_RUN_SYNCINT. No game images or host callbacks.
 
-use super::{Cabinet, Devices, Display, Dma, FPS_100, PAIRS, sh2::Cpu};
+use super::{
+    Cabinet, Devices, Display, Dma, FPS_100, PAIRS,
+    sh2::{Cpu, OnChip},
+};
 
 #[cfg(test)]
 mod tests;
@@ -57,6 +60,7 @@ impl<'a> Board<'a> {
                 program,
                 work: vec![0; 0x20000].into_boxed_slice(),
                 devices: Devices::with_configuration(data, image),
+                on_chip: OnChip::default(),
                 pending: 0,
                 delay: None,
                 transfers: 0,
@@ -71,6 +75,7 @@ impl<'a> Board<'a> {
     /// Reset CPU, frame phase and RAM. Sound and EEPROM follow device reset.
     pub fn reset(&mut self) {
         self.bus.work.fill(0);
+        self.bus.on_chip = OnChip::default();
         self.bus.pending = 0;
         self.bus.delay = None;
         self.bus.devices.reset();
@@ -78,6 +83,34 @@ impl<'a> Board<'a> {
         self.extra = 0;
         self.divider = 0;
         self.failed = false;
+    }
+
+    /// Drive an external request line on the diagnostic SH-2 DMAC.
+    ///
+    /// # Errors
+    /// Only channels 0 and 1 exist.
+    pub fn set_dreq(&mut self, channel: usize, asserted: bool) -> Result<(), &'static str> {
+        *self
+            .bus
+            .on_chip
+            .dreq
+            .get_mut(channel)
+            .ok_or("invalid SH-2 DMA channel")? = asserted;
+        Ok(())
+    }
+
+    /// Latch a single transfer request until the channel is serviced.
+    ///
+    /// # Errors
+    /// Only channels 0 and 1 exist.
+    pub fn pulse_dreq(&mut self, channel: usize) -> Result<(), &'static str> {
+        *self
+            .bus
+            .on_chip
+            .pulse
+            .get_mut(channel)
+            .ok_or("invalid SH-2 DMA channel")? = true;
+        Ok(())
     }
 
     /// Main RAM. Each numeric longword is little-endian in the arm64 capture.
@@ -155,9 +188,6 @@ impl<'a> Board<'a> {
         // budget, e.g. when palette completion crossed the deadline.
         loop {
             *now += self.cpu.step(&mut self.bus)?;
-            if self.bus.pending != 0 {
-                self.cpu.interrupt(&mut self.bus)?;
-            }
             if *now >= end || self.bus.delay.is_some() {
                 return Ok(());
             }
@@ -169,6 +199,7 @@ pub(super) struct Bus<'a> {
     program: &'a [u32],
     work: Box<[u32]>,
     devices: Devices<'a>,
+    pub(super) on_chip: OnChip,
     pending: u16,
     delay: Option<u32>,
     transfers: u32,
@@ -180,6 +211,7 @@ pub(in crate::cps3) fn test_bus(program: &[u32]) -> Bus<'_> {
         program,
         work: vec![0; 0x20000].into_boxed_slice(),
         devices: Devices::new(&[]),
+        on_chip: OnChip::default(),
         pending: 0,
         delay: None,
         transfers: 0,
@@ -197,7 +229,7 @@ impl Bus<'_> {
         }
     }
 
-    pub fn fetch(&self, address: u32) -> Result<u16, &'static str> {
+    pub fn fetch(&mut self, address: u32) -> Result<u16, &'static str> {
         if address & 1 != 0 {
             return Err("unaligned SH-2 instruction");
         }
@@ -209,7 +241,10 @@ impl Bus<'_> {
         })
     }
 
-    pub fn byte(&self, address: u32) -> Result<u8, &'static str> {
+    pub fn byte(&mut self, address: u32) -> Result<u8, &'static str> {
+        if address >= 0xe000_0000 {
+            return Ok((self.on_chip.read(address)? >> ((3 - (address & 3)) * 8)) as u8);
+        }
         let a = address & 0xc7ff_ffff;
         // Never synthesize a byte read from a device word with side effects.
         if !matches!(a, 0..=0x7ffff | WORK..=LAST) {
@@ -223,6 +258,9 @@ impl Bus<'_> {
         if a & 1 != 0 {
             return Err("unaligned SH-2 word");
         }
+        if address >= 0xe000_0000 {
+            return Ok((self.on_chip.read(address)? >> ((2 - (address & 2)) * 8)) as u16);
+        }
         match a {
             0..=0x7ffff | WORK..=LAST => self.fetch(a),
             0x0400_0000..=0x041f_ffff | 0x0500_0000..=0x0505_ffff => Ok(self.devices.read_word(a)),
@@ -230,9 +268,12 @@ impl Bus<'_> {
         }
     }
 
-    pub fn long(&self, address: u32) -> Result<u32, &'static str> {
+    pub fn long(&mut self, address: u32) -> Result<u32, &'static str> {
         if address & 3 != 0 {
             return Err("unaligned SH-2 longword");
+        }
+        if address >= 0xe000_0000 {
+            return self.on_chip.read(address);
         }
         let a = address & 0xc7ff_ffff;
         match a {
@@ -257,6 +298,9 @@ impl Bus<'_> {
     }
 
     pub fn store_long(&mut self, address: u32, value: u32) -> Result<(), &'static str> {
+        if address >= 0xe000_0000 && address & 3 == 0 {
+            return self.on_chip.write(address, value, u32::MAX);
+        }
         let a = address & 0xc7ff_ffff;
         if a & 3 != 0 || !(WORK..=LAST).contains(&a) {
             return Err("invalid SH-2 longword write");
@@ -266,6 +310,12 @@ impl Bus<'_> {
     }
 
     pub fn store_byte(&mut self, address: u32, value: u8) -> Result<(), &'static str> {
+        if address >= 0xe000_0000 {
+            let shift = (3 - (address & 3)) * 8;
+            return self
+                .on_chip
+                .write(address, u32::from(value) << shift, 0xff << shift);
+        }
         let a = address & 0xc7ff_ffff;
         if !(WORK..=LAST).contains(&a) {
             return Err("invalid SH-2 byte write");
@@ -280,6 +330,12 @@ impl Bus<'_> {
         let a = address & 0xc7ff_ffff;
         if a & 1 != 0 {
             return Err("unaligned SH-2 word");
+        }
+        if address >= 0xe000_0000 {
+            let shift = (2 - (address & 2)) * 8;
+            return self
+                .on_chip
+                .write(address, u32::from(value) << shift, 0xffff << shift);
         }
         match a {
             WORK..=LAST => {

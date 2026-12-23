@@ -1,6 +1,6 @@
 //! Changed for Retroflux: Rust instruction interpreter for linear test ROMs.
 //! Source: FBNeo 88e7f4a5, src/cpu/sh2/sh2.cpp. See docs/reference.md.
-//! No on-chip timers, cache or DMAC. Unsupported operations stop the probe.
+//! Includes on-chip timers, IRQ arbitration and DMAC, not cache. Unsupported operations stop the probe.
 
 /*****************************************************************************
  *
@@ -34,6 +34,7 @@
  *****************************************************************************/
 
 mod alu;
+mod on_chip;
 #[cfg(test)]
 mod tests;
 mod transfer;
@@ -41,6 +42,7 @@ mod transfer;
 use super::board::Bus;
 #[cfg(test)]
 use super::board::test_bus;
+pub(super) use on_chip::OnChip;
 use retroflux_cpu::decoder;
 
 const FLAGS: u32 = 0x3f3;
@@ -100,9 +102,9 @@ impl Cpu {
     // External lines are level-triggered. Entry itself is not charged
     // cycles by Sh2Run and cannot separate a branch from its delay slot.
     pub fn interrupt(&mut self, bus: &mut Bus<'_>) -> Result<(), &'static str> {
-        let level = bus.level();
+        let (level, vector) = bus.on_chip.interrupt(bus.level());
         if self.slot.is_none() && level > ((self.sr >> 4) & 15) {
-            self.exception(bus, 64 + level / 2)?;
+            self.exception(bus, vector)?;
             self.sr = (self.sr & !0xf0) | (level << 4);
         }
         Ok(())
@@ -112,6 +114,16 @@ impl Cpu {
     // fallbacks cost about 30% on both generated board loops on arm64.
     #[inline(always)]
     pub fn step(&mut self, bus: &mut Bus<'_>) -> Result<u32, &'static str> {
+        let cycles = self.instruction(bus)?;
+        // Sh2Run checks IRQs before the watchdog, one DMA unit, then FRT.
+        // A new completion is therefore sampled after the next instruction.
+        self.interrupt(bus)?;
+        bus.retire(cycles)?;
+        Ok(cycles)
+    }
+
+    #[inline(always)]
+    fn instruction(&mut self, bus: &mut Bus<'_>) -> Result<u32, &'static str> {
         let op = bus.fetch(self.next_pc())?;
         let position = (self.pc, self.slot);
         if self.slot.take().is_none() {

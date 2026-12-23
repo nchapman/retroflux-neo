@@ -1,5 +1,7 @@
 use super::*;
 
+mod on_chip;
+
 struct Program {
     words: Vec<u32>,
     pc: usize,
