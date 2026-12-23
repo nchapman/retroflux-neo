@@ -1,7 +1,7 @@
 # MVS cabinet wiring and persistent storage
 
 The host selects wiring at load. Leave `retroflux_neo_panel=standard` and
-`retroflux_neo_card=disabled` for the five [frozen routes](lab-diagnostics.md).
+`retroflux_neo_card=disabled` for the fourteen [frozen routes](lab-diagnostics.md).
 A different wiring configuration requires a new session and a matching
 snapshot. It does not authorize a new cartridge layout.
 

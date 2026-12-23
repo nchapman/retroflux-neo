@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "reference_options": [
+    "fbneo-neogeo-mode=MVS_EUR",
+    "fbneo-memcard-mode=disabled",
+    "fbneo-cpu-speed-adjust=100%",
+    "fbneo-force-60hz=disabled",
+    "fbneo-fixed-frameskip=0",
+    "fbneo-samplerate=48000",
+    "fbneo-allow-patched-romsets=disabled"
+  ],
+  "firmware": {
+    "neogeo.zip": {
+      "size": 1950045,
+      "blake3": "c55f62372396577b15f987f30a28b101dd94c07e6c48fd582513087022516c41"
+    }
+  },
+  "required_tags": [],
+  "cases": [
+    {
+      "id": "bstars2-gameplay",
+      "recording": "recordings/bstars2-gameplay.rfr",
+      "content": "roms/bstars2.zip",
+      "goal": "Play Baseball Stars 2. Pick a team with B. On offense swing at pitches with B. On defense use B to pitch and throw. Score a run. P1: Select inserts a coin. Once credited release Select and use Start once. Use B to confirm and skip tutorials; avoid Start during gameplay.",
+      "choices": [
+        "b",
+        "select",
+        "start",
+        "right+b",
+        "a",
+        "right"
+      ],
+      "decisions": 100,
+      "hold": 48,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 1584,
+          "label": "Sasuke faces Joey in the top of the first"
+        },
+        {
+          "frame": 2890,
+          "label": "Sasuke swings and is out on a 98 km/h pitch"
+        },
+        {
+          "frame": 4800,
+          "label": "Kirikaze swings and the second out appears; score remains 0-0"
+        }
+      ]
+    }
+  ]
+}

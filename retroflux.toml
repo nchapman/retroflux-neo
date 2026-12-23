@@ -64,3 +64,66 @@ group = "diagnostics"
 plan = "suites/gameplay/diagnostics/blazstar-pilot-02.json"
 workspace = "trials/blazstar-pilot-02"
 pins = "suites/gameplay/diagnostics/blazstar-pilot-02.sha256"
+
+[suites.bstars2-pilot-01]
+mode = "mvs"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/bstars2-pilot-01.json"
+workspace = "trials/bstars2-pilot-01"
+pins = "suites/gameplay/diagnostics/bstars2-pilot-01.sha256"
+
+[suites.fatfursp-pilot-01]
+mode = "mvs"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/fatfursp-pilot-01.json"
+workspace = "trials/fatfursp-pilot-01"
+pins = "suites/gameplay/diagnostics/fatfursp-pilot-01.sha256"
+
+[suites.kof97-pilot-02]
+mode = "mvs"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/kof97-pilot-02.json"
+workspace = "trials/kof97-pilot-02"
+pins = "suites/gameplay/diagnostics/kof97-pilot-02.sha256"
+
+[suites.magdrop3-pilot-01]
+mode = "mvs"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/magdrop3-pilot-01.json"
+workspace = "trials/magdrop3-pilot-01"
+pins = "suites/gameplay/diagnostics/magdrop3-pilot-01.sha256"
+
+[suites.neodrift-pilot-02]
+mode = "mvs"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/neodrift-pilot-02.json"
+workspace = "trials/neodrift-pilot-02"
+pins = "suites/gameplay/diagnostics/neodrift-pilot-02.sha256"
+
+[suites.shocktro-pilot-01]
+mode = "mvs"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/shocktro-pilot-01.json"
+workspace = "trials/shocktro-pilot-01"
+pins = "suites/gameplay/diagnostics/shocktro-pilot-01.sha256"
+
+[suites.sonicwi2-pilot-01]
+mode = "mvs"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/sonicwi2-pilot-01.json"
+workspace = "trials/sonicwi2-pilot-01"
+pins = "suites/gameplay/diagnostics/sonicwi2-pilot-01.sha256"
+
+[suites.spinmast-pilot-01]
+mode = "mvs"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/spinmast-pilot-01.json"
+workspace = "trials/spinmast-pilot-01"
+pins = "suites/gameplay/diagnostics/spinmast-pilot-01.sha256"
+
+[suites.neobombe-pilot-02]
+mode = "mvs"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/neobombe-pilot-02.json"
+workspace = "trials/neobombe-pilot-02"
+pins = "suites/gameplay/diagnostics/neobombe-pilot-02.sha256"

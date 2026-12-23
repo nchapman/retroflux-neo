@@ -67,4 +67,4 @@ cargo test --locked --lib -- media::tests mvs::board::tests::slots mvs::sound:: 
 ```
 
 These tests do not establish gameplay parity on a multi-slot cabinet
-or another BIOS. All five frozen recordings exercise one slot and index 0.
+or another BIOS. All fourteen frozen recordings exercise one slot and index 0.

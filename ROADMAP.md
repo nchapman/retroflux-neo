@@ -1,7 +1,7 @@
 # Neo Geo MVS roadmap
 
 **Current milestone:** [MVS hardware audit and five-route results](docs/mvs-milestone.md).
-Keep these five [frozen routes](docs/lab-diagnostics.md) as regression
+Keep all fourteen [frozen routes](docs/lab-diagnostics.md) as regression
 checks. New games and recordings await approval. The checklist below
 applies when extending coverage; it does not replace the broader
 [port and verification criteria](PLAN.md).
@@ -50,7 +50,7 @@ volatile state restore. Repeat lifecycle checks on every new path.
 
 ## 6. Acceptance
 
-Keep the [five diagnostics](docs/lab-diagnostics.md) frozen. The Metal Slug
+Keep the [fourteen diagnostics](docs/lab-diagnostics.md) frozen. The Metal Slug
 pilot still needs independent review and does not demonstrate advancing
 past the bridge crate. Identify missing gameplay by hardware behavior;
 request approval before [recording](suites/gameplay/README.md). Promote only

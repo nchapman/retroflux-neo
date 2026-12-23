@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "reference_options": [
+    "fbneo-neogeo-mode=MVS_EUR",
+    "fbneo-memcard-mode=disabled",
+    "fbneo-cpu-speed-adjust=100%",
+    "fbneo-force-60hz=disabled",
+    "fbneo-fixed-frameskip=0",
+    "fbneo-samplerate=48000",
+    "fbneo-allow-patched-romsets=disabled"
+  ],
+  "firmware": {
+    "neogeo.zip": {
+      "size": 1950045,
+      "blake3": "c55f62372396577b15f987f30a28b101dd94c07e6c48fd582513087022516c41"
+    }
+  },
+  "required_tags": [],
+  "cases": [
+    {
+      "id": "shocktro-gameplay",
+      "recording": "recordings/shocktro-gameplay.rfr",
+      "content": "roms/shocktro.zip",
+      "goal": "Play Shock Troopers. Choose a soldier and route with B. Advance up the battlefield firing at enemies. Aim for kills and progress. P1: Select inserts a coin. Once credited release Select and use Start once. Use B to confirm and skip tutorials; avoid Start during gameplay.",
+      "choices": [
+        "b",
+        "select",
+        "start",
+        "up+b",
+        "right+b",
+        "a"
+      ],
+      "decisions": 103,
+      "hold": 48,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 3936,
+          "label": "P1 fires up the gangplank"
+        },
+        {
+          "frame": 4800,
+          "label": "P1 fires toward two soldiers on deck with the timer at 94"
+        }
+      ]
+    }
+  ]
+}

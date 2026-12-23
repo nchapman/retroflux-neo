@@ -33,7 +33,7 @@ def reviewed_trials():
 class DiagnosticsTest(unittest.TestCase):
     def test_reviewed_lock_belongs_to_named_trial(self):
         trials = reviewed_trials()
-        self.assertEqual(len(trials), 5)
+        self.assertEqual(len(trials), 14)
         self.assertEqual(set(PROJECT['modes']), {'mvs'})
         self.assertEqual(set(PROJECT['suites']), set(trials))
         self.assertEqual(PROJECT['project']['workspace'], '.retroflux')

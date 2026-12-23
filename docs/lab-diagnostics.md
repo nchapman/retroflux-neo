@@ -1,9 +1,12 @@
-# Replay the five Neo Geo MVS diagnostics
+# Replay the fourteen Neo Geo MVS diagnostics
 
-The Rust export matched all five frozen routes from cold power-on:
-**5 matched, 0 differing, 0 blocked** on video, PCM, AV metadata and
+The Rust export matched all fourteen frozen routes from cold power-on:
+**14 matched, 0 differing, 0 blocked** on video, PCM, AV metadata and
 system RAM. These are diagnostic results, not an acceptance run.
-See the [hardware audit, current lifecycle results and paired benchmarks](mvs-milestone.md).
+The [audited build](mvs-milestone.md) (Rust `8633c90`, FBNeo RTC
+`88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab`) was unchanged.
+Batch 02 adds 44,744 steps to the original 25,968. The published paired
+benchmarks and lifecycle results cover only the original five.
 
 | Game | Suite and lock manifest | Steps |
 | --- | --- | ---: |
@@ -12,7 +15,16 @@ See the [hardware audit, current lifecycle results and paired benchmarks](mvs-mi
 | Windjammers | [wjammers-pilot-01](../suites/gameplay/diagnostics/wjammers-pilot-01.sha256) | 4,928 |
 | Samurai Shodown II | [samsho2-pilot-01](../suites/gameplay/diagnostics/samsho2-pilot-01.sha256) | 4,928 |
 | Blazing Star | [blazstar-pilot-02](../suites/gameplay/diagnostics/blazstar-pilot-02.sha256) | 6,384 |
-| **Total** | | **25,968** |
+| Baseball Stars 2 | [bstars2-pilot-01](../suites/gameplay/diagnostics/bstars2-pilot-01.sha256) | 4,800 |
+| Fatal Fury Special | [fatfursp-pilot-01](../suites/gameplay/diagnostics/fatfursp-pilot-01.sha256) | 4,944 |
+| The King of Fighters ’97 | [kof97-pilot-02](../suites/gameplay/diagnostics/kof97-pilot-02.sha256) | 6,076 |
+| Magical Drop III | [magdrop3-pilot-01](../suites/gameplay/diagnostics/magdrop3-pilot-01.sha256) | 4,224 |
+| Neo Drift Out | [neodrift-pilot-02](../suites/gameplay/diagnostics/neodrift-pilot-02.sha256) | 5,632 |
+| Shock Troopers | [shocktro-pilot-01](../suites/gameplay/diagnostics/shocktro-pilot-01.sha256) | 4,944 |
+| Aero Fighters 2 | [sonicwi2-pilot-01](../suites/gameplay/diagnostics/sonicwi2-pilot-01.sha256) | 4,136 |
+| Spin Master | [spinmast-pilot-01](../suites/gameplay/diagnostics/spinmast-pilot-01.sha256) | 4,356 |
+| Neo Bomberman | [neobombe-pilot-02](../suites/gameplay/diagnostics/neobombe-pilot-02.sha256) | 5,632 |
+| **Total** | | **70,712** |
 
 The second entry in each manifest pins the original lock by SHA-256.
 See the [first two reviews](../suites/gameplay/README.md#frozen-private-diagnostic)
@@ -39,7 +51,7 @@ Copy `retroflux.local.example.toml` to `retroflux.local.toml` and review
 every path. Loading a core executes native code. Use only trusted libraries,
 authorized original trial trees, the [verification build](reference.md#private-verification-build)
 and pinned firmware. Build the candidate at the configured path. The local
-doctor checks the five trial trees and pins before loading either core.
+doctor checks all fourteen trial trees and pins before loading either core.
 
 ```sh
 unset RETROFLUX_LAB
@@ -59,7 +71,7 @@ if the run stops early. Report the first differing channel and step.
 ## Lifecycle evidence
 
 At Rust revision `9d58e01`, the [pinned reference](reference.md) and Rust
-export matched these routes. A separate native/export comparison also
+export matched the original five routes. A separate native/export comparison also
 matched 25,968 initial and 25,968 post-reset MVS steps, including backup
 RAM. Six checkpoint pairs per route exercised cold reload and bidirectional
 state exchange. Thirty explicit save-file round trips restored 64 KiB of
@@ -68,4 +80,4 @@ route. This does not establish save-only gameplay resumption, automatic
 persistence or FBNeo state compatibility.
 
 There are no configured acceptance cases. `mise run verify` is a separate
-gate, not a shortcut for these five runs.
+gate, not a shortcut for these fourteen runs.

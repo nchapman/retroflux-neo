@@ -35,7 +35,7 @@ tables, alternate soundtracks and non-MVS systems are not board devices
 being compared here. Cartridge-specific transforms, protection devices
 and new driver layouts are not established by this audit.
 
-[Catalog coverage](mvs.md#cartridge-coverage) remains 126 of 675 MVS
+At the time of this five-route audit, [catalog coverage](mvs.md#cartridge-coverage) was 126 of 675 MVS
 registrations, with 121 catalogued registrations lacking a frozen route
 and 549 not catalogued. No additional game, recording or registration was
 added. The broader [project criteria](../PLAN.md) still require per-driver

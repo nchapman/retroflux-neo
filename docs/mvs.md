@@ -17,8 +17,8 @@ inventory filter, not an electrical compatibility test. Review ambiguous
 registrations in `d_neogeo.cpp` against their actual hardware before changing
 the scope. The BIOS is a dependency, not a game.
 
-Five catalogued MVS drivers have [frozen gameplay evidence](lab-diagnostics.md).
-The other 121 have no such evidence. Match every socket by size and CRC,
+Fourteen catalogued MVS drivers have [frozen gameplay evidence](lab-diagnostics.md).
+The other 112 have no such evidence. Match every socket by size and CRC,
 not just the first program chip. Clones require self-contained ZIPs.
 The generator covers standard two-player wiring and linear or P1 half-exchange
 placement. Separate Delta-T loading is wired, but split sets are not
@@ -100,7 +100,7 @@ the patched build; regular loads sample host UTC at startup.
 
 ## Additional parent layouts
 
-The [five routes](lab-diagnostics.md) exercise standard MVS program banking
+The [frozen routes](lab-diagnostics.md) exercise standard MVS program banking
 and multi-socket assembly. MVS saves the active bank in former
 zero padding. The first Blazing Star run stopped at step 262 on watchdog
 expiry; replay now continues through step 6,384. The board test covers
@@ -141,6 +141,6 @@ internal restart.
   disk-backed SRAM. Reset matched FBNeo and both Rust adapters through a
   second full replay. Invalid snapshots are rejected. Never compare opaque
   states between emulators. See [timing results](../suites/gameplay/README.md#mvs-gameplay-timing).
-- **Next test:** reuse the five frozen MVS routes for
+- **Next test:** reuse the fourteen frozen MVS routes for
   regression checks. The model did not defeat an enemy and
   advance past the bridge crate; that coverage remains open.

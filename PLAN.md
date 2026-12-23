@@ -33,7 +33,7 @@ Retain source notices and frozen MVS pins.
    not the game. Never import reference state, special-case a replay or
    relax a comparison.
 4. Test the next interval after reset and restore. Run the [checks](docs/quality.md)
-   and [five MVS regressions](docs/lab-diagnostics.md). Measure performance
+   and [fourteen MVS regressions](docs/lab-diagnostics.md). Measure performance
    on real workloads when changing a hot path.
 
 ## What counts as complete

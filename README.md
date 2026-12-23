@@ -7,8 +7,7 @@ and stereo samples delivered to the host.
 
 ## What works
 
-The Rust export matched **25,968 steps across five frozen gameplay routes**:
-Metal Slug, Puzzle Bobble, Windjammers, Samurai Shodown II and Blazing Star.
+The Rust export matched **70,712 steps across 14 frozen gameplay routes**.
 Every step compared video, audio, AV metadata and system RAM. These are
 [diagnostics](docs/lab-diagnostics.md), not full-game tests or acceptance.
 

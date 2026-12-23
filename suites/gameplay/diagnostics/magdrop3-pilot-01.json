@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "reference_options": [
+    "fbneo-neogeo-mode=MVS_EUR",
+    "fbneo-memcard-mode=disabled",
+    "fbneo-cpu-speed-adjust=100%",
+    "fbneo-force-60hz=disabled",
+    "fbneo-fixed-frameskip=0",
+    "fbneo-samplerate=48000",
+    "fbneo-allow-patched-romsets=disabled"
+  ],
+  "firmware": {
+    "neogeo.zip": {
+      "size": 1950045,
+      "blake3": "c55f62372396577b15f987f30a28b101dd94c07e6c48fd582513087022516c41"
+    }
+  },
+  "required_tags": [],
+  "cases": [
+    {
+      "id": "magdrop3-gameplay",
+      "recording": "recordings/magdrop3-gameplay.rfr",
+      "content": "roms/magdrop3.zip",
+      "goal": "Play Magical Drop III. Pick a mode and character with B. Grab colored balls with B and throw with A into matching stacks. Try to clear a vertical group of three. P1: Select inserts a coin. Once credited release Select and use Start once. Use B to confirm and skip tutorials; avoid Start during gameplay.",
+      "choices": [
+        "b",
+        "select",
+        "start",
+        "a",
+        "left",
+        "right"
+      ],
+      "decisions": 96,
+      "hold": 44,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 2338,
+          "label": "P1 pulls down the green ball from the center column"
+        },
+        {
+          "frame": 2376,
+          "label": "P1 holds the green ball at the bottom of the left board"
+        },
+        {
+          "frame": 4224,
+          "label": "The left stack reaches P1 without a scoring clear"
+        }
+      ]
+    }
+  ]
+}
