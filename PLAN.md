@@ -195,6 +195,36 @@ with just that save directory restored. For each parent, two independent
 chains produced identical saves and identical relaunch traces, but the
 relaunch differed from cold boot. Keep this as a separate persistence test.
 
+### CPS-2 video probe
+
+The [Rust renderer](src/cps/video/cps2.rs) takes scroll RAM, register
+snapshots, object RAM and a palette. It owns the delayed sprite list.
+Run `mise exec -- cargo test --release --locked --lib --features diagnostics cps::video::`.
+The two boards share scroll spans and object tile geometry, not layer
+priority, ROM layouts, object order or coordinate wrapping.
+
+In a private diagnostic host on macOS arm64, repeat the
+[reference runs](#cps-2-and-cps-3-reference-baselines) above. Independently
+load the graphics from the parent ZIP in Rust. For a decoded comparison,
+invert FBNeo's packed pens and reverse each group of eight. Observe
+`CpsRam90`, the inactive 8 KiB object table, `CpsSaveFrg[0]`, the
+`CpsSaveReg` slices and `nRasterline` after each step. Supply the raw
+`CpsSavePal` latch and the live page mask at register 0x70 to Rust.
+Check all 2,048 visible colors against `CpsPal` (index XOR 15), then
+compare every rendered RGB pixel with the SDK capture. Keep the Rust
+object latch across warm reset. The first step of each phase had no
+video presentation. No frames or device data are bundled.
+
+| Parent | Decoded pens | Palette checks (frames) | Presented cold + reset | Differences |
+| --- | ---: | ---: | ---: | ---: |
+| `avsp` | 25,165,824 | 10,240 | 5,119 + 5,119 | 0 |
+| `sfa3` | 67,108,864 | 10,240 | 5,119 + 5,119 | 0 |
+
+Neither trace exercised a visible raster split. Splits, malformed
+intervals and priority ties have generated tests. These are isolated
+graphics comparisons with reference-driven register and memory inputs,
+not a Rust board boot, bus-timing check or gameplay comparison.
+
 ### CPS-2 EEPROM probe
 
 The [serial device](src/cps/eeprom.rs) consumes port 0x40 writes and drives

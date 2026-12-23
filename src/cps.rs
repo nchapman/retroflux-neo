@@ -11,6 +11,8 @@ pub mod eeprom;
 pub mod qsound;
 mod sound;
 mod video;
+#[cfg(any(test, feature = "diagnostics"))]
+pub use video::cps2;
 
 #[cfg(test)]
 pub(crate) use board::test_board;

@@ -1,6 +1,8 @@
-//! CPS-1 tile, object and palette paths for the two standard boards.
+//! Standard CPS-1 video and shared Capcom tile and palette paths.
 //! Behavioral reference: FBNeo 88e7f4a5, capcom/cps*.cpp, ctv_do.h.
 
+#[cfg(any(test, feature = "diagnostics"))]
+pub mod cps2;
 #[cfg(test)]
 mod tests;
 
@@ -136,6 +138,25 @@ fn rgb(value: u16) -> u32 {
     component(8) << 16 | component(4) << 8 | component(0)
 }
 
+// Disabled pages before the first active page do not consume source data.
+fn update_palette(palette: &mut [u32], source: &[u8], pages: u8) {
+    let first = pages.trailing_zeros() as usize;
+    for (page, colors) in palette
+        .as_chunks_mut::<PAGE>()
+        .0
+        .iter_mut()
+        .enumerate()
+        .skip(first)
+    {
+        if pages & (1 << page) == 0 {
+            continue;
+        }
+        for (i, color) in colors.iter_mut().enumerate() {
+            *color = rgb(word(source, ((page - first) * PAGE + i) * 2));
+        }
+    }
+}
+
 impl Video {
     pub fn save(&self, w: &mut retroflux_state::Writer<'_>) -> retroflux_state::Result<()> {
         w.bytes(&self.ram)?;
@@ -190,17 +211,7 @@ impl Video {
             self.palette_dma.copy_from_slice(src);
         }
         let pages = self.registers[layout.controls().palette] & 63;
-        // Disabled pages before the first active page do not consume source data.
-        let first = pages.trailing_zeros() as usize;
-        for page in first..6 {
-            if pages & (1 << page) == 0 {
-                continue;
-            }
-            for i in 0..PAGE {
-                let source = (page - first) * PAGE + i;
-                self.palette[page * PAGE + i] = rgb(word(&self.palette_dma, source * 2));
-            }
-        }
+        update_palette(&mut self.palette, &self.palette_dma, pages);
     }
 
     pub fn draw(&mut self, program: &ProgramBus) {
@@ -279,53 +290,101 @@ fn flip(coord: usize, size: usize, reversed: bool) -> usize {
     if reversed { size - 1 - coord } else { coord }
 }
 
+// Both boards use the same column-major maps, scroll offsets, row table
+// and tile flips. Address decoding and priority are board-specific.
+struct Span {
+    dest: std::ops::Range<usize>,
+    code: u16,
+    attr: u16,
+    row: usize,
+    left: usize,
+}
+
+fn scroll_spans(
+    ram: &[u8],
+    registers: &[u8],
+    layer: usize,
+    lines: std::ops::Range<usize>,
+    mut emit: impl FnMut(Span),
+) {
+    let reg = |offset| word(registers, offset);
+    let Some(table) = region(ram, reg(2 * layer), 0x4000, 0x4000) else {
+        return;
+    };
+    let rows = if layer == 2 && reg(0x22) & 1 != 0 {
+        region(ram, reg(8), 0x800, 0x800)
+    } else {
+        None
+    };
+    let sx = usize::from(reg(8 + 4 * layer)) + 64;
+    let sy = usize::from(reg(10 + 4 * layer)) + 16;
+    let size = 4 << layer;
+    for y in lines {
+        let row = (usize::from(reg(0x20)) + 16 + y) & 1023;
+        let shift = sx + rows.map_or(0, |r| usize::from(word(r, 2 * row)));
+        let mut x = 0;
+        while x < WIDTH {
+            let left = (x + shift) % size;
+            let count = (size - left).min(WIDTH - x);
+            let offset = tile_offset((x + shift) / size, (y + sy) / size, size);
+            let attr = word(table, offset + 2);
+            let dest = y * WIDTH + x;
+            emit(Span {
+                dest: dest..dest + count,
+                code: word(table, offset),
+                attr,
+                row: flip((y + sy) % size, size, attr & 64 != 0) * size.max(16),
+                left,
+            });
+            x += count;
+        }
+    }
+}
+
+fn object_tiles(x: i32, y: i32, base: usize, attr: u16, mut draw: impl FnMut(i32, i32, usize)) {
+    let width = usize::from(attr >> 8 & 15) + 1;
+    let height = usize::from(attr >> 12) + 1;
+    for dy in 0..height {
+        let py = y + flip(dy, height, attr & 64 != 0) as i32 * 16;
+        if !(-15..HEIGHT as i32).contains(&py) {
+            continue;
+        }
+        for dx in 0..width {
+            let px = x + flip(dx, width, attr & 32 != 0) as i32 * 16;
+            if !(-15..WIDTH as i32).contains(&px) {
+                continue;
+            }
+            let tile = (base & !15) + 16 * dy + ((base + dx) & 15);
+            draw(px, py, tile);
+        }
+    }
+}
+
 impl Renderer<'_> {
     fn scroll(&self, screen: &mut [u32], layer: usize, high: bool) {
-        let reg = |offset| word(self.reg, offset);
-        let Some(table) = region(self.ram, reg(2 * layer), 0x4000, 0x4000) else {
-            return;
-        };
-        let rows = if layer == 2 && reg(0x22) & 1 != 0 {
-            region(self.ram, reg(8), 0x800, 0x800)
-        } else {
-            None
-        };
-        let sx = usize::from(reg(8 + 4 * layer)) + 64;
-        let sy = usize::from(reg(10 + 4 * layer)) + 16;
         let size = 4 << layer;
-        let stride = size.max(16);
-        for (y, line) in screen.as_chunks_mut::<WIDTH>().0.iter_mut().enumerate() {
-            let row = (usize::from(reg(0x20)) + 16 + y) & 1023;
-            let shift = sx + rows.map_or(0, |r| usize::from(word(r, 2 * row)));
-            let mut x = 0;
-            while x < WIDTH {
-                let left = (x + shift) % size;
-                let count = (size - left).min(WIDTH - x);
-                let offset = tile_offset((x + shift) / size, (y + sy) / size, size);
-                if let Some(tile) = self.layout.map(layer, word(table, offset)) {
-                    let attr = word(table, offset + 2);
-                    let mask = if high {
-                        self.masks[usize::from(attr >> 7 & 3)]
-                    } else {
-                        0xffff
-                    };
-                    let v = flip((y + sy) % size, size, attr & 64 != 0);
-                    let start = tile + v * stride;
-                    if let Some(pens) = self.pixels.get(start..start + size) {
-                        let base = layer * PAGE + usize::from(attr & 31) * 16;
-                        paint(
-                            &mut line[x..x + count],
-                            pens,
-                            left,
-                            attr,
-                            &self.palette[base..],
-                            mask,
-                        );
-                    }
+        scroll_spans(self.ram, self.reg, layer, 0..HEIGHT, |span| {
+            if let Some(tile) = self.layout.map(layer, span.code) {
+                let attr = span.attr;
+                let mask = if high {
+                    self.masks[usize::from(attr >> 7 & 3)]
+                } else {
+                    0xffff
+                };
+                let start = tile + span.row;
+                if let Some(pens) = self.pixels.get(start..start + size) {
+                    let base = layer * PAGE + usize::from(attr & 31) * 16;
+                    paint(
+                        &mut screen[span.dest],
+                        pens,
+                        span.left,
+                        attr,
+                        &self.palette[base..],
+                        mask,
+                    );
                 }
-                x += count;
             }
-        }
+        });
     }
 
     fn sprites(&self, screen: &mut [u32], objects: &[[u16; 4]]) {
@@ -337,22 +396,9 @@ impl Renderer<'_> {
             let x = i32::from(x & 511);
             let x = if x >= 448 { x - 512 } else { x } - 64;
             let y = i32::from((y & 511) ^ 256) - 256 - 16;
-            let width = usize::from(attr >> 8 & 15) + 1;
-            let height = usize::from(attr >> 12) + 1;
-            for dy in 0..height {
-                let py = y + flip(dy, height, attr & 64 != 0) as i32 * 16;
-                if !(-15..HEIGHT as i32).contains(&py) {
-                    continue;
-                }
-                for dx in 0..width {
-                    let px = x + flip(dx, width, attr & 32 != 0) as i32 * 16;
-                    if !(-15..WIDTH as i32).contains(&px) {
-                        continue;
-                    }
-                    let tile = (base & !15) + 16 * dy + ((base + dx) & 15);
-                    self.sprite_tile(screen, px, py, tile, attr);
-                }
-            }
+            object_tiles(x, y, base, attr, |px, py, tile| {
+                self.sprite_tile(screen, px, py, tile, attr)
+            });
         }
     }
 

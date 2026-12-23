@@ -255,6 +255,15 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   `cps_scr.cpp`, `cpsr.cpp`, `cpsrd.cpp`, `cpst.cpp` and `ctv_do.h`.
   Rust uses raw pen indices (15 transparent) and clipped scanline spans
   rather than inverted packed pixels and generated drawing functions.
+- `src/cps/video/cps2.rs` and `src/cps/video/cps2/`: same FBNeo license,
+  authors and revision as above. Graphics identities from `d_cps2.cpp`,
+  nonlinear bank placement from `Cps2LoadTiles` and `Cps2LoadOne` in
+  `cps.cpp`. Traced `CPS_B_21_DEF` in `cps_config.cpp`, the register
+  snapshots in `cps_run.cpp`, `Cps2Layers` in `cps_draw.cpp` and
+  `CpsObjGet` / `Cps2ObjDraw` in `cps_obj.cpp`, with the scroll, tile
+  and palette paths above. Rust resolves object order into a per-pixel
+  priority plane before compositing the scrolls rather than interleaving
+  sprite batches through a Z buffer. See the [video probe](../PLAN.md#cps-2-video-probe).
 - `src/cps/sound.rs`, `src/cps/sound/`: standard CPS-1 sound path,
   not QSound. Followed `capcom/ps.cpp`, `ps_z.cpp`, `ps_m.cpp` and
   `cps_rw.cpp` for the 4 MHz Z80, bank window, command/fade synchronization
