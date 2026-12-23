@@ -162,7 +162,26 @@ call `QscNewFrame` for each of 14 blocks. Supply the test cycle count
 to `ZetTotalCycles` at each poll, read status before and after the listed
 writes and finish with `QscUpdate(805)`. The Rust test keeps checksums
 of the two streams per block. These are device inputs, not a recording.
-No CPU, machine boot or gameplay claim for either title.
+The [sound board probe](src/cps/qsound/board/tests.rs) runs the 8 MHz
+Z80 with four evenly spaced main-clock synchronization points per frame.
+Link the same isolated observer with the pinned Z80, timer, `qs` and
+`qs_z` objects. Use zeroed 4 KiB shared and private pages, unity gain,
+`QsndNewFrame`, four `QsndSyncZ80` calls and `QsndEndFrame`. Reset the
+Z80 and call `QsndReset` before the first frame and halfway through.
+Compare PC, elapsed cycles and three mailbox bytes at every checkpoint,
+then all stereo pairs and both complete pages at every frame end.
+
+| Sound program | Frames incl. restart | Checkpoints | Stereo pairs | Differences |
+| --- | ---: | ---: | ---: | ---: |
+| Generated timer, bank and PCM test | 32 | 128 | 25,760 | 0 |
+| Alien vs. Predator | 10,240 | 40,960 | 8,243,200 | 0 |
+| Street Fighter Alpha 3 | 10,240 | 40,960 | 8,243,200 | 0 |
+
+For the parent tests use `SoundRoms::load` for Rust and independently
+assemble the reference sound regions in driver order, reversing the
+bytes in each sample word. With no commands from the main CPU **both
+parent runs were silent**. Only the generated program tests audible
+output here. No machine boot or gameplay claim for either title.
 
 ### CPS-3 peripheral probes
 

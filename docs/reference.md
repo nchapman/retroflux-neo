@@ -285,6 +285,13 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   the four-point default, and `burn/burn_sound.cpp` and `burn_sound.h`
   for fixed-point interpolation. Reuse the Rust Q14 weights in `yamaha.rs`.
   This diagnostic uses unity gain, not the initial boost at board startup.
+  For the Z80 board see `qs_z.cpp`, `qs.cpp`, `cps_mem.cpp`,
+  `burn/timer.cpp` and `cpu/z80_intf.cpp`: held 252 Hz interrupts,
+  bank and fetch maps, shared RAM synchronization and warm reset timing.
+  Same Rust Z80 port as MVS with separate instruction-stream reads and
+  interrupt acknowledgement. Sound member sizes, CRCs and ordering:
+  `AvspRomDesc` and `Sfa3RomDesc` in `capcom/d_cps2.cpp`, default
+  `Cps2Init` → `CpsGetROMs` in `capcom/cps.cpp`. No game bytes included.
 - `src/cps/qsound/calibration.rs`: measurements of the pinned DSP,
   not game data. Use an isolated device with one constant 0x40 PCM byte
   and gain 0x4000. Sweep pan from 0x110 to 0x160; observe the left dry

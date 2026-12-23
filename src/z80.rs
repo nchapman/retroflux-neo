@@ -193,11 +193,17 @@ const C: u8 = 1;
 
 /// Absolute Z80 T-states, as observed by FBNeo's non-contended callbacks.
 pub(crate) trait Bus {
+    /// Opcode and operand fetches normally share the data map.
+    fn fetch(&mut self, at: u64, addr: u16) -> u8 {
+        self.read(at, addr)
+    }
     fn read(&mut self, at: u64, addr: u16) -> u8;
     fn write(&mut self, at: u64, addr: u16, value: u8);
     fn input(&mut self, at: u64, port: u16) -> u8;
     fn output(&mut self, at: u64, port: u16, value: u8);
     fn irq(&self) -> bool;
+    /// A held interrupt drops on acceptance; level sources remain asserted.
+    fn acknowledge_irq(&mut self) {}
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -352,6 +358,9 @@ impl Z80 {
     /// the first handler instruction. The caller carries overshoot via `ticks`.
     pub(crate) fn step(&mut self, bus: &mut impl Bus) {
         if self.pending_nmi || (self.iff1 && !self.after_ei && bus.irq()) {
+            if !self.pending_nmi {
+                bus.acknowledge_irq();
+            }
             self.interrupt(bus);
         }
         self.after_ei = false;
@@ -435,7 +444,7 @@ impl Z80 {
     fn byte(&mut self, bus: &mut impl Bus) -> u8 {
         let addr = self.pc;
         self.pc = self.pc.wrapping_add(1);
-        bus.read(self.ticks, addr)
+        bus.fetch(self.ticks, addr)
     }
 
     fn word(&mut self, bus: &mut impl Bus) -> u16 {

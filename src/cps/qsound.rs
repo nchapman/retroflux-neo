@@ -3,10 +3,14 @@
 //! Behavioral reference: Ian Karlsson's QSound emulation in FBNeo 88e7f4a5.
 //! See docs/reference.md. Not a CPS-2 machine or a CPS-1 sound replacement.
 
+mod board;
 mod calibration;
+mod roms;
 mod spatial;
 mod voices;
 
+pub use board::{MAIN_CYCLES, SoundBoard};
+pub use roms::SoundRoms;
 use spatial::{Echo, Side};
 use voices::{Adpcm, Pcm};
 
