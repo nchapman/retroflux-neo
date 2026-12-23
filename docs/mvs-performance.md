@@ -1,5 +1,75 @@
 # MVS performance across fourteen frozen routes
 
+## Final campaign: 2× on every route
+
+At `5d08503` one host-native PGO export passed all 14 whole-route
+thresholds, including the four misses in the first campaign below. Same
+host, compiler, FBNeo revision, locks and protocol: verification first,
+ten alternating release pairs (AB/BA five times) per route from frame one,
+no profiling or excluded trials. Independent diagnostics replay matched
+video, audio, AV and system through all 70,712 frames: 14 matched,
+0 differing, 0 blocked. This does not establish acceptance coverage.
+
+- Rust BLAKE3: `aa34e4c0ed4e74ef26b04ba984d81e9545a469d4f7b4f3f8c924189a2a2add89`
+- FBNeo BLAKE3: `aeaa3a1e5c001e6a4bf5ed88cf13884cc6e71e32bda442f06e866db457152750`
+- Both campaigns: SHA-256 of sorted UTF-8 `suite checksum` lines
+  (one space, LF after each) from the [lock list](#measured-export-blake3-and-suite-lock-checksums):
+  `66ab88fabae9a1d8f7596891b320cab01e7503d9148281e0bfed3ecedc466c0e`.
+
+| Group | FBNeo ms | Rust ms | Saved | Speedup |
+|---|---:|---:|---:|---:|
+| All | 16205.88 | 7069.29 | 56.38% | 2.292× |
+| Training | 7389.95 | 3380.92 | 54.25% | 2.186× |
+| Other | 8815.94 | 3688.37 | 58.16% | 2.390× |
+
+Totals sum route medians. Frame statistics pool ten runs. Δ compares
+Rust route medians to `7b79e91`, as in the first campaign.
+
+| Route | FBNeo µs/frame | Rust µs/frame | Saved | FBNeo ms/route | Rust ms/route | Saved | Δ Rust |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| blazstar | 212.50 | 100.79 | 52.57% | 1361.31 | 675.74 | 50.36% | -28.72% |
+| bstars2 | 229.50 | 102.29 | 55.43% | 1102.27 | 500.61 | 54.58% | -23.29% |
+| fatfursp | 268.29 | 99.88 | 62.77% | 1298.95 | 507.88 | 60.90% | -20.91% |
+| kof97 | 268.25 | 124.71 | 53.51% | 1621.38 | 756.65 | 53.33% | -24.69% |
+| magdrop3 | 244.75 | 82.67 | 66.22% | 1043.77 | 435.14 | 58.31% | -27.44% |
+| mslug | 224.29 | 102.62 | 54.24% | 1155.00 | 517.68 | 55.18% | -36.69% |
+| neobombe | 210.83 | 81.92 | 61.15% | 1192.05 | 505.22 | 57.62% | -23.14% |
+| neodrift | 237.08 | 100.75 | 57.50% | 1362.25 | 638.49 | 53.13% | -35.51% |
+| pbobblen | 189.50 | 83.50 | 55.94% | 879.40 | 397.29 | 54.82% | -26.64% |
+| samsho2 | 262.25 | 97.08 | 62.98% | 1264.44 | 554.43 | 56.15% | -17.56% |
+| shocktro | 209.50 | 77.42 | 63.05% | 1051.85 | 417.98 | 60.26% | -24.15% |
+| sonicwi2 | 194.29 | 75.54 | 61.12% | 804.78 | 334.26 | 58.47% | -36.94% |
+| spinmast | 229.92 | 82.50 | 64.12% | 983.22 | 369.81 | 62.39% | -26.92% |
+| wjammers | 222.21 | 83.96 | 62.22% | 1085.22 | 458.09 | 57.79% | -33.12% |
+
+Blazing Star had the smallest margin: 4.92 ms under half the reference
+median. Individual pairs met 2× in 138 of 140 observations. The two
+exceptions count toward the medians. Tails are FBNeo / Rust in µs.
+
+| Route | p95 | p99 | Paired elapsed saving | Pairs ≥2× |
+|---|---:|---:|---:|---:|
+| blazstar | 242.58 / 163.25 | 275.58 / 200.88 | 49.9–51.2% | 9/10 |
+| bstars2 | 249.08 / 149.67 | 275.04 / 201.83 | 53.4–55.8% | 10/10 |
+| fatfursp | 284.58 / 158.83 | 296.04 / 208.38 | 54.4–61.1% | 10/10 |
+| kof97 | 303.79 / 195.12 | 316.12 / 224.79 | 50.8–53.9% | 10/10 |
+| magdrop3 | 284.42 / 159.54 | 295.67 / 220.88 | 56.9–58.9% | 10/10 |
+| mslug | 268.25 / 152.71 | 278.25 / 201.17 | 54.7–55.4% | 10/10 |
+| neobombe | 232.08 / 143.04 | 253.58 / 197.25 | 56.4–58.1% | 10/10 |
+| neodrift | 272.46 / 187.08 | 301.54 / 217.12 | 52.7–53.4% | 10/10 |
+| pbobblen | 208.38 / 143.62 | 271.33 / 200.21 | 54.5–55.0% | 10/10 |
+| samsho2 | 282.88 / 190.00 | 294.71 / 209.50 | 55.7–57.0% | 10/10 |
+| shocktro | 250.25 / 191.54 | 270.00 / 235.83 | 59.9–60.6% | 10/10 |
+| sonicwi2 | 214.33 / 152.00 | 257.12 / 201.00 | 44.0–58.8% | 9/10 |
+| spinmast | 247.83 / 143.71 | 270.62 / 198.04 | 62.3–62.8% | 10/10 |
+| wjammers | 248.17 / 157.54 | 256.46 / 206.29 | 57.6–58.2% | 10/10 |
+
+All frame percentiles shown beat FBNeo. Compared with the earlier
+`a3a1522` Rust session, every route and frame median improved, but p95
+and p99 rose for bstars2, fatfursp, kof97, pbobblen, spinmast and
+wjammers. Only p99 rose for mslug, neobombe and neodrift. The largest
+increases were kof97 (+24.25% p95, +23.94% p99). These are separate
+sessions, not paired estimates of the effect of an individual change.
+
 ## First 2× aggregate campaign
 
 At `a3a1522`, the [PGO release](#profile-guided-release-build) passed
