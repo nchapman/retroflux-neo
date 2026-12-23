@@ -5,7 +5,8 @@
 //! and many others), `devices/joyprocess.cpp` (© 2016–2021 dink & iq_132),
 //! `snd/namco_snd.cpp` (Nicola Salmoria, Aaron Giles) and `tiles_generic.cpp`.
 //! See LICENSE-FBNeo and docs/reference.md; Z80 terms in src/z80.rs.
-//! Only StandardMap, PACMAN, default DIPs and unmodified ROM wiring.
+//! StandardMap, WoodpekMap and the fixed-ROM MspacmanbMap only.
+//! All use PACMAN mode, default DIPs and unmodified ROM wiring.
 
 mod rom;
 mod sets;
@@ -29,10 +30,50 @@ const COLOR: usize = 0x1010;
 const TILE: usize = 0x1410;
 const FLIP: usize = 0x1814;
 
+#[derive(Clone, Copy)]
+enum Map {
+    Standard,
+    Extended,
+    Daughter,
+}
+
+impl Map {
+    // The upper socket starts at logical 8000, not directly after 3fff.
+    // Store only the ROM windows, with no hole for RAM and peripherals.
+    fn program_len(self) -> usize {
+        match self {
+            Self::Standard => 0x4000,
+            Self::Extended | Self::Daughter => 0x8000,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Panel {
+    Maze,
+    Fire,
+}
+
+#[derive(Clone, Copy)]
+struct Wiring {
+    map: Map,
+    panel: Panel,
+    dips: [u8; 4],
+}
+
+impl Wiring {
+    const STANDARD: Self = Self {
+        map: Map::Standard,
+        panel: Panel::Maze,
+        dips: [0xff, 0xff, 0xc9, 0],
+    };
+}
+
 /// Active-high raw cabinet contacts. The board applies its own four-way gate.
 #[derive(Default, Clone, Copy)]
 pub struct Inputs {
     /// Bits 0–5: up, down, left, right, coin, start. P1 bit 6: service mode.
+    /// On the fire panel bit 7 fires, and P2 bit 6 drives tilt.
     pub players: [u8; 2],
 }
 
@@ -43,13 +84,20 @@ struct Cabinet {
 }
 
 impl Cabinet {
-    fn sample(&mut self, input: Inputs) {
+    fn sample(&mut self, panel: Panel, input: Inputs) {
         let [p1, p2] = input.players;
         let directions = |p: u8| (p & 1) | ((p & 2) << 2) | ((p & 12) >> 1);
-        let raw = [
-            directions(p1) | ((p1 & 0x50) << 1) | ((p2 & 16) << 2),
+        let mut raw = [
+            directions(p1) | ((p1 & 16) << 1),
             directions(p2) | (p1 & 32) | ((p2 & 32) << 1),
         ];
+        match panel {
+            Panel::Maze => raw[0] |= ((p1 & 64) << 1) | ((p2 & 16) << 2),
+            Panel::Fire => {
+                raw[0] |= ((p1 & 64) >> 2) | (p2 & 64) | ((p2 & 16) << 3);
+                raw[1] |= ((p1 & 128) >> 3) | (p2 & 128);
+            }
+        }
         for (i, value) in raw.into_iter().enumerate() {
             if self.previous[i] == value {
                 continue;
@@ -82,6 +130,7 @@ pub struct Boot {
 }
 
 struct Board {
+    wiring: Wiring,
     program: Vec<u8>,
     ram: Vec<u8>,
     cabinet: Cabinet,
@@ -102,7 +151,13 @@ impl Boot {
             .ok_or_else(|| "unsupported or incomplete Namco board ZIP".into())
     }
 
-    fn new(set: &'static str, program: Vec<u8>, video: Video, sound: Sound) -> Self {
+    fn new(
+        set: &'static str,
+        wiring: Wiring,
+        program: Vec<u8>,
+        video: Video,
+        sound: Sound,
+    ) -> Self {
         Self {
             set,
             cpu: Z80::default(),
@@ -110,6 +165,7 @@ impl Boot {
             just_reset: false,
             video,
             board: Board {
+                wiring,
                 program,
                 sound,
                 ram: vec![0; FLIP + 1],
@@ -180,7 +236,7 @@ impl Boot {
     }
 
     fn interval(&mut self, input: Inputs) {
-        self.board.cabinet.sample(input);
+        self.board.cabinet.sample(self.board.wiring.panel, input);
         self.board.sound.begin(self.cpu.ticks);
         // No partial rendering or other events between these interleave points.
         for line in [224, 264] {
@@ -210,7 +266,12 @@ impl Bus for Board {
     }
     fn read(&mut self, _: u64, addr: u16) -> u8 {
         if addr & 0x4000 == 0 {
-            return self.program[usize::from(addr & 0x3fff)];
+            let bank = if matches!(self.wiring.map, Map::Standard) {
+                0
+            } else {
+                (addr & 0x8000) >> 1
+            };
+            return self.program[usize::from(bank | (addr & 0x3fff))];
         }
         let offset = usize::from(addr & 0x3ff);
         match addr & 0x5c00 {
@@ -219,9 +280,10 @@ impl Bus for Board {
             0x4c00 => self.ram[0x400 + offset],
             _ => match addr {
                 0x4800..=0x4bff => 0xbf,
-                0x5000..=0x503f => !self.cabinet.lines[0],
-                0x5040..=0x507f => !self.cabinet.lines[1],
-                0x5080..=0x50bf => 0xc9,
+                0x5000..=0x503f => self.wiring.dips[0] ^ self.cabinet.lines[0],
+                0x5040..=0x507f => self.wiring.dips[1] ^ self.cabinet.lines[1],
+                0x5080..=0x50bf => self.wiring.dips[2],
+                0x50c0..=0x50ff => self.wiring.dips[3],
                 _ => 0,
             },
         }
@@ -234,7 +296,10 @@ impl Bus for Board {
             0x4c00 => self.ram[0x400 + offset] = value,
             _ => match addr {
                 0x5000 => self.irq_enabled = value & 1 != 0,
-                0x5001 => self.sound.enabled = value & 1 != 0,
+                // mspacman_write leaves the WSG enable line disconnected.
+                0x5001 if !matches!(self.wiring.map, Map::Daughter) => {
+                    self.sound.enabled = value & 1 != 0;
+                }
                 0x5003 => self.ram[FLIP] = value & 1,
                 0x5040..=0x505f => self.sound.write(at, offset & 31, value),
                 0x5060..=0x506f => self.ram[POS + (offset & 15)] = value,

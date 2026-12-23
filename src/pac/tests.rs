@@ -19,6 +19,7 @@ fn machine() -> Boot {
     let wave = (0..=255).map(|n| n & 15).collect();
     Boot::new(
         "probe",
+        Wiring::STANDARD,
         vec![0x76; 16384],
         Video::new(&gfx, &colors, &lookup),
         Sound::new(wave),
@@ -27,8 +28,14 @@ fn machine() -> Boot {
 
 #[test]
 fn generated_socket_layout_accepts_optional_timing_and_rejects_extras() {
-    for size in [2048, 4096] {
-        let mut lengths = vec![size; 0x6000 / size];
+    for (size, program_len, map) in [
+        (2048, 0x4000, Map::Standard),
+        (4096, 0x4000, Map::Standard),
+        (4096, 0x6000, Map::Extended),
+        (8192, 0x6000, Map::Daughter),
+        (2048, 0x5800, Map::Daughter),
+    ] {
+        let mut lengths = vec![size; (program_len + 0x2000) / size];
         lengths.extend([32, 256, 256, 256]);
         let zip = |count| {
             let mut z = ZipWriter::new(Cursor::new(vec![]));
@@ -44,16 +51,21 @@ fn generated_socket_layout_accepts_optional_timing_and_rejects_extras() {
         let mut parts = Archive::open(&full).unwrap().members().to_vec();
         parts.reverse();
         let (chips, proms) = parts.split_at(parts.len() - 4);
-        let (program, graphics) = chips.split_at(0x4000 / size);
+        let (program, graphics) = chips.split_at(program_len / size);
         let proms: [Member; 4] = proms.try_into().unwrap();
         for n in 0..=2 {
             let bytes = zip(lengths.len() - n);
             let mut archive = Archive::open(&bytes).unwrap();
             let mut set = rom::Set {
                 id: "probe",
+                wiring: Wiring {
+                    map,
+                    ..Wiring::STANDARD
+                },
                 program,
                 graphics,
                 proms,
+                pld: None,
             };
             assert_eq!(set.matches(archive.members()), n != 2);
             let result = set.assemble(&mut archive);
@@ -64,6 +76,14 @@ fn generated_socket_layout_accepts_optional_timing_and_rejects_extras() {
             let mut board = result.unwrap();
             assert_eq!(board.set(), "probe");
             assert_eq!(board.board.read(0, 0x3fff), (0x4000 / size - 1) as u8);
+            if program_len > 0x4000 {
+                let bus = &mut board.board;
+                assert_eq!(bus.read(0, 0x8000), (0x4000 / size) as u8);
+                let end = 0x4000 + program_len as u16;
+                assert_eq!(bus.read(0, end - 1), (program_len / size - 1) as u8);
+                assert_eq!(bus.read(0, end), 0);
+                assert_eq!(bus.read(0, 0xbfff), 0);
+            }
             set.proms[3].crc ^= 1;
             assert_eq!(set.matches(archive.members()), n != 0);
         }
@@ -98,7 +118,7 @@ fn four_way_switches_to_new_direction_and_preserves_non_stick_contacts() {
     let mut m = machine();
     let b = &mut m.board;
     let mut read = |players| {
-        b.cabinet.sample(Inputs { players });
+        b.cabinet.sample(b.wiring.panel, Inputs { players });
         [!b.read(0, 0x503f), !b.read(0, 0x507f)]
     };
     assert_eq!(read([0x71, 0x32]), [0xe1, 0x68]);
@@ -195,6 +215,30 @@ fn snapshot(m: &Boot) -> Vec<u8> {
     let mut bytes = vec![0; 8192];
     m.save(&mut Writer::new(&mut bytes)).unwrap();
     bytes
+}
+
+#[test]
+fn cabinet_defaults_are_xored_with_filtered_contacts() {
+    let mut m = machine();
+    let b = &mut m.board;
+    for (name, idle, dip) in [
+        ("crushbl", [0xef, 0x6f], 0x31),
+        ("painter", [0xef, 0x6f], 0x39),
+        ("pacuman", [0xff, 0xff], 0xc8),
+    ] {
+        b.wiring = sets::SETS.iter().find(|s| s.id == name).unwrap().wiring;
+        b.cabinet.sample(b.wiring.panel, Inputs::default());
+        assert_eq!([b.read(0, 0x5000), b.read(0, 0x5040)], idle);
+        b.cabinet.sample(
+            b.wiring.panel,
+            Inputs {
+                players: [0xb0, 0x80],
+            },
+        );
+        assert_eq!(b.read(0, 0x503f), idle[0] ^ 32);
+        assert_eq!(b.read(0, 0x507f), idle[1] ^ 32);
+        assert_eq!(b.read(0, 0x50bf), dip);
+    }
 }
 
 #[test]

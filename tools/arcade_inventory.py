@@ -245,7 +245,7 @@ def rust_entries(text, board):
                 raise ValueError(error)
             yield name[1], int(program[1], 0), int(program[2], 0)
         elif board == 'pac':
-            chip = re.search(r'program: &\[\s*(small|large)\((0x\w+)\)', block)
+            chip = re.search(r'program: &\[\s*(small|large|huge)\((0x\w+)\)', block)
             if not chip:
                 raise ValueError(error)
             size = re.search(rf'const fn {chip[1]}\(crc: u32\) -> Member \{{\s*'

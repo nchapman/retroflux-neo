@@ -268,6 +268,8 @@ fn maze_contacts(read: impl Fn(u32, u32) -> bool) -> pac::Inputs {
         for (bit, id) in [4, 5, 6, 7, 2, 3].into_iter().enumerate() {
             *player |= u8::from(read(port as u32, id)) << bit;
         }
+        // Classic button 1. Panels without a fire contact ignore it.
+        *player |= u8::from(read(port as u32, 0)) << 7;
     }
     input
 }
@@ -383,7 +385,7 @@ mod tests {
             0 => matches!(id, 0 | 2 | 4 | 6 | 7),
             _ => matches!(id, 3 | 5 | 7 | 8),
         });
-        assert_eq!(input.players, [0x1d, 0x2a]);
+        assert_eq!(input.players, [0x9d, 0x2a]);
     }
 
     #[test]

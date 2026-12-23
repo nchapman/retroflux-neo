@@ -76,16 +76,16 @@ sound, video or peripheral implementations. None implies Rust support.
 
 ## Reconciliation at the current catalog boundary
 
-There are **212 catalogued** drivers (130 MVS, 46 CPS-1, 36 standard Namco
-maze boards), leaving **9,025 missing**. Only five MVS and five CPS-1
-drivers have exact reviewed gameplay replay here. The other **202** lack
+There are **237 catalogued** drivers (130 MVS, 46 CPS-1, 61 fixed-ROM Namco
+maze boards), leaving **9,000 missing**. Only five MVS and five CPS-1
+drivers have exact reviewed gameplay replay here. The other **227** lack
 that evidence, including every Namco set. The [synthetic Namco trace](reference.md#standard-namco-maze-hardware)
 is a device check. CPS-2 and CPS-3 device diagnostics are not host loaders
 and do not count as catalog coverage.
 
 - `variants` partitions registered **game** IDs by source file, hardware
   expression, player count, input and DIP tables, and the init, exit, frame,
-  redraw and scan callbacks. Of 4,597 groups, 4,584 have no catalog entry.
+  redraw and scan callbacks. Of 4,597 groups, 4,576 have no catalog entry.
   Check each group's `drivers` and `coverage` rather than extrapolating from
   a sibling. These are registration signatures, not proven equivalent boards:
   loaders and callbacks may branch on media, flags or driver identity.
@@ -105,6 +105,24 @@ and do not count as catalog coverage.
   both the Namco WSG and AY8910 headers, but the standard map uses only
   the former. This is a source dependency index, **not** a linked object
   graph, proof of device execution, or a complete runtime dependency audit.
+
+## Fixed-ROM Namco boards
+
+Of 154 game registrations in `pre90s/d_pacman.cpp`, the catalog includes
+45 standard layouts, four with an independent upper program window and
+12 with fixed daughterboard ROMs and no sound gate. It excludes 88 other
+initializers and five other input or media layouts. The original banked
+`mspacman` is **not** the fixed-ROM `mspacmab` configuration.
+
+```sh
+python3 -B tools/pac_catalog.py --source "$FBNEO_REPO" | cmp - src/pac/sets.rs
+```
+
+The generator checks literal socket descriptors against DAT order, names,
+sizes and CRCs and maps DIP defaults through the input table. Runtime
+matching uses unordered socket identities. Only the declared timing PROM
+and, where present, unused PAL may be omitted. Neither file contributes
+to program, graphics or sound data.
 
 ## Standard CPS-1 revisions
 
@@ -151,8 +169,8 @@ is needed to build or run the emulator.
 
 By default the tool reads literal `SETS` in `src/catalog/sets.rs` (MVS program's
 first member), `src/cps/{catalog,variants}.rs` (CPS-1 first high lane, size from
-`pair`) and `src/pac/sets.rs` (first program socket, size from `small` or
-`large`). These are narrow text adapters, not a Rust evaluator. If syntax
+`pair`) and `src/pac/sets.rs` (first program socket, size from `small`,
+`large` or `huge`). These are narrow text adapters, not a Rust evaluator. If syntax
 changes or new boards land, use `--catalog target/catalog.tsv` to **replace
 all three** adapters with a complete export from the active Rust catalogs.
 

@@ -23,6 +23,7 @@ fn irq_vector_selects_a_restart_or_an_indirect_handler() {
         rom[handler + 1] = 0x76;
         let mut b = Boot::new(
             "irq",
+            Wiring::STANDARD,
             rom,
             Video::new(&[0; 8192], &[0; 32], &[0; 256]),
             Sound::new(vec![0; 256]),
@@ -126,15 +127,44 @@ pub(crate) fn board() -> Boot {
         .collect();
     Boot::new(
         "probe",
+        Wiring::STANDARD,
         rom,
         Video::new(&gfx, &color, &lut),
         Sound::new(wave),
     )
 }
 
-#[test]
-fn cold_and_reset_traces_match_the_reference_driver() {
+// Start in the second program window, checking execution, distinct data
+// sockets and the zero-fill above 9fff. Toggle the WSG gate in the ISR.
+fn upper_window(id: &str) -> Boot {
     let mut b = board();
+    let set = sets::SETS.iter().find(|s| s.id == id).unwrap();
+    b.board.wiring = set.wiring;
+    b.set = set.id;
+    let rom = &mut b.board.program;
+    rom[3] = 0x80;
+    assert_eq!(&rom[0x98..0x9b], &[0xfb, 0xed, 0x4d]);
+    rom[0x98..0xa8].copy_from_slice(&[
+        0x3a, 0, 0x4c, 0xe6, 8, 0xee, 8, 15, 15, 15, 0x32, 1, 0x50, 0xfb, 0xed, 0x4d,
+    ]);
+    for (i, src) in [
+        0u16, 0x8000, 0x1000, 0x9000, 0x1fff, 0x9fff, 0x2000, 0xa000, 0x3fff, 0xbfff,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        rom.push(0x3a);
+        rom.extend(src.to_le_bytes());
+        store(rom, 0x4c10 + i as u16);
+    }
+    rom.extend([0xc3, 0, 1]);
+    rom.resize(0x8000, 0);
+    rom[0x5000] = 0xa5;
+    rom[0x5fff] = 0x5a;
+    b
+}
+
+fn compare(mut b: Boot, expected: [&str; 3]) {
     let mut ram = blake3::Hasher::new();
     let mut pcm = blake3::Hasher::new();
     let mut video = blake3::Hasher::new();
@@ -148,7 +178,7 @@ fn cold_and_reset_traces_match_the_reference_driver() {
             b.reset();
             b.advance(Inputs::default()).unwrap();
         }
-        for v in contacts.into_iter().chain([0; 16]) {
+        for (step, v) in contacts.into_iter().chain([0; 16]).enumerate() {
             let mut input = Inputs::default();
             for (port, p) in input.players.iter_mut().enumerate() {
                 for (i, j) in [2, 5, 3, 4, 0, 1].into_iter().enumerate() {
@@ -156,6 +186,15 @@ fn cold_and_reset_traces_match_the_reference_driver() {
                 }
             }
             input.players[0] |= ((v >> 13) as u8) << 6;
+            if matches!(b.board.wiring.panel, Panel::Fire) {
+                match step {
+                    32 => input.players[0] = 128,
+                    34 => input.players[1] = 128,
+                    36 => input.players = [128, 128],
+                    38 => input.players[1] = 64,
+                    _ => (),
+                }
+            }
             b.advance(input).unwrap();
             ram.update(b.system_ram());
             pcm.update(
@@ -171,18 +210,62 @@ fn cold_and_reset_traces_match_the_reference_driver() {
                     .flat_map(|s| s.to_le_bytes())
                     .collect::<Vec<_>>(),
             );
+            // Carry simultaneous fire lines and the live WSG across a fresh
+            // machine. The reference continues uninterrupted.
+            if step == 36 && !matches!(b.board.wiring.map, Map::Standard) {
+                use retroflux_state::{Reader, Writer};
+                let mut bytes = vec![0; 8192];
+                b.save(&mut Writer::new(&mut bytes)).unwrap();
+                let mut restored = upper_window(b.set());
+                restored
+                    .restore(Reader::new(&bytes), bytes.len(), true)
+                    .unwrap();
+                b = restored;
+            }
         }
     }
-    assert_eq!(
-        ram.finalize().to_hex().as_str(),
-        "826a88dca4b362390c1056636d6dec09e2c81380330b7bf71c6855d1feed96e1"
+    for (channel, hash) in [ram, pcm, video].into_iter().enumerate() {
+        assert_eq!(
+            hash.finalize().to_hex().as_str(),
+            expected[channel],
+            "{} channel {channel}",
+            b.set()
+        );
+    }
+}
+
+#[test]
+fn cold_and_reset_traces_match_the_reference_driver() {
+    compare(
+        board(),
+        [
+            "826a88dca4b362390c1056636d6dec09e2c81380330b7bf71c6855d1feed96e1",
+            "da2cff96a243c811122c9fa1f7bc5fa165bbaa3403d4a839af476ec8fe0c6e82",
+            "9caa342a6a4448b4d8c0a6dd563461fc5809a94cf010d74cc3be1c33f39105b5",
+        ],
     );
-    assert_eq!(
-        pcm.finalize().to_hex().as_str(),
-        "da2cff96a243c811122c9fa1f7bc5fa165bbaa3403d4a839af476ec8fe0c6e82"
+}
+
+#[test]
+fn fixed_daughterboard_executes_upper_rom_and_ignores_sound_gate() {
+    compare(
+        upper_window("mspacmab"),
+        [
+            "3f76f6575e198377c6cef1dc892466bd8388f760a09fb4fda77b4c4d057eb581",
+            "68be780f5979a632e40422edfb4b31fb757d5b98fb1a70f36b4701fd86d4d0d2",
+            "9caa342a6a4448b4d8c0a6dd563461fc5809a94cf010d74cc3be1c33f39105b5",
+        ],
     );
-    assert_eq!(
-        video.finalize().to_hex().as_str(),
-        "9caa342a6a4448b4d8c0a6dd563461fc5809a94cf010d74cc3be1c33f39105b5"
+}
+
+#[test]
+fn extended_board_routes_both_fire_buttons_and_gates_audio() {
+    compare(
+        upper_window("lizwiz"),
+        [
+            "44531e2da68b94508ec1ee77565b1aeed5e339b3d226f93d2e89e6bced556682",
+            "c22af1d4df08dc86691ff10b6e5a3cdc22a169eac302af7cffea699d11f88149",
+            "0192b6b5d7c81b665a509bb1d50a408f327bbf00f7beeb56c08eed7ee32b66b0",
+        ],
     );
 }

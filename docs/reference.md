@@ -403,9 +403,15 @@ This is a local, noncommercial diagnostic, not distribution clearance.
 ### Standard Namco maze hardware
 
 - At the pin above, `src/burn/drv/pre90s/d_pacman.cpp` (MAME work by Nicola
-  Salmoria and others): `puckmanInit`, `StandardMap`, socket order,
-  `DrvDoReset`, `DrvFrame`, `DrvDraw`, `DrvScan`. Only registrations sharing
-  the standard inputs and DIP table. The Z80 receives the output-port
+  Salmoria and others): `pacman_load`, `DrvDoReset`, `DrvFrame`, `DrvDraw`
+  and `DrvScan`. The fixed-ROM maps are `StandardMap` (`puckmanInit`),
+  `WoodpekMap` (`lizwizInit`) and `MspacmanbMap` (`mspacmanbInit`).
+  These last two map separate ROM at 8000–bfff; direct reads and fetches
+  on the fixed daughterboard bypass the bank handler and its write handler
+  ignores the 5001 mute latch. `DrvInputList` and `lizwizInputList` determine
+  coin, service, tilt and fire lines; Classic B drives fire 1. Service and
+  tilt remain board-level contacts, not mapped host shortcuts.
+  The Z80 receives the output-port
   vector on IRQ acknowledge (one-byte IM0 and IM2); IM1 still uses RST 38.
 - `devices/joyprocess.cpp` (dink and iq_132), `snd/namco_snd.cpp`
   (Nicola Salmoria and Aaron Giles) and `tiles_generic.cpp` under
@@ -416,7 +422,12 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   Reference digests cover 48 cold intervals plus 48 following a hidden
   reset step, using the driver's default DIPs, 288 × 224 little-endian
   XRGB8888, 800 signed stereo pairs at 48 kHz and the 0x1815-byte All Ram
-  scan area. They come from an independent object-linked driver harness
+  scan area. In addition to the original standard board, the `lizwiz`
+  and `mspacmab` probes execute code in the upper window, test empty
+  sockets and toggle the WSG gate. The Rust side also restores each upper
+  board into a fresh machine after interval 37 of each pass, comparing the
+  continuation against the uninterrupted trace. The digests come from an
+  independent object-linked driver harness
   with synthetic socket data, not the pinned libretro binary or a game
   recording. This does not establish real-set boot or acceptance parity.
 

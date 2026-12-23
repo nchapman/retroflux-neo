@@ -47,7 +47,11 @@ impl Boot {
             previous: r.read()?,
             lines: r.read()?,
         };
-        for (i, mask) in [0x10, 0x90].into_iter().enumerate() {
+        let unused = match self.board.wiring.panel {
+            super::Panel::Maze => [0x10, 0x90],
+            super::Panel::Fire => [0, 0],
+        };
+        for (i, mask) in unused.into_iter().enumerate() {
             let raw = cabinet.previous[i];
             let lines = cabinet.lines[i];
             // A single axis has no history dependence; opposite contacts
@@ -73,6 +77,9 @@ impl Boot {
             return Err("invalid Namco RAM layout".into());
         }
         let (enabled, voices) = Sound::decode(&mut r)?;
+        if matches!(self.board.wiring.map, super::Map::Daughter) && !enabled {
+            return Err("disconnected Namco sound gate cannot mute".into());
+        }
         let remaining = size.checked_sub(r.position()).ok_or("short Namco state")?;
         if r.bytes(remaining)?.iter().any(|&n| n != 0) {
             return Err("nonzero Namco snapshot padding".into());
