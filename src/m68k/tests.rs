@@ -231,10 +231,10 @@ fn stop_unmasks_pending_irq_before_charging_instruction_and_rte_returns() {
 #[test]
 fn stop_spends_the_rest_of_the_board_slice_before_charging_its_base_cost() {
     let (mut cpu, mut bus) = setup(&[0x4e72, 0x2000]);
-    cpu.step_in_slice(&mut bus, 300);
+    cpu.run_slice(&mut bus, 300);
     assert_eq!((cpu.pc, cpu.ticks), (0x104, 304));
     bus.events.clear();
-    cpu.step_in_slice(&mut bus, 600);
+    cpu.run_slice(&mut bus, 600);
     assert_eq!(cpu.ticks, 600);
     assert!(bus.events.is_empty());
 }
@@ -579,6 +579,8 @@ fn extension_fetches_stop_at_branch_privilege_and_illegal_boundaries() {
         (0x60ff, 0x101, 10), // -1, not a long extension on 68000
         (0x007c, 0x500, 34), // ORI to SR in user mode
         (0x00bc, 0x400, 34), // invalid long immediate destination
+        (0x35c0, 0x400, 34), // MOVE.W D0,(d16,PC) rejected by the high-bit group
+        (0x37c0, 0x400, 34), // MOVE.W D0,(d8,PC,Xn)
         (0x423a, 0x400, 34), // CLR.B cannot write (d16,PC)
         (0x427b, 0x400, 34), // CLR.W cannot write (d8,PC,Xn)
         (0x42fa, 0x400, 34), // reserved size, not CLR.B

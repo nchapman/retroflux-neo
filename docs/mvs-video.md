@@ -57,36 +57,48 @@ media or recording inputs are needed for the device tests.
   selectors per word, beginning at `7501`, using the uncropped column.
   Cartridge remap clears the selector area. SFIX bypasses game banking.
 
-## Wiring and remaining limits
+## Driver profiles and slice timing
 
-The ordinary board path needs no API or snapshot layout change. The timer,
-IRQ latches, animation, VRAM, palette bytes and selector already persist.
-Segment suppression, partial drawing and converted colors are transient:
-`vblank` ends the segment and `begin` reconstructs the display after load.
-Driver settings are not guest state.
+`MainBus::new` calls `Graphics::configure` with the catalog ID. Of the
+current registrations, `NeoInit` selects line rendering for `moshougi`,
+`neodrift` and `zedblade`, and a **+3** line adjustment to the IRQ slice
+end for `spinmast`. The `crswd2bl` family is not in this catalog.
+`Video::begin_frame` applies the driver settings at display start, including
+on the first frame after restore. No snapshot fields change: the timer,
+IRQ latches, animation, VRAM, palette bytes and selector persist, but
+partial drawing, segment suppression and converted colors are transient.
 
-The following optional paths have device tests, **not** end-to-end driver
-coverage. They default off; these are integration requirements, not claims
-that the loader already selects them:
+With `USE_SPEEDHACKS`, VRAM data words and **all** video byte writes (even
+ignored odd bytes) request a line-mode sprite slice. Status reads do not.
+At the next line boundary or timer stop the slice ends six lines behind the
+current line. An eligible simultaneous IRQ wins and uses five lines instead.
+A masked deadline can end a CPU run without asserting an interrupt.
 
-- Set `Video::line_by_line` before `begin()` each frame, including after
-  restore, for the line-render profile. `NeoInit` selects it for `moshougi`,
-  `neodrift`, `zedblade` and the `crswd2bl` family. With speedhacks, VRAM
-  data words request a slice at the next line (six-line lag); status reads
-  do not. The board byte handler must additionally set `video.dirty = true`
-  on **any** video byte write, even an ignored odd byte, while retaining
-  its even-only register write. The existing `poll` → `raster` call handles
-  both causes. A simultaneous IRQ takes precedence. `Graphics::raster_adjust`
-  is the optional positive line correction (`NeoInit`: 3 for `spinmast`).
-- Supply prepared four-bank data and set `Graphics::alternate_text` for
-  `HARDWARE_SNK_ALTERNATE_TEXT`; otherwise four-bank data uses row commands.
+`NeoFrame` initializes its line-mode last IRQ to one less than the timer at
+display start. A replacement deadline earlier than that initial timer cannot
+fire during this display. In particular, starting with `NO_IRQ_PENDING`
+suppresses all new IRQs in the line loop, **not** the write-triggered slices.
+After an IRQ the next deadline must be strictly later than the fired one.
+This guard ends at vblank; the ordinary pre-display segments don't use it.
+
+`neo_sprite.cpp` (`NeoSpriteCalcLimit`) optionally latches a single bank
+cutoff from display-start VRAM. For each physical line 0–239, including the
+hidden top rows, count up to 96 vertically overlapping banks, inheriting
+Y and size across chains. X clipping, zoom and transparency do not affect
+this count. Render every slice up to the highest qualifying bank on **any**
+line, inclusive, using live sprite data. This is not a per-row draw quota.
+The pin enables this only for `bstars` and `bstarsh`, neither registered
+here. `bstars2` uses all 381 banks. The optional path is device-tested only.
+
+## Remaining limits
+
+- Four-bank game text needs prepared data and `Graphics::alternate_text`
+  for `HARDWARE_SNK_ALTERNATE_TEXT`; otherwise it uses row commands.
   This does not implement CMC extraction or add cartridge registrations.
-- The optional `bstars`/`bstarsh` frame-wide bank cutoff computed by
-  `NeoSpriteCalcLimit`, external blending tables and debug layer masks are
-  not implemented. A chain with no initial anchor does not inherit static
-  renderer locals from an earlier draw. The scheduler polls at CPU instruction
-  boundaries, not a reproduction of every `SekRunAdjust` interaction.
-  No claim of equality for pathological counter overflow in autoload loops.
+- External blending tables and debug layer masks are not implemented.
+  An unanchored chain does not inherit static renderer locals from an
+  earlier draw. Repeated `SekRunAdjust` calls within a single segment and
+  pathological counter overflow in autoload loops lack parity evidence.
 
 ## ROM-free checks
 
@@ -97,6 +109,7 @@ cargo test --offline --lib mvs::board::tests
 
 The video tests include before/after raster palette changes, restore across
 an armed deadline, rejection of stale deadlines, reset and freeze phase,
-wrapped sprite slices and both fixed banking formats. Board tests exercise
+masked and reprogrammed line deadlines, frame-wide bank cutoff, wrapped
+sprite slices and both fixed banking formats. Board tests exercise
 port lanes, mirrors, palette selection and IRQ acknowledgement through the
 bus. These checks are not cold-boot replay or gameplay acceptance.

@@ -66,8 +66,10 @@ nibble fetches use B. A compares only the low 20 byte-address bits for EOS;
 Delta-T clamps the end on control writes. Rust stops safely on malformed
 out-of-ROM A playback where the reference has an unchecked fetch.
 
-The catalog, `ProgramBus` loader and `MainBus` constructor must supply the
-separate region for split sets. For example `d_neogeo.cpp:nam1975RomDesc`
+The catalog, `ProgramBus` loader and `MainBus` constructor carry an optional
+separate region for split sets. The generator validates contiguous A/B
+groups and uniform B strides, but defers new registrations. A generated
+Z80 program tests the sign of board PCM with shared and distinct ROMs. For example `d_neogeo.cpp:nam1975RomDesc`
 has one 512 KiB A chip and three 512 KiB B chips. Preserve socket order and
 first-chip stride **per region**; the pin sizes normal A by largest chip
 multiplied by count, B by summed lengths, plus driver-specific allowances.

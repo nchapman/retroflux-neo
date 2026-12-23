@@ -43,6 +43,7 @@ pub struct ProgramBus {
     bank: u8,
     sound: Vec<u8>,
     samples: Vec<u8>,
+    delta: Option<Vec<u8>>,
     graphics: video::Graphics,
     bios: Vec<u8>,
     board_vectors: bool,
@@ -123,20 +124,17 @@ impl ProgramBus {
             board.read(catalog::SFIX)?,
             chips,
         );
-        Ok(Self::assemble(
-            set.id,
-            set.placement,
-            cart,
-            bios,
-            sound,
-            samples,
-            graphics,
-        ))
+        let mut program =
+            Self::assemble(set.id, set.placement, cart, bios, sound, samples, graphics);
+        if !set.delta.is_empty() {
+            program.delta = Some(Self::read_samples(game, set.delta)?);
+        }
+        Ok(program)
     }
 
     fn read_samples(game: &mut Archive<'_>, members: &[Member]) -> Result<Vec<u8>, String> {
-        // These cartridges share the V region between A and Delta-T. NeoLoadADPCM
-        // places chips at V1 strides, leaving the short final socket padded.
+        // NeoLoadADPCM uses the first chip's stride independently per region.
+        // A may have a short final chip; catalog B sockets are uniform.
         let stride = members[0].size;
         let mut samples = vec![0; members.len() * stride];
         for (slot, &member) in samples.chunks_exact_mut(stride).zip(members) {
@@ -167,12 +165,15 @@ impl ProgramBus {
         // FBNeo rounds the allocation up before choosing the mapping. A 512 KiB
         // P1 has a zero-filled upper half, not a second copy of its first half.
         cart.resize(cart.len().next_multiple_of(BANK), 0);
+        let mut bios = bios;
+        bios.resize(0x80000, 0);
         Self {
             set,
             bank: 0,
             cart,
             sound,
             samples,
+            delta: None,
             graphics,
             bios,
             board_vectors: true,
@@ -240,6 +241,25 @@ impl ProgramBus {
             *region.get(offset)?,
             *region.get(offset + 1)?,
         ]))
+    }
+
+    // Even long reads use a single Sek mapping. The two 1 KiB vector
+    // overlays are separate allocations; their padding is not live ROM.
+    fn rom_long(&self, address: u32) -> Option<u32> {
+        let hi = self.read_word(address)?;
+        let lo = match address {
+            0x3fe | 0xc003fe if self.board_vectors => 0,
+            0x0ffffe => self.cart_word(BANK),
+            0x2ffffe => self.cart_word((2 + usize::from(self.bank)) * BANK),
+            _ => self.read_word(address + 2).unwrap_or(0),
+        };
+        Some(u32::from(hi) << 16 | u32::from(lo))
+    }
+
+    fn cart_word(&self, offset: usize) -> u16 {
+        self.cart
+            .get(offset..offset + 2)
+            .map_or(0, |bytes| u16::from_le_bytes([bytes[0], bytes[1]]))
     }
 
     fn valid_bank(&self, bank: u8) -> bool {

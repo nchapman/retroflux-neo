@@ -67,6 +67,7 @@ impl Sound {
 }
 
 impl Sound {
+    #[cfg(test)]
     pub(super) fn new(rom: Vec<u8>, samples: Vec<u8>) -> Self {
         Self::with_sample_roms(rom, samples, None)
     }
@@ -86,6 +87,11 @@ impl Sound {
         ym.reset(0);
         let bus = Ports::new(rom, ym);
         Self { cpu, bus }
+    }
+
+    // RAMIndex places Z80 RAM immediately after the 68000 work RAM.
+    pub(super) fn ram_head(&mut self) -> &mut [u8] {
+        &mut self.bus.ram[..2]
     }
 
     pub(super) fn reset(&mut self, at: u64, main_cycles: u64) {

@@ -46,7 +46,7 @@ def sockets(source):
     # Keep only literal socket arrays. Conditional, optional and patched layouts
     # need an explicit implementation, not a guess based on filenames.
     arrays = r'\bBurnRomInfo\s+(\w+)RomDesc\s*\[\s*\]\s*=\s*\{(.*?)\}\s*;'
-    chip = re.compile(r'\{\s*"[^"]+"\s*,\s*(0x\w+)\s*,\s*(0x\w+)\s*,\s*([1-5])\s*'
+    chip = re.compile(r'\{\s*"[^"]+"\s*,\s*(0x\w+)\s*,\s*(0x\w+)\s*,\s*([1-6])\s*'
                       r'(?:\|\s*BRF_(?:ESS|PRG|GRA|SND)\s*)+\}\s*,?')
     for symbol, body in re.findall(arrays, source, re.S):
         body = re.sub(r'//[^\n]*|/\*.*?\*/', '', body, flags=re.S)
@@ -76,14 +76,19 @@ def select(reg, video, media, chips, bios):
         return None
     if any(not n or n % 64 for _, n, _ in chips):
         return None
-    p, s, c, m, v = [[(n, crc) for role, n, crc in chips if role == i] for i in range(1, 6)]
+    p, s, c, m, v, b = [[(n, crc) for role, n, crc in chips if role == i] for i in range(1, 7)]
+    # NeoLoadADPCM walks consecutive A then B slots. B is allocated by
+    # summed lengths, not by padded count. Keep only uniform B sockets.
+    if b and ([role for role, _, _ in chips[-len(v)-len(b):]] != [5]*len(v) + [6]*len(b)
+              or any(size != b[0][0] for size, _ in b)):
+        return None
     if not p or sum(n for n, _ in p) > 0x900000 or len(s) != 1 or s[0][0] != 0x20000:
         return None
     if len(m) != 1 or m[0][0] != 0x20000 or not v or max(v)[0] > v[0][0]:
         return None
     if not c or len(c) % 2 or any(a[0] != b[0] for a, b in zip(c[::2], c[1::2])):
         return None
-    return p, s[0], c, m[0], v
+    return p, s[0], c, m[0], v, b
 
 
 def generate(source):
@@ -107,12 +112,15 @@ def generate(source):
         layout = select(reg, video, media, layouts.get(reg['rom_info']), bios)
         if layout is None:
             continue
-        p, s, c, m, v = layout
+        p, s, c, m, v, b = layout
+        # No new registrations in the hardware milestone.
+        if b:
+            continue
         yield '    Set {'
         yield f'        id: "{name}",'
         yield f'        placement: Placement::{PLACEMENTS[reg["hardware"]]},'
         yield f'        width: {video["width"]},'
-        for key, members in [('program', p), ('fixed', s), ('sprites', c), ('sound', m), ('samples', v)]:
+        for key, members in [('program', p), ('fixed', s), ('sprites', c), ('sound', m), ('samples', v), ('delta', b)]:
             if isinstance(members, list):
                 value = '&[' + ', '.join(member(*socket) for socket in members) + ']'
             else:

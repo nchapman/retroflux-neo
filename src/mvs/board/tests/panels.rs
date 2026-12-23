@@ -21,18 +21,34 @@ fn controls() -> Inputs {
 }
 
 #[test]
+fn watchdog_preserves_this_frames_encoder_sample_but_resets_the_accumulator() {
+    let mut board = machine(Panel::Trackball);
+    let input = Inputs {
+        axes: [256, 0],
+        ..Inputs::default()
+    };
+    board.advance(input).unwrap();
+    board.bus.watchdog = 8 * FRAME + 1;
+    let boundary = board.advance(input).unwrap();
+    assert!(boundary.watchdog_reset);
+    assert_eq!(board.bus.read8(boundary.cycles, 0x300000), !2);
+    let next = board.advance(Inputs::default()).unwrap();
+    assert_eq!(board.bus.read8(next.cycles, 0x300000), 0xff);
+}
+
+#[test]
 fn lockout_strobes_switch_the_entire_second_cabinet() {
     let mut board = machine(Panel::FourPlayer);
     board.mount_card(Card::Wide);
-    board.advance(controls()).unwrap();
+    let at = board.advance(controls()).unwrap().cycles;
     let bus = &mut board.bus;
     for (strobe, expected) in [
         (0xe1, [0x44, 0x88, 0x0a, 0xcd, 0x80, 0x02]),
         (0x61, [0x11, 0x22, 0x75, 0xab, 0x40, 0x21]),
     ] {
-        bus.write8(FRAME, 0x380000 | strobe, 0);
-        let mut got = [0x300000, 0x340000, 0x380000, 0x300001, 0x300081, 0x320001]
-            .map(|a| !bus.read8(FRAME, a));
+        bus.write8(at, 0x380000 | strobe, 0);
+        let mut got =
+            [0x300000, 0x340000, 0x380000, 0x300001, 0x300081, 0x320001].map(|a| !bus.read8(at, a));
         got[5] &= 0x3f;
         assert_eq!(got, expected);
     }

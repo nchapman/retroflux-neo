@@ -174,12 +174,12 @@ impl Boot {
     pub(crate) fn reset(&mut self) {
         // Only the host reset branch in NeoFrame clears work RAM.
         self.bus.ram.fill(0);
+        self.bus.cabinet.reset();
         self.reset_devices();
     }
 
     fn reset_devices(&mut self) {
         self.bus.program.reset_mapping();
-        self.bus.cabinet.reset();
         self.bus.writable = false;
         self.bus.video.reset();
         self.bus.sound.reset(self.start / 3, self.cpu.ticks);
@@ -213,16 +213,17 @@ impl Boot {
     /// # Errors
     /// Stops on a stalled processor.
     pub fn advance(&mut self, input: Inputs) -> Result<Boundary, String> {
-        let watchdog_reset = self.bus.watchdog > 8 * FRAME;
-        if watchdog_reset {
-            self.reset_devices();
-        }
         self.bus.input = input;
         self.bus.cabinet.sample(&input);
+        let watchdog_reset = self.bus.watchdog > 8 * FRAME;
+        if watchdog_reset {
+            self.bus.cabinet.watchdog_reset();
+            self.reset_devices();
+        }
         self.run_to(self.start + 16 * LINE)?;
         self.bus.video.line_zero();
         self.run_to(self.start + 40 * LINE)?;
-        self.bus.video.begin();
+        self.bus.video.begin_frame(&self.bus.program.graphics);
         self.run_to(self.start + FRAME)?;
         self.bus.video.finish(&self.bus.program.graphics);
         // The pin accumulates SekTotalCycles (including carry), but a kick
@@ -255,7 +256,15 @@ impl Boot {
             if self.bus.video.poll(before) && before >= self.start + 40 * LINE {
                 self.bus.video.raster(&self.bus.program.graphics, before);
             }
-            self.cpu.step(&mut self.bus);
+            self.bus.segment = self.bus.video.segment_end(until);
+            self.bus.run_end = self
+                .bus
+                .video
+                .deadline()
+                .filter(|&due| due > before)
+                .map_or(self.bus.segment, |due| due.min(self.bus.segment));
+            let end = self.bus.run_end;
+            self.cpu.run_slice(&mut self.bus, end);
             if self.cpu.ticks <= before {
                 return Err("68000 failed to advance".into());
             }
@@ -280,14 +289,19 @@ struct MainBus {
     reply_reads: u64,
     watchdog: u64,
     kick: Option<u64>,
+    // Transient SekRun budgets, rebuilt on every scheduler entry.
+    segment: u64,
+    run_end: u64,
 }
 
 impl MainBus {
     fn new(mut program: ProgramBus) -> Self {
+        program.graphics.configure(program.set);
         let width = program.graphics.width;
-        let sound = Sound::new(
+        let sound = Sound::with_sample_roms(
             std::mem::take(&mut program.sound),
             std::mem::take(&mut program.samples),
+            program.delta.take(),
         );
         Self {
             sound,
@@ -304,6 +318,20 @@ impl MainBus {
             reply_reads: 0,
             watchdog: 0,
             kick: None,
+            segment: 0,
+            run_end: 0,
+        }
+    }
+
+    fn video_write(&mut self, at: u64, addr: u32, value: u16) {
+        let adjust = self.video.adjusts_run(addr, value);
+        self.video.write(at, addr, value);
+        if adjust && let Some(due) = self.video.deadline() {
+            // The adjustment is relative to the segment, even when another
+            // pending timer has already shortened this execute call.
+            self.run_end = self
+                .run_end
+                .saturating_sub(self.segment.saturating_sub(due));
         }
     }
 
@@ -322,6 +350,10 @@ impl MainBus {
 }
 
 impl Bus for MainBus {
+    fn adjusted_end(&self, _: u64) -> u64 {
+        self.run_end
+    }
+
     fn irq(&self) -> u8 {
         self.video.level
     }
@@ -350,7 +382,6 @@ impl Bus for MainBus {
             0x380000..=0x39ffff if high => self.cabinet.buttons(&self.input, self.card.contacts()),
             0x3c0000..=0x3dffff if high => (self.video.read(at, addr) >> 8) as u8,
             0x400000..=0x401fff | 0x420000..=0x7fffff => self.video.color(addr as usize),
-            0xc20000..=0xc7ffff => 0, // unused tail of the board ROM allocation
             _ => self
                 .program
                 .read_word(addr & !1)
@@ -367,7 +398,51 @@ impl Bus for MainBus {
         if (0x3c0000..=0x3dffff).contains(&addr) {
             return self.video.read(at, addr);
         }
+        let addr = match addr {
+            0x300000..=0x31ffff | 0x340000..=0x35ffff | 0x380000..=0x39ffff => addr & !1,
+            _ => addr,
+        };
         u16::from_be_bytes([self.read8(at, addr), self.read8(at, addr + 1)])
+    }
+
+    fn fetch32(&mut self, at: u64, addr: u32) -> u32 {
+        self.read32(at, addr)
+    }
+
+    fn read32(&mut self, at: u64, addr: u32) -> u32 {
+        let addr = addr & 0xffffff;
+        if let Some(long) = self.program.rom_long(addr) {
+            return long;
+        }
+        // Sek direct odd accesses redispatch individual bytes. Handler
+        // accesses keep their original device even when crossing a page.
+        if (0x800000..=0xbfffff).contains(&addr) {
+            return u32::from_be_bytes(std::array::from_fn(|i| {
+                self.card.read(&self.backup, addr + i as u32)
+            }));
+        }
+        let hi = self.read16(at, addr);
+        let lo = match addr {
+            0x100000..=0x1fffff if addr & 0xffff == 0xfffe => {
+                let bytes = self.sound.ram_head();
+                u16::from_le_bytes([bytes[0], bytes[1]])
+            }
+            0xd00000..=0xdfffff if addr & 0xffff == 0xfffe => self
+                .backup
+                .get(0x10000..0x10002)
+                .map_or(0, |b| u16::from_le_bytes([b[0], b[1]])),
+            0x400000..=0x401fff | 0x420000..=0x7fffff if addr & 0x1fff == 0x1ffe => {
+                self.video.after_palette(addr)
+            }
+            0x3c0000..=0x3dffff => self.video.read(at, addr + 2),
+            0x3bfffe..=0x3bffff
+            | 0x3ffffe..=0x3fffff
+            | 0x41fffe..=0x41ffff
+            | 0xcffffe..=0xcfffff
+            | 0xfffffe..=0xffffff => 0xffff,
+            _ => self.read16(at, addr + 2),
+        };
+        u32::from(hi) << 16 | u32::from(lo)
     }
 
     fn write8(&mut self, at: u64, addr: u32, value: u8) {
@@ -393,8 +468,11 @@ impl Bus for MainBus {
             0x380000..=0x38ffff if addr & 0x7f == 0x51 => self.calendar.write(at, value),
             0x380000..=0x38ffff => self.cabinet.write(addr as u8, value),
             0x3a0000..=0x3affff => self.strobe(addr, value),
-            0x3c0000..=0x3dffff if addr & 1 == 0 => {
-                self.video.write(at, addr, u16::from_be_bytes([value; 2]))
+            0x3c0000..=0x3dffff => {
+                self.video.dirty = true;
+                if addr & 1 == 0 {
+                    self.video_write(at, addr, u16::from_be_bytes([value; 2]));
+                }
             }
             0x400000..=0x7fffff => self.video.paint(addr as usize, value),
             _ => {}
@@ -404,13 +482,52 @@ impl Bus for MainBus {
     fn write16(&mut self, at: u64, addr: u32, value: u16) {
         let addr = addr & 0xffffff;
         if (0x3c0000..=0x3dffff).contains(&addr) {
-            self.video.write(at, addr, value);
+            self.video_write(at, addr, value);
+        } else if (0xd00000..=0xdfffff).contains(&addr) {
+            if self.writable {
+                let offset = addr as usize & 0xffff;
+                for (slot, byte) in self.backup[offset..].iter_mut().zip(value.to_le_bytes()) {
+                    *slot = byte;
+                }
+            }
+        } else if (0x400000..=0x7fffff).contains(&addr) {
+            let [hi, lo] = value.to_be_bytes();
+            self.video.paint(addr as usize & !1, hi);
+            self.video.paint(addr as usize | 1, lo);
         } else if (0x2ffff0..=0x2fffff).contains(&addr) {
             self.program.write_byte(addr, value as u8);
         } else {
             let [hi, lo] = value.to_be_bytes();
             self.write8(at, addr, hi);
             self.write8(at, addr + 1, lo);
+        }
+    }
+
+    fn write32(&mut self, at: u64, addr: u32, value: u32) {
+        let addr = addr & 0xffffff;
+        if (0x800000..=0xbfffff).contains(&addr) {
+            for (i, byte) in value.to_be_bytes().into_iter().enumerate() {
+                self.card.write(&mut self.backup, addr + i as u32, byte);
+            }
+            return;
+        }
+        self.write16(at, addr, (value >> 16) as u16);
+        let lo = value as u16;
+        match addr {
+            0x100000..=0x1fffff if addr & 0xffff == 0xfffe => {
+                self.sound.ram_head().copy_from_slice(&lo.to_le_bytes())
+            }
+            0x2ffffe..=0x2fffff if self.program.cart.len() > super::BANK => {
+                self.program.write_byte(0x2ffff0, lo as u8);
+            }
+            0x3dfffe..=0x3dffff => self.video_write(at, addr + 2, lo),
+            0x7ffffe..=0x7fffff => self.write16(at, 0x400000, lo),
+            0xdffffe..=0xdfffff => self.write16(at, 0xd00000 | ((addr + 2) & 0xffff), lo),
+            0x0ffffe..=0x0fffff
+            | 0x3bfffe..=0x3bffff
+            | 0x3ffffe..=0x3fffff
+            | 0xcffffe..=0xcfffff => {}
+            _ => self.write16(at, addr + 2, lo),
         }
     }
 }

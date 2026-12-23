@@ -23,9 +23,17 @@ class CartridgeTest(unittest.TestCase):
     def test_full_clone_identifies_each_region(self):
         self.assertEqual(self.select(), ([(0x100000, 1)], (0x20000, 2),
                                          [(0x100000, 3), (0x100000, 4)],
-                                         (0x20000, 5), [(0x100000, 6)]))
+                                         (0x20000, 5), [(0x100000, 6)], []))
         self.media[0]['crc'] = 'ffffffff'
         self.assertIsNone(catalog.select(self.reg, self.video, self.media, self.chips, self.bios))
+
+    def test_split_samples_preserve_region_order_and_require_safe_strides(self):
+        self.chips.extend([(6, 0x80000, 7), (6, 0x80000, 8)])
+        self.assertEqual(self.select()[-2:], ([(0x100000, 6)], [(0x80000, 7), (0x80000, 8)]))
+        self.chips.append((5, 0x100000, 9))
+        self.assertIsNone(self.select())
+        self.chips[-1] = (6, 0x100000, 9)
+        self.assertIsNone(self.select())
 
     def test_literal_registration_ignores_bios_and_rejects_ambiguity(self):
         text = '''struct BurnDriver Demo = {
@@ -73,7 +81,7 @@ class CartridgeTest(unittest.TestCase):
             { "a", 0x20000, 0xaabbccdd, 1 | BRF_ESS | BRF_PRG }, // program
         };'''
         self.assertEqual(dict(catalog.sockets(array)), {'testRomInfo': [(1, 0x20000, 0xaabbccdd)]})
-        for change in ('6 | BRF_SND', '1 | BRF_OPT', 'OTHER'):
+        for change in ('7 | BRF_SND', '1 | BRF_OPT', 'OTHER'):
             self.assertFalse(dict(catalog.sockets(array.replace('1 | BRF_ESS | BRF_PRG', change))))
 
 

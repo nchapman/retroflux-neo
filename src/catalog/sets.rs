@@ -12,6 +12,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x4f5e19bd), Member::new(0x100000, 0xd6314bf0), Member::new(0x100000, 0x47fddfee), Member::new(0x100000, 0x780d1c4e)],
         sound: Member::new(0x20000, 0x4cf466ec),
         samples: &[Member::new(0x100000, 0xd4ca364e), Member::new(0x100000, 0x54994455)],
+        delta: &[],
     },
     Set {
         id: "2020bba",
@@ -22,6 +23,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x4f5e19bd), Member::new(0x100000, 0xd6314bf0), Member::new(0x100000, 0x47fddfee), Member::new(0x100000, 0x780d1c4e)],
         sound: Member::new(0x20000, 0x4cf466ec),
         samples: &[Member::new(0x100000, 0xd4ca364e), Member::new(0x100000, 0x54994455)],
+        delta: &[],
     },
     Set {
         id: "2020bbh",
@@ -32,6 +34,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x4f5e19bd), Member::new(0x100000, 0xd6314bf0), Member::new(0x100000, 0x47fddfee), Member::new(0x100000, 0x780d1c4e)],
         sound: Member::new(0x20000, 0x4cf466ec),
         samples: &[Member::new(0x100000, 0xd4ca364e), Member::new(0x100000, 0x54994455)],
+        delta: &[],
     },
     Set {
         id: "alpham2",
@@ -42,6 +45,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x8fba8ff3), Member::new(0x100000, 0x4dad2945), Member::new(0x80000, 0x68c2994e), Member::new(0x80000, 0x7d588349)],
         sound: Member::new(0x20000, 0x28dfe2cd),
         samples: &[Member::new(0x100000, 0xcd5db931), Member::new(0x100000, 0x63e9b574)],
+        delta: &[],
     },
     Set {
         id: "androdun",
@@ -52,6 +56,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x7ace6db3), Member::new(0x100000, 0xb17024f7)],
         sound: Member::new(0x20000, 0xedd2acf4),
         samples: &[Member::new(0x100000, 0xce43cb89)],
+        delta: &[],
     },
     Set {
         id: "aodk",
@@ -62,6 +67,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0xa0b39344), Member::new(0x200000, 0x203f6074), Member::new(0x200000, 0x7fff4d41), Member::new(0x200000, 0x48db3e0a), Member::new(0x200000, 0xc74c5e51), Member::new(0x200000, 0x73e8e7e0), Member::new(0x200000, 0xac7daa01), Member::new(0x200000, 0x14e7ad71)],
         sound: Member::new(0x20000, 0x5a52a9d1),
         samples: &[Member::new(0x200000, 0x7675b8fa), Member::new(0x200000, 0xa9da86e9)],
+        delta: &[],
     },
     Set {
         id: "aof2",
@@ -72,6 +78,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x17b9cbd2), Member::new(0x200000, 0x5fd76b67), Member::new(0x200000, 0xd2c88768), Member::new(0x200000, 0xdb39b883), Member::new(0x200000, 0xc3074137), Member::new(0x200000, 0x31de68d3), Member::new(0x200000, 0x3f36df57), Member::new(0x200000, 0xe546d7a8)],
         sound: Member::new(0x20000, 0xf27e9d52),
         samples: &[Member::new(0x200000, 0x4628fde0), Member::new(0x200000, 0xb710e2f2), Member::new(0x100000, 0xd168c301)],
+        delta: &[],
     },
     Set {
         id: "aof3",
@@ -82,6 +89,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0xf17b8d89), Member::new(0x400000, 0x3840c508), Member::new(0x400000, 0x55f9ee1e), Member::new(0x400000, 0x585b7e47), Member::new(0x400000, 0xc75a753c), Member::new(0x400000, 0x9a9d2f7a), Member::new(0x200000, 0x51bd8ab2), Member::new(0x200000, 0x9a34f99c)],
         sound: Member::new(0x20000, 0xcb07b659),
         samples: &[Member::new(0x200000, 0xe2c32074), Member::new(0x200000, 0xa290eee7), Member::new(0x200000, 0x199d12ea)],
+        delta: &[],
     },
     Set {
         id: "aof3k",
@@ -92,6 +100,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0xf17b8d89), Member::new(0x400000, 0x3840c508), Member::new(0x400000, 0x55f9ee1e), Member::new(0x400000, 0x585b7e47), Member::new(0x400000, 0xc75a753c), Member::new(0x400000, 0x9a9d2f7a), Member::new(0x200000, 0x51bd8ab2), Member::new(0x200000, 0x9a34f99c)],
         sound: Member::new(0x20000, 0xcb07b659),
         samples: &[Member::new(0x200000, 0xe2c32074), Member::new(0x200000, 0xa290eee7), Member::new(0x200000, 0x199d12ea)],
+        delta: &[],
     },
     Set {
         id: "b2b",
@@ -102,6 +111,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x23d84a7a), Member::new(0x200000, 0xce7b6248)],
         sound: Member::new(0x20000, 0x6da739ad),
         samples: &[Member::new(0x100000, 0x50feffb0)],
+        delta: &[],
     },
     Set {
         id: "bjourney",
@@ -112,6 +122,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x4d47a48c), Member::new(0x100000, 0xe8c1491a), Member::new(0x80000, 0x66e69753), Member::new(0x80000, 0x71bfd48a)],
         sound: Member::new(0x20000, 0x8e1d4ab6),
         samples: &[Member::new(0x100000, 0x2cb4ad91), Member::new(0x100000, 0x65a54d13)],
+        delta: &[],
     },
     Set {
         id: "bjourneyh",
@@ -122,6 +133,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x4d47a48c), Member::new(0x100000, 0xe8c1491a), Member::new(0x80000, 0x66e69753), Member::new(0x80000, 0x71bfd48a)],
         sound: Member::new(0x20000, 0x8e1d4ab6),
         samples: &[Member::new(0x100000, 0x2cb4ad91), Member::new(0x100000, 0x65a54d13)],
+        delta: &[],
     },
     Set {
         id: "blazstar",
@@ -132,6 +144,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x84f6d584), Member::new(0x400000, 0x05a0cb22), Member::new(0x400000, 0x5fb69c9e), Member::new(0x400000, 0x0be028c4), Member::new(0x400000, 0x74bae5f8), Member::new(0x400000, 0x4e0700d2), Member::new(0x400000, 0x010ff4fd), Member::new(0x400000, 0xdb60460e)],
         sound: Member::new(0x20000, 0xd31a3aea),
         samples: &[Member::new(0x400000, 0x1b8d5bf7), Member::new(0x400000, 0x74cf0a70)],
+        delta: &[],
     },
     Set {
         id: "breakers",
@@ -142,6 +155,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x68d4ae76), Member::new(0x400000, 0xfdee05cd), Member::new(0x400000, 0x645077f3), Member::new(0x400000, 0x63aeb74c)],
         sound: Member::new(0x20000, 0x3951a1c1),
         samples: &[Member::new(0x400000, 0x7f9ed279), Member::new(0x400000, 0x1d43e420)],
+        delta: &[],
     },
     Set {
         id: "breakrev",
@@ -152,6 +166,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x68d4ae76), Member::new(0x400000, 0xfdee05cd), Member::new(0x400000, 0x645077f3), Member::new(0x400000, 0x63aeb74c), Member::new(0x400000, 0xb5f40e7f), Member::new(0x400000, 0xd0337328)],
         sound: Member::new(0x20000, 0x00f31c66),
         samples: &[Member::new(0x400000, 0xe255446c), Member::new(0x400000, 0x9068198a)],
+        delta: &[],
     },
     Set {
         id: "bstars2",
@@ -162,6 +177,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0xb39a12e1), Member::new(0x100000, 0x766cfc2f), Member::new(0x100000, 0xfb31339d), Member::new(0x100000, 0x70457a0c)],
         sound: Member::new(0x20000, 0x15c177a6),
         samples: &[Member::new(0x100000, 0xcb1da093), Member::new(0x100000, 0x1c954a9d), Member::new(0x80000, 0xafaa0180)],
+        delta: &[],
     },
     Set {
         id: "burningf",
@@ -172,6 +188,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x25a25e9b), Member::new(0x100000, 0xd4378876), Member::new(0x100000, 0x862b60da), Member::new(0x100000, 0xe2e0aff7)],
         sound: Member::new(0x20000, 0x0c939ee2),
         samples: &[Member::new(0x100000, 0x508c9ffc), Member::new(0x100000, 0x854ef277)],
+        delta: &[],
     },
     Set {
         id: "burningfh",
@@ -182,6 +199,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x25a25e9b), Member::new(0x100000, 0xd4378876), Member::new(0x100000, 0x862b60da), Member::new(0x100000, 0xe2e0aff7)],
         sound: Member::new(0x20000, 0x0c939ee2),
         samples: &[Member::new(0x100000, 0x508c9ffc), Member::new(0x100000, 0x854ef277)],
+        delta: &[],
     },
     Set {
         id: "crsword",
@@ -192,6 +210,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x09df6892), Member::new(0x100000, 0xac122a78), Member::new(0x100000, 0x9d7ed1ca), Member::new(0x100000, 0x4a24395d)],
         sound: Member::new(0x20000, 0x9504b2c6),
         samples: &[Member::new(0x100000, 0x61fedf65)],
+        delta: &[],
     },
     Set {
         id: "ctomaday",
@@ -202,6 +221,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x041fb8ee), Member::new(0x400000, 0x74f3cdf4)],
         sound: Member::new(0x20000, 0x80328a47),
         samples: &[Member::new(0x400000, 0xde7c8f27), Member::new(0x100000, 0xc8e40119)],
+        delta: &[],
     },
     Set {
         id: "doubledr",
@@ -212,6 +232,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0xb478c725), Member::new(0x200000, 0x2857da32), Member::new(0x200000, 0x8b0d378e), Member::new(0x200000, 0xc7d2f596), Member::new(0x200000, 0xec87bff6), Member::new(0x200000, 0x844a8a11), Member::new(0x100000, 0x727c4d02), Member::new(0x100000, 0x69a5fa37)],
         sound: Member::new(0x20000, 0x10b144de),
         samples: &[Member::new(0x200000, 0xcc1128e4), Member::new(0x200000, 0xc3ff5554)],
+        delta: &[],
     },
     Set {
         id: "eightman",
@@ -222,6 +243,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x555e16a4), Member::new(0x100000, 0xe1ee51c3), Member::new(0x80000, 0x0923d5b0), Member::new(0x80000, 0xe3eca67b)],
         sound: Member::new(0x20000, 0x9927034c),
         samples: &[Member::new(0x100000, 0x4558558a), Member::new(0x100000, 0xc5e052e9)],
+        delta: &[],
     },
     Set {
         id: "fatfursp",
@@ -232,6 +254,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x044ab13c), Member::new(0x200000, 0x11e6bf96), Member::new(0x200000, 0x6f7938d5), Member::new(0x200000, 0x4ad066ff), Member::new(0x200000, 0x49c5e0bf), Member::new(0x200000, 0x8ff1f43d)],
         sound: Member::new(0x20000, 0xccc5186e),
         samples: &[Member::new(0x200000, 0x55d7ce84), Member::new(0x200000, 0xee080b10), Member::new(0x100000, 0xf9eb3d4a)],
+        delta: &[],
     },
     Set {
         id: "fatfury1",
@@ -242,6 +265,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x74317e54), Member::new(0x100000, 0x5bb952f3), Member::new(0x100000, 0x9b714a7c), Member::new(0x100000, 0x9397476a)],
         sound: Member::new(0x20000, 0x5be10ffd),
         samples: &[Member::new(0x100000, 0x212fd20d), Member::new(0x100000, 0xfa2ae47f)],
+        delta: &[],
     },
     Set {
         id: "fatfury3",
@@ -252,6 +276,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0xe302f93c), Member::new(0x400000, 0x1053a455), Member::new(0x400000, 0x1c0fde2f), Member::new(0x400000, 0xa25fc3d0), Member::new(0x200000, 0xb3ec6fa6), Member::new(0x200000, 0x69210441)],
         sound: Member::new(0x20000, 0xfce72926),
         samples: &[Member::new(0x400000, 0x2bdbd4db), Member::new(0x400000, 0xa698a487), Member::new(0x200000, 0x581c5304)],
+        delta: &[],
     },
     Set {
         id: "fatfury3a",
@@ -262,6 +287,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0xe302f93c), Member::new(0x400000, 0x1053a455), Member::new(0x400000, 0x1c0fde2f), Member::new(0x400000, 0xa25fc3d0), Member::new(0x200000, 0xb3ec6fa6), Member::new(0x200000, 0x69210441)],
         sound: Member::new(0x20000, 0xfce72926),
         samples: &[Member::new(0x400000, 0x2bdbd4db), Member::new(0x400000, 0xa698a487), Member::new(0x200000, 0x581c5304)],
+        delta: &[],
     },
     Set {
         id: "fbfrenzy",
@@ -272,6 +298,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x91c56e78), Member::new(0x100000, 0x9743ea2f), Member::new(0x80000, 0xe5aa65f5), Member::new(0x80000, 0x0eb138cc)],
         sound: Member::new(0x20000, 0xf41b16b8),
         samples: &[Member::new(0x100000, 0x50c9d0dd), Member::new(0x100000, 0x5aa15686)],
+        delta: &[],
     },
     Set {
         id: "fightfev",
@@ -282,6 +309,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x8908fff9), Member::new(0x200000, 0xc6649492), Member::new(0x200000, 0x0956b437), Member::new(0x200000, 0x026f3b62)],
         sound: Member::new(0x20000, 0x0b7c4e65),
         samples: &[Member::new(0x200000, 0xf417c215), Member::new(0x100000, 0xefcff7cf)],
+        delta: &[],
     },
     Set {
         id: "flipshot",
@@ -292,6 +320,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0xc9eedcb2), Member::new(0x200000, 0x7d6d6e87)],
         sound: Member::new(0x20000, 0xa9fe0144),
         samples: &[Member::new(0x200000, 0x42ec743d)],
+        delta: &[],
     },
     Set {
         id: "fswords",
@@ -302,6 +331,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x07a233bc), Member::new(0x400000, 0x7a413592), Member::new(0x400000, 0x8b793796), Member::new(0x400000, 0x728fbf11), Member::new(0x400000, 0x172ab180), Member::new(0x400000, 0x002ff8f3), Member::new(0x100000, 0xae450e3d), Member::new(0x100000, 0xa9e82717)],
         sound: Member::new(0x20000, 0x8e6440eb),
         samples: &[Member::new(0x400000, 0x84bdd9a0), Member::new(0x200000, 0xac0f261a)],
+        delta: &[],
     },
     Set {
         id: "galaxyfg",
@@ -312,6 +342,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0xc890c7c0), Member::new(0x200000, 0xb6d25419), Member::new(0x200000, 0x9d87e761), Member::new(0x200000, 0x765d7cb8), Member::new(0x200000, 0xe6b77e6a), Member::new(0x200000, 0xd779a181), Member::new(0x100000, 0x4f27d580), Member::new(0x100000, 0x0a7cc0d8)],
         sound: Member::new(0x20000, 0x8e9e3b10),
         samples: &[Member::new(0x200000, 0xe3b735ac), Member::new(0x200000, 0x6a8e78c2), Member::new(0x100000, 0x70bca656)],
+        delta: &[],
     },
     Set {
         id: "goalx3",
@@ -322,6 +353,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0xb49d980e), Member::new(0x400000, 0x5649b015), Member::new(0x100000, 0x5f91bace), Member::new(0x100000, 0x1e9f76f2)],
         sound: Member::new(0x20000, 0xcd758325),
         samples: &[Member::new(0x200000, 0xef214212)],
+        delta: &[],
     },
     Set {
         id: "gowcaizr",
@@ -332,6 +364,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x042f6af5), Member::new(0x200000, 0x0fbcd046), Member::new(0x200000, 0x58bfbaa1), Member::new(0x200000, 0x9451ee73), Member::new(0x200000, 0xff9cf48c), Member::new(0x200000, 0x31bbd918), Member::new(0x200000, 0x2091ec04), Member::new(0x200000, 0xd80dd241)],
         sound: Member::new(0x20000, 0x78c851cb),
         samples: &[Member::new(0x200000, 0x6c31223c), Member::new(0x200000, 0x8edb776c), Member::new(0x100000, 0xc63b9285)],
+        delta: &[],
     },
     Set {
         id: "gururin",
@@ -342,6 +375,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x35866126), Member::new(0x200000, 0x9db64084)],
         sound: Member::new(0x20000, 0x9e3c6328),
         samples: &[Member::new(0x80000, 0xcf23afd0)],
+        delta: &[],
     },
     Set {
         id: "kabukikl",
@@ -352,6 +386,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x2a9fab01), Member::new(0x400000, 0x6d2bac02), Member::new(0x400000, 0x5da735d6), Member::new(0x400000, 0xde07f997)],
         sound: Member::new(0x20000, 0x91957ef6),
         samples: &[Member::new(0x200000, 0x69e90596), Member::new(0x200000, 0x7abdb75d), Member::new(0x200000, 0xeccc98d3), Member::new(0x100000, 0xa7c9c949)],
+        delta: &[],
     },
     Set {
         id: "karnovr",
@@ -362,6 +397,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x09dfe061), Member::new(0x200000, 0xe0f6682a), Member::new(0x200000, 0xa673b4f7), Member::new(0x200000, 0xcb3dc5f4), Member::new(0x200000, 0x9a28785d), Member::new(0x200000, 0xc15c01ed)],
         sound: Member::new(0x20000, 0x030beae4),
         samples: &[Member::new(0x200000, 0x0b7ea37a)],
+        delta: &[],
     },
     Set {
         id: "kizuna",
@@ -372,6 +408,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x763ba611), Member::new(0x200000, 0xe05e8ca6), Member::new(0x400000, 0x665c9f16), Member::new(0x400000, 0x7f5d03db), Member::new(0x200000, 0x59013f9e), Member::new(0x200000, 0x1c8d5def), Member::new(0x200000, 0xc88f7035), Member::new(0x200000, 0x484ce3ba)],
         sound: Member::new(0x20000, 0x1b096820),
         samples: &[Member::new(0x200000, 0x530c50fd), Member::new(0x200000, 0x03667a8d), Member::new(0x200000, 0x7038c2f9), Member::new(0x200000, 0x31b99bd6)],
+        delta: &[],
     },
     Set {
         id: "kof94",
@@ -382,6 +419,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0xb96ef460), Member::new(0x200000, 0x15e096a7), Member::new(0x200000, 0x54f66254), Member::new(0x200000, 0x0b01765f), Member::new(0x200000, 0xee759363), Member::new(0x200000, 0x498da52c), Member::new(0x200000, 0x62f66888), Member::new(0x200000, 0xfe0a235d)],
         sound: Member::new(0x20000, 0xf6e77cf5),
         samples: &[Member::new(0x200000, 0x8889596d), Member::new(0x200000, 0x25022b27), Member::new(0x200000, 0x83cf32c0)],
+        delta: &[],
     },
     Set {
         id: "kof95",
@@ -392,6 +430,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0xfe087e32), Member::new(0x400000, 0x07864e09), Member::new(0x400000, 0xa4e65d1b), Member::new(0x400000, 0xc1ace468), Member::new(0x200000, 0x8a2c1edc), Member::new(0x200000, 0xf593ac35), Member::new(0x100000, 0x9904025f), Member::new(0x100000, 0x78eb0f9b)],
         sound: Member::new(0x20000, 0x6f2d7429),
         samples: &[Member::new(0x400000, 0x84861b56), Member::new(0x200000, 0xb38a2803), Member::new(0x100000, 0xd683a338)],
+        delta: &[],
     },
     Set {
         id: "kof95a",
@@ -402,6 +441,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0xfe087e32), Member::new(0x400000, 0x07864e09), Member::new(0x400000, 0xa4e65d1b), Member::new(0x400000, 0xc1ace468), Member::new(0x200000, 0x8a2c1edc), Member::new(0x200000, 0xf593ac35), Member::new(0x100000, 0x9904025f), Member::new(0x100000, 0x78eb0f9b)],
         sound: Member::new(0x20000, 0x6f2d7429),
         samples: &[Member::new(0x400000, 0x84861b56), Member::new(0x200000, 0xb38a2803), Member::new(0x100000, 0xd683a338)],
+        delta: &[],
     },
     Set {
         id: "kof95h",
@@ -412,6 +452,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0xfe087e32), Member::new(0x400000, 0x07864e09), Member::new(0x400000, 0xa4e65d1b), Member::new(0x400000, 0xc1ace468), Member::new(0x200000, 0x8a2c1edc), Member::new(0x200000, 0xf593ac35), Member::new(0x100000, 0x9904025f), Member::new(0x100000, 0x78eb0f9b)],
         sound: Member::new(0x20000, 0x6f2d7429),
         samples: &[Member::new(0x400000, 0x84861b56), Member::new(0x200000, 0xb38a2803), Member::new(0x100000, 0xd683a338)],
+        delta: &[],
     },
     Set {
         id: "kof96",
@@ -422,6 +463,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x7ecf4aa2), Member::new(0x400000, 0x05b54f37), Member::new(0x400000, 0x64989a65), Member::new(0x400000, 0xafbea515), Member::new(0x400000, 0x2a3bbd26), Member::new(0x400000, 0x44d30dc7), Member::new(0x400000, 0x3687331b), Member::new(0x400000, 0xfa1461ad)],
         sound: Member::new(0x20000, 0xdabc427c),
         samples: &[Member::new(0x400000, 0x63f7b045), Member::new(0x400000, 0x25929059), Member::new(0x200000, 0x92a2257d)],
+        delta: &[],
     },
     Set {
         id: "kof96a",
@@ -432,6 +474,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x7ecf4aa2), Member::new(0x400000, 0x05b54f37), Member::new(0x400000, 0x64989a65), Member::new(0x400000, 0xafbea515), Member::new(0x400000, 0x2a3bbd26), Member::new(0x400000, 0x44d30dc7), Member::new(0x400000, 0x3687331b), Member::new(0x400000, 0xfa1461ad)],
         sound: Member::new(0x20000, 0xdabc427c),
         samples: &[Member::new(0x400000, 0x63f7b045), Member::new(0x400000, 0x25929059), Member::new(0x200000, 0x92a2257d)],
+        delta: &[],
     },
     Set {
         id: "kof96h",
@@ -442,6 +485,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x7ecf4aa2), Member::new(0x400000, 0x05b54f37), Member::new(0x400000, 0x64989a65), Member::new(0x400000, 0xafbea515), Member::new(0x400000, 0x2a3bbd26), Member::new(0x400000, 0x44d30dc7), Member::new(0x400000, 0x3687331b), Member::new(0x400000, 0xfa1461ad)],
         sound: Member::new(0x20000, 0xdabc427c),
         samples: &[Member::new(0x400000, 0x63f7b045), Member::new(0x400000, 0x25929059), Member::new(0x200000, 0x92a2257d)],
+        delta: &[],
     },
     Set {
         id: "kof97",
@@ -452,6 +496,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x800000, 0x5f8bf0a1), Member::new(0x800000, 0xe4d45c81), Member::new(0x800000, 0x581d6618), Member::new(0x800000, 0x49bb1e68), Member::new(0x400000, 0x34fc4e51), Member::new(0x400000, 0x4ff4d47b)],
         sound: Member::new(0x20000, 0x45348747),
         samples: &[Member::new(0x400000, 0x22a2b5b5), Member::new(0x400000, 0x2304e744), Member::new(0x400000, 0x759eb954)],
+        delta: &[],
     },
     Set {
         id: "kof97h",
@@ -462,6 +507,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x800000, 0x5f8bf0a1), Member::new(0x800000, 0xe4d45c81), Member::new(0x800000, 0x581d6618), Member::new(0x800000, 0x49bb1e68), Member::new(0x400000, 0x34fc4e51), Member::new(0x400000, 0x4ff4d47b)],
         sound: Member::new(0x20000, 0x45348747),
         samples: &[Member::new(0x400000, 0x22a2b5b5), Member::new(0x400000, 0x2304e744), Member::new(0x400000, 0x759eb954)],
+        delta: &[],
     },
     Set {
         id: "kof97k",
@@ -472,6 +518,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x800000, 0x5f8bf0a1), Member::new(0x800000, 0xe4d45c81), Member::new(0x800000, 0x581d6618), Member::new(0x800000, 0x49bb1e68), Member::new(0x400000, 0x34fc4e51), Member::new(0x400000, 0x4ff4d47b)],
         sound: Member::new(0x20000, 0xbbea9070),
         samples: &[Member::new(0x400000, 0x22a2b5b5), Member::new(0x400000, 0x2304e744), Member::new(0x400000, 0x759eb954)],
+        delta: &[],
     },
     Set {
         id: "kotm",
@@ -482,6 +529,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x71471c25), Member::new(0x100000, 0x320db048), Member::new(0x100000, 0x98de7995), Member::new(0x100000, 0x070506e2)],
         sound: Member::new(0x20000, 0x9da9ca10),
         samples: &[Member::new(0x100000, 0x86c0a502), Member::new(0x100000, 0x5bc23ec5)],
+        delta: &[],
     },
     Set {
         id: "kotmh",
@@ -492,6 +540,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x71471c25), Member::new(0x100000, 0x320db048), Member::new(0x100000, 0x98de7995), Member::new(0x100000, 0x070506e2)],
         sound: Member::new(0x20000, 0x9da9ca10),
         samples: &[Member::new(0x100000, 0x86c0a502), Member::new(0x100000, 0x5bc23ec5)],
+        delta: &[],
     },
     Set {
         id: "lastblada",
@@ -502,6 +551,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x800000, 0x9f7e2bd3), Member::new(0x800000, 0x80623d3c), Member::new(0x800000, 0x91ab1a30), Member::new(0x800000, 0x3d60b037), Member::new(0x400000, 0x1ba80cee), Member::new(0x400000, 0xbeafd091)],
         sound: Member::new(0x20000, 0x087628ea),
         samples: &[Member::new(0x400000, 0xed66b76f), Member::new(0x400000, 0xa0e7f6e2), Member::new(0x400000, 0xa506e1e2), Member::new(0x400000, 0x0e34157f)],
+        delta: &[],
     },
     Set {
         id: "lastbladh",
@@ -512,6 +562,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x800000, 0x9f7e2bd3), Member::new(0x800000, 0x80623d3c), Member::new(0x800000, 0x91ab1a30), Member::new(0x800000, 0x3d60b037), Member::new(0x400000, 0x1ba80cee), Member::new(0x400000, 0xbeafd091)],
         sound: Member::new(0x20000, 0x087628ea),
         samples: &[Member::new(0x400000, 0xed66b76f), Member::new(0x400000, 0xa0e7f6e2), Member::new(0x400000, 0xa506e1e2), Member::new(0x400000, 0x0e34157f)],
+        delta: &[],
     },
     Set {
         id: "lastsold",
@@ -522,6 +573,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x800000, 0x9f7e2bd3), Member::new(0x800000, 0x80623d3c), Member::new(0x800000, 0x91ab1a30), Member::new(0x800000, 0x3d60b037), Member::new(0x400000, 0x1ba80cee), Member::new(0x400000, 0xbeafd091)],
         sound: Member::new(0x20000, 0x087628ea),
         samples: &[Member::new(0x400000, 0xed66b76f), Member::new(0x400000, 0xa0e7f6e2), Member::new(0x400000, 0xa506e1e2), Member::new(0x400000, 0x0e34157f)],
+        delta: &[],
     },
     Set {
         id: "legendos",
@@ -532,6 +584,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x2f5ab875), Member::new(0x100000, 0x318b2711), Member::new(0x100000, 0x6bc52cb2), Member::new(0x100000, 0x37ef298c)],
         sound: Member::new(0x20000, 0x6f2843f0),
         samples: &[Member::new(0x100000, 0x85065452)],
+        delta: &[],
     },
     Set {
         id: "lresort",
@@ -542,6 +595,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x3617c2dc), Member::new(0x100000, 0x3f0a7fd8), Member::new(0x80000, 0xe9f745f8), Member::new(0x80000, 0x7382fefb)],
         sound: Member::new(0x20000, 0xcec19742),
         samples: &[Member::new(0x100000, 0xefdfa063), Member::new(0x100000, 0x3c7997c0)],
+        delta: &[],
     },
     Set {
         id: "magdrop2",
@@ -552,6 +606,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x1f862a14), Member::new(0x400000, 0x14b90536)],
         sound: Member::new(0x20000, 0xbddae628),
         samples: &[Member::new(0x200000, 0x7e5e53e4)],
+        delta: &[],
     },
     Set {
         id: "magdrop3",
@@ -562,6 +617,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x65e3f4c4), Member::new(0x400000, 0x35dea6c9), Member::new(0x400000, 0x0ba2c502), Member::new(0x400000, 0x70dbbd6d)],
         sound: Member::new(0x20000, 0x5beaf34e),
         samples: &[Member::new(0x400000, 0x58839298), Member::new(0x80000, 0xd5e30df4)],
+        delta: &[],
     },
     Set {
         id: "marukodq",
@@ -572,6 +628,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x846e4e8e), Member::new(0x400000, 0x1cba876d), Member::new(0x100000, 0x79aa2b48), Member::new(0x100000, 0x55e1314d)],
         sound: Member::new(0x20000, 0x0e22902e),
         samples: &[Member::new(0x200000, 0x5385eca8), Member::new(0x200000, 0xf8c55404)],
+        delta: &[],
     },
     Set {
         id: "miexchng",
@@ -582,6 +639,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x6c403ba3), Member::new(0x200000, 0x554bcd9b), Member::new(0x100000, 0x4f6f7a63), Member::new(0x100000, 0x2e35e71b)],
         sound: Member::new(0x20000, 0xde41301b),
         samples: &[Member::new(0x400000, 0x113fb898)],
+        delta: &[],
     },
     Set {
         id: "moshougi",
@@ -592,6 +650,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0xbba9e8c0), Member::new(0x200000, 0x2574be03)],
         sound: Member::new(0x20000, 0xa602c2c2),
         samples: &[Member::new(0x200000, 0xbaa2b9a5)],
+        delta: &[],
     },
     Set {
         id: "mslug",
@@ -602,6 +661,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x72813676), Member::new(0x400000, 0x96f62574), Member::new(0x400000, 0x5121456a), Member::new(0x400000, 0xf4ad59a3)],
         sound: Member::new(0x20000, 0xc28b3253),
         samples: &[Member::new(0x400000, 0x23d22ed1), Member::new(0x400000, 0x472cf9db)],
+        delta: &[],
     },
     Set {
         id: "mutnat",
@@ -612,6 +672,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x5e4381bf), Member::new(0x100000, 0x69ba4e18), Member::new(0x100000, 0x890327d5), Member::new(0x100000, 0xe4002651)],
         sound: Member::new(0x20000, 0xb6683092),
         samples: &[Member::new(0x100000, 0x25419296), Member::new(0x100000, 0x0de53d5e)],
+        delta: &[],
     },
     Set {
         id: "ncommand",
@@ -622,6 +683,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x87421a0a), Member::new(0x100000, 0xc4cf5548), Member::new(0x100000, 0x03422c1e), Member::new(0x100000, 0x0845eadb)],
         sound: Member::new(0x20000, 0x6fcf07d3),
         samples: &[Member::new(0x100000, 0x23c3ab42), Member::new(0x80000, 0x80b8a984)],
+        delta: &[],
     },
     Set {
         id: "neobombe",
@@ -632,6 +694,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0xd1f328f8), Member::new(0x400000, 0x82c49540), Member::new(0x80000, 0xe37578c5), Member::new(0x80000, 0x59826783)],
         sound: Member::new(0x20000, 0xe81e780b),
         samples: &[Member::new(0x400000, 0x02abd4b0), Member::new(0x200000, 0xa92b8b3d)],
+        delta: &[],
     },
     Set {
         id: "neocup98",
@@ -642,6 +705,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x800000, 0xc7a62b23), Member::new(0x800000, 0x33aa0f35)],
         sound: Member::new(0x20000, 0xa701b276),
         samples: &[Member::new(0x400000, 0x79def46d), Member::new(0x200000, 0xb231902f)],
+        delta: &[],
     },
     Set {
         id: "neodrift",
@@ -652,6 +716,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x3edc8bd3), Member::new(0x400000, 0x46ae5f16)],
         sound: Member::new(0x20000, 0x200045f1),
         samples: &[Member::new(0x200000, 0xa421c076), Member::new(0x200000, 0x233c7dd9)],
+        delta: &[],
     },
     Set {
         id: "neomrdo",
@@ -662,6 +727,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0xc7541b9d), Member::new(0x200000, 0xf57166d2)],
         sound: Member::new(0x20000, 0xb5b74a95),
         samples: &[Member::new(0x200000, 0x4143c052)],
+        delta: &[],
     },
     Set {
         id: "ninjamas",
@@ -672,6 +738,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x5fe97bc4), Member::new(0x400000, 0x886e0d66), Member::new(0x400000, 0x59e8525f), Member::new(0x400000, 0x8521add2), Member::new(0x400000, 0xfb1896e5), Member::new(0x400000, 0x1c98c54b), Member::new(0x400000, 0x8b0ede2e), Member::new(0x400000, 0xa085bb61)],
         sound: Member::new(0x20000, 0xd00fb2af),
         samples: &[Member::new(0x400000, 0x1c34e013), Member::new(0x200000, 0x22f1c681)],
+        delta: &[],
     },
     Set {
         id: "overtop",
@@ -682,6 +749,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x50f43087), Member::new(0x400000, 0xa5b39807), Member::new(0x400000, 0x9252ea02), Member::new(0x400000, 0x5f41a699), Member::new(0x200000, 0xfc858bef), Member::new(0x200000, 0x0589c15e)],
         sound: Member::new(0x20000, 0xfcab6191),
         samples: &[Member::new(0x400000, 0x013d4ef9)],
+        delta: &[],
     },
     Set {
         id: "panicbom",
@@ -692,6 +760,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x8582e1b5), Member::new(0x100000, 0xe15a093b)],
         sound: Member::new(0x20000, 0x3cdf5d88),
         samples: &[Member::new(0x200000, 0x7fc86d2f), Member::new(0x100000, 0x082adfc7)],
+        delta: &[],
     },
     Set {
         id: "pbobbl2n",
@@ -702,6 +771,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0xd9115327), Member::new(0x400000, 0x77f9fdac), Member::new(0x100000, 0x8890bf7c), Member::new(0x100000, 0x8efead3f)],
         sound: Member::new(0x20000, 0x883097a9),
         samples: &[Member::new(0x400000, 0x57fde1fa), Member::new(0x400000, 0x4b966ef3)],
+        delta: &[],
     },
     Set {
         id: "pbobblen",
@@ -712,6 +782,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x7f250f76), Member::new(0x100000, 0x20912873), Member::new(0x100000, 0x4b641ba1), Member::new(0x100000, 0x35072596), Member::new(0x80000, 0xe89ad494), Member::new(0x80000, 0x4b42d7eb)],
         sound: Member::new(0x20000, 0xf424368a),
         samples: &[Member::new(0x100000, 0x2ced86df), Member::new(0x100000, 0x970851ab), Member::new(0x100000, 0x0840cbc4), Member::new(0x80000, 0x0a548948)],
+        delta: &[],
     },
     Set {
         id: "pgoal",
@@ -722,6 +793,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x67fec4dc), Member::new(0x400000, 0x86ed01f2), Member::new(0x200000, 0x5fdad0a5), Member::new(0x200000, 0xf57b4a1c)],
         sound: Member::new(0x20000, 0x958efdc8),
         samples: &[Member::new(0x400000, 0xd0ae33d9)],
+        delta: &[],
     },
     Set {
         id: "pspikes2",
@@ -732,6 +804,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x7f250f76), Member::new(0x100000, 0x20912873), Member::new(0x100000, 0x4b641ba1), Member::new(0x100000, 0x35072596), Member::new(0x100000, 0x151dd624), Member::new(0x100000, 0xa6722604)],
         sound: Member::new(0x20000, 0xb1c7911e),
         samples: &[Member::new(0x100000, 0x2ced86df), Member::new(0x100000, 0x970851ab), Member::new(0x100000, 0x81ff05aa)],
+        delta: &[],
     },
     Set {
         id: "pulstar",
@@ -742,6 +815,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0xf4e97332), Member::new(0x400000, 0x836d14da), Member::new(0x400000, 0x913611c4), Member::new(0x400000, 0x44cef0e3), Member::new(0x400000, 0x89baa1d7), Member::new(0x400000, 0xb2594d56), Member::new(0x200000, 0x6a5618ca), Member::new(0x200000, 0xa223572d)],
         sound: Member::new(0x20000, 0xff3df7c7),
         samples: &[Member::new(0x400000, 0x6f726ecb), Member::new(0x400000, 0x9d2db551)],
+        delta: &[],
     },
     Set {
         id: "puzzldpr",
@@ -752,6 +826,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0xcc0095ef), Member::new(0x100000, 0x42371307)],
         sound: Member::new(0x20000, 0x9c0291ea),
         samples: &[Member::new(0x80000, 0xdebeb8fb)],
+        delta: &[],
     },
     Set {
         id: "puzzledp",
@@ -762,6 +837,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0xcc0095ef), Member::new(0x100000, 0x42371307)],
         sound: Member::new(0x20000, 0x9c0291ea),
         samples: &[Member::new(0x80000, 0xdebeb8fb)],
+        delta: &[],
     },
     Set {
         id: "quizdai2",
@@ -772,6 +848,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0xcb5809a1), Member::new(0x100000, 0x1436dfeb), Member::new(0x80000, 0xbcd4a518), Member::new(0x80000, 0xd602219b)],
         sound: Member::new(0x20000, 0xbb19995d),
         samples: &[Member::new(0x100000, 0xaf7f8247), Member::new(0x100000, 0xc6474b59)],
+        delta: &[],
     },
     Set {
         id: "quizdais",
@@ -782,6 +859,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x2999535a), Member::new(0x100000, 0x876a99e6)],
         sound: Member::new(0x20000, 0x2a2105e0),
         samples: &[Member::new(0x100000, 0xa53e5bd3)],
+        delta: &[],
     },
     Set {
         id: "quizdaisk",
@@ -792,6 +870,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0xe579a606), Member::new(0x100000, 0xe182c837)],
         sound: Member::new(0x20000, 0xd67f53f9),
         samples: &[Member::new(0x200000, 0x986f4af9)],
+        delta: &[],
     },
     Set {
         id: "quizkof",
@@ -802,6 +881,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0xea1d764a), Member::new(0x200000, 0xd331d4a4), Member::new(0x200000, 0xb4851bfe), Member::new(0x200000, 0xca6f5460)],
         sound: Member::new(0x20000, 0xf5f44172),
         samples: &[Member::new(0x200000, 0x0be18f60), Member::new(0x200000, 0x4abde3ff), Member::new(0x200000, 0xf02844e2)],
+        delta: &[],
     },
     Set {
         id: "quizkofk",
@@ -812,6 +892,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x94d90170), Member::new(0x200000, 0x297f25a1), Member::new(0x200000, 0xcf484c4f), Member::new(0x200000, 0x36e5d997)],
         sound: Member::new(0x20000, 0x4f157e9a),
         samples: &[Member::new(0x200000, 0x0be18f60), Member::new(0x200000, 0x719fee5b), Member::new(0x200000, 0x64b7efde)],
+        delta: &[],
     },
     Set {
         id: "ragnagrd",
@@ -822,6 +903,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0xc31500a4), Member::new(0x400000, 0x98aba1f9), Member::new(0x400000, 0x833c163a), Member::new(0x400000, 0xc1a30f69), Member::new(0x400000, 0x6b6de0ff), Member::new(0x400000, 0x94beefcf), Member::new(0x400000, 0xde6f9b28), Member::new(0x400000, 0xd9b311f6)],
         sound: Member::new(0x20000, 0x17028bcf),
         samples: &[Member::new(0x400000, 0x61eee7f4), Member::new(0x400000, 0x6104e20b)],
+        delta: &[],
     },
     Set {
         id: "rbff1",
@@ -832,6 +914,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0xe302f93c), Member::new(0x400000, 0x1053a455), Member::new(0x400000, 0x1c0fde2f), Member::new(0x400000, 0xa25fc3d0), Member::new(0x400000, 0x8b9b65df), Member::new(0x400000, 0x3e164718), Member::new(0x200000, 0xca605e12), Member::new(0x200000, 0x4e6beb6c)],
         sound: Member::new(0x20000, 0x653492a7),
         samples: &[Member::new(0x400000, 0x2bdbd4db), Member::new(0x400000, 0xa698a487), Member::new(0x400000, 0x189d1c6c)],
+        delta: &[],
     },
     Set {
         id: "rbff1k",
@@ -842,6 +925,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0xe302f93c), Member::new(0x400000, 0x1053a455), Member::new(0x400000, 0x1c0fde2f), Member::new(0x400000, 0xa25fc3d0), Member::new(0x400000, 0x8b9b65df), Member::new(0x400000, 0x3e164718), Member::new(0x200000, 0xca605e12), Member::new(0x200000, 0x4e6beb6c)],
         sound: Member::new(0x20000, 0x653492a7),
         samples: &[Member::new(0x400000, 0x2bdbd4db), Member::new(0x400000, 0xa698a487), Member::new(0x400000, 0x189d1c6c)],
+        delta: &[],
     },
     Set {
         id: "rbffspec",
@@ -852,6 +936,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0xebab05e2), Member::new(0x400000, 0x641868c3), Member::new(0x400000, 0xca00191f), Member::new(0x400000, 0x1f23d860), Member::new(0x400000, 0x321e362c), Member::new(0x400000, 0xd8fcef90), Member::new(0x400000, 0xbc80dd2d), Member::new(0x400000, 0x5ad62102)],
         sound: Member::new(0x20000, 0x3fee46bf),
         samples: &[Member::new(0x400000, 0x76673869), Member::new(0x400000, 0x7a275acd), Member::new(0x400000, 0x5a797fd2)],
+        delta: &[],
     },
     Set {
         id: "rbffspeck",
@@ -862,6 +947,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0xebab05e2), Member::new(0x400000, 0x641868c3), Member::new(0x400000, 0xca00191f), Member::new(0x400000, 0x1f23d860), Member::new(0x400000, 0x321e362c), Member::new(0x400000, 0xd8fcef90), Member::new(0x400000, 0xbc80dd2d), Member::new(0x400000, 0x5ad62102)],
         sound: Member::new(0x20000, 0x3fee46bf),
         samples: &[Member::new(0x400000, 0x76673869), Member::new(0x400000, 0x7a275acd), Member::new(0x400000, 0x5a797fd2)],
+        delta: &[],
     },
     Set {
         id: "roboarmy",
@@ -872,6 +958,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x97984c6c), Member::new(0x100000, 0x65773122), Member::new(0x80000, 0x40adfccd), Member::new(0x80000, 0x462571de)],
         sound: Member::new(0x20000, 0x35ec952d),
         samples: &[Member::new(0x100000, 0x63791533), Member::new(0x100000, 0xeb95de70)],
+        delta: &[],
     },
     Set {
         id: "roboarmya",
@@ -882,6 +969,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0x97984c6c), Member::new(0x100000, 0x65773122), Member::new(0x80000, 0x40adfccd), Member::new(0x80000, 0x462571de)],
         sound: Member::new(0x20000, 0x35ec952d),
         samples: &[Member::new(0x100000, 0x63791533), Member::new(0x100000, 0xeb95de70)],
+        delta: &[],
     },
     Set {
         id: "samsh3bs",
@@ -892,6 +980,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x07a233bc), Member::new(0x400000, 0x7a413592), Member::new(0x400000, 0x8b793796), Member::new(0x400000, 0x728fbf11), Member::new(0x400000, 0x172ab180), Member::new(0x400000, 0x002ff8f3), Member::new(0x100000, 0xae450e3d), Member::new(0x100000, 0xa9e82717)],
         sound: Member::new(0x20000, 0x8e6440eb),
         samples: &[Member::new(0x400000, 0x84bdd9a0), Member::new(0x200000, 0xac0f261a)],
+        delta: &[],
     },
     Set {
         id: "samsho",
@@ -902,6 +991,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x2e5873a4), Member::new(0x200000, 0x04febb10), Member::new(0x200000, 0xf3dabd1e), Member::new(0x200000, 0x935c62f0), Member::new(0x100000, 0x81932894), Member::new(0x100000, 0xbe30612e)],
         sound: Member::new(0x20000, 0x95170640),
         samples: &[Member::new(0x200000, 0x37f78a9b), Member::new(0x200000, 0x568b20cf)],
+        delta: &[],
     },
     Set {
         id: "samsho2",
@@ -912,6 +1002,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x86cd307c), Member::new(0x200000, 0xcdfcc4ca), Member::new(0x200000, 0x7a63ccc7), Member::new(0x200000, 0x751025ce), Member::new(0x200000, 0x20d3a475), Member::new(0x200000, 0xae4c0a88), Member::new(0x200000, 0x2df3cbcf), Member::new(0x200000, 0x1ffc6dfa)],
         sound: Member::new(0x20000, 0x56675098),
         samples: &[Member::new(0x200000, 0x37703f91), Member::new(0x200000, 0x0142bde8), Member::new(0x200000, 0xd07fa5ca), Member::new(0x100000, 0x24aab4bb)],
+        delta: &[],
     },
     Set {
         id: "samsho2ka",
@@ -922,6 +1013,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x86cd307c), Member::new(0x200000, 0xcdfcc4ca), Member::new(0x200000, 0x7a63ccc7), Member::new(0x200000, 0x751025ce), Member::new(0x200000, 0x20d3a475), Member::new(0x200000, 0xae4c0a88), Member::new(0x200000, 0x2df3cbcf), Member::new(0x200000, 0x1ffc6dfa)],
         sound: Member::new(0x20000, 0x56675098),
         samples: &[Member::new(0x200000, 0x37703f91), Member::new(0x200000, 0x0142bde8), Member::new(0x200000, 0xd07fa5ca), Member::new(0x100000, 0x24aab4bb)],
+        delta: &[],
     },
     Set {
         id: "samsho3",
@@ -932,6 +1024,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x07a233bc), Member::new(0x400000, 0x7a413592), Member::new(0x400000, 0x8b793796), Member::new(0x400000, 0x728fbf11), Member::new(0x400000, 0x172ab180), Member::new(0x400000, 0x002ff8f3), Member::new(0x100000, 0xae450e3d), Member::new(0x100000, 0xa9e82717)],
         sound: Member::new(0x20000, 0x8e6440eb),
         samples: &[Member::new(0x400000, 0x84bdd9a0), Member::new(0x200000, 0xac0f261a)],
+        delta: &[],
     },
     Set {
         id: "samsho3h",
@@ -942,6 +1035,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x07a233bc), Member::new(0x400000, 0x7a413592), Member::new(0x400000, 0x8b793796), Member::new(0x400000, 0x728fbf11), Member::new(0x400000, 0x172ab180), Member::new(0x400000, 0x002ff8f3), Member::new(0x100000, 0xae450e3d), Member::new(0x100000, 0xa9e82717)],
         sound: Member::new(0x20000, 0x8e6440eb),
         samples: &[Member::new(0x400000, 0x84bdd9a0), Member::new(0x200000, 0xac0f261a)],
+        delta: &[],
     },
     Set {
         id: "samsho4",
@@ -952,6 +1046,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x68f2ed95), Member::new(0x400000, 0xa6e9aff0), Member::new(0x400000, 0xc91b40f4), Member::new(0x400000, 0x359510a4), Member::new(0x400000, 0x9cfbb22d), Member::new(0x400000, 0x685efc32), Member::new(0x400000, 0xd0f86f0d), Member::new(0x400000, 0xadfc50e3)],
         sound: Member::new(0x20000, 0x7615bc1b),
         samples: &[Member::new(0x400000, 0x7d6ba95f), Member::new(0x400000, 0x6c33bb5d), Member::new(0x200000, 0x831ea8c0)],
+        delta: &[],
     },
     Set {
         id: "samsho4k",
@@ -962,6 +1057,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x68f2ed95), Member::new(0x400000, 0xa6e9aff0), Member::new(0x400000, 0xc91b40f4), Member::new(0x400000, 0x359510a4), Member::new(0x400000, 0x9cfbb22d), Member::new(0x400000, 0x685efc32), Member::new(0x400000, 0xd0f86f0d), Member::new(0x400000, 0xadfc50e3)],
         sound: Member::new(0x20000, 0x7615bc1b),
         samples: &[Member::new(0x400000, 0x7d6ba95f), Member::new(0x400000, 0x6c33bb5d), Member::new(0x200000, 0x831ea8c0)],
+        delta: &[],
     },
     Set {
         id: "samshoa",
@@ -972,6 +1068,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x2e5873a4), Member::new(0x200000, 0x04febb10), Member::new(0x200000, 0xf3dabd1e), Member::new(0x200000, 0x935c62f0), Member::new(0x80000, 0xa2bb8284), Member::new(0x80000, 0x4fa71252)],
         sound: Member::new(0x20000, 0x95170640),
         samples: &[Member::new(0x200000, 0x37f78a9b), Member::new(0x200000, 0x568b20cf)],
+        delta: &[],
     },
     Set {
         id: "samshoh",
@@ -982,6 +1079,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x2e5873a4), Member::new(0x200000, 0x04febb10), Member::new(0x200000, 0xf3dabd1e), Member::new(0x200000, 0x935c62f0), Member::new(0x80000, 0xa2bb8284), Member::new(0x80000, 0x4fa71252)],
         sound: Member::new(0x20000, 0x95170640),
         samples: &[Member::new(0x200000, 0x37f78a9b), Member::new(0x200000, 0x568b20cf)],
+        delta: &[],
     },
     Set {
         id: "savagere",
@@ -992,6 +1090,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x763ba611), Member::new(0x200000, 0xe05e8ca6), Member::new(0x200000, 0x3e4eba4b), Member::new(0x200000, 0x3c2a3808), Member::new(0x200000, 0x59013f9e), Member::new(0x200000, 0x1c8d5def), Member::new(0x200000, 0xc88f7035), Member::new(0x200000, 0x484ce3ba)],
         sound: Member::new(0x20000, 0x29992eba),
         samples: &[Member::new(0x200000, 0x530c50fd), Member::new(0x200000, 0xeb6f1cdb), Member::new(0x200000, 0x7038c2f9)],
+        delta: &[],
     },
     Set {
         id: "sdodgeb",
@@ -1002,6 +1101,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x93d8619b), Member::new(0x400000, 0x1c737bb6), Member::new(0x200000, 0x14cb1703), Member::new(0x200000, 0xc7165f19)],
         sound: Member::new(0x20000, 0x0a5f3325),
         samples: &[Member::new(0x400000, 0xe7899a24)],
+        delta: &[],
     },
     Set {
         id: "sengoku",
@@ -1012,6 +1112,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0xb4eb82a1), Member::new(0x100000, 0xd55c550d), Member::new(0x100000, 0xed51ef65), Member::new(0x100000, 0xf4f3c9cb)],
         sound: Member::new(0x20000, 0x9b4f34c6),
         samples: &[Member::new(0x100000, 0x23663295), Member::new(0x100000, 0xf61e6765)],
+        delta: &[],
     },
     Set {
         id: "sengokuh",
@@ -1022,6 +1123,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0xb4eb82a1), Member::new(0x100000, 0xd55c550d), Member::new(0x100000, 0xed51ef65), Member::new(0x100000, 0xf4f3c9cb)],
         sound: Member::new(0x20000, 0x9b4f34c6),
         samples: &[Member::new(0x100000, 0x23663295), Member::new(0x100000, 0xf61e6765)],
+        delta: &[],
     },
     Set {
         id: "shocktr2",
@@ -1032,6 +1134,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x800000, 0x47ac9ec5), Member::new(0x800000, 0x7bcab64f), Member::new(0x800000, 0xdb2f73e8), Member::new(0x800000, 0x5503854e), Member::new(0x800000, 0x055b3701), Member::new(0x800000, 0x7e2caae1)],
         sound: Member::new(0x20000, 0xd0604ad1),
         samples: &[Member::new(0x400000, 0x16986fc6), Member::new(0x400000, 0xada41e83), Member::new(0x200000, 0xa05ba5db)],
+        delta: &[],
     },
     Set {
         id: "shocktro",
@@ -1042,6 +1145,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x90c6a181), Member::new(0x400000, 0x888720f0), Member::new(0x400000, 0x2c393aa3), Member::new(0x400000, 0xb9e909eb), Member::new(0x400000, 0xc22c68eb), Member::new(0x400000, 0x119323cd), Member::new(0x400000, 0xa72ce7ed), Member::new(0x400000, 0x1c7c2efb)],
         sound: Member::new(0x20000, 0x075b9518),
         samples: &[Member::new(0x400000, 0x260c0bef), Member::new(0x200000, 0x4ad7d59e)],
+        delta: &[],
     },
     Set {
         id: "shocktroa",
@@ -1052,6 +1156,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x90c6a181), Member::new(0x400000, 0x888720f0), Member::new(0x400000, 0x2c393aa3), Member::new(0x400000, 0xb9e909eb), Member::new(0x400000, 0xc22c68eb), Member::new(0x400000, 0x119323cd), Member::new(0x400000, 0xa72ce7ed), Member::new(0x400000, 0x1c7c2efb)],
         sound: Member::new(0x20000, 0x075b9518),
         samples: &[Member::new(0x400000, 0x260c0bef), Member::new(0x200000, 0x4ad7d59e)],
+        delta: &[],
     },
     Set {
         id: "socbrawl",
@@ -1062,6 +1167,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0xbd0a4eb8), Member::new(0x100000, 0xefde5382), Member::new(0x80000, 0x580f7f33), Member::new(0x80000, 0xed297de8)],
         sound: Member::new(0x20000, 0xcb37427c),
         samples: &[Member::new(0x100000, 0xcc78497e), Member::new(0x100000, 0xdda043c6)],
+        delta: &[],
     },
     Set {
         id: "socbrawlh",
@@ -1072,6 +1178,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0xbd0a4eb8), Member::new(0x100000, 0xefde5382), Member::new(0x80000, 0x580f7f33), Member::new(0x80000, 0xed297de8)],
         sound: Member::new(0x20000, 0xcb37427c),
         samples: &[Member::new(0x100000, 0xcc78497e), Member::new(0x100000, 0xdda043c6)],
+        delta: &[],
     },
     Set {
         id: "sonicwi2",
@@ -1082,6 +1189,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x3278e73e), Member::new(0x200000, 0xfe6355d6), Member::new(0x200000, 0xc1b438f1), Member::new(0x200000, 0x1f777206)],
         sound: Member::new(0x20000, 0xbb828df1),
         samples: &[Member::new(0x200000, 0x7577e949), Member::new(0x100000, 0x021760cd)],
+        delta: &[],
     },
     Set {
         id: "sonicwi3",
@@ -1092,6 +1200,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x33d0d589), Member::new(0x400000, 0x186f8b43), Member::new(0x200000, 0xc339fff5), Member::new(0x200000, 0x84a40c6e)],
         sound: Member::new(0x20000, 0xb20e4291),
         samples: &[Member::new(0x400000, 0x6f885152), Member::new(0x200000, 0x3359e868)],
+        delta: &[],
     },
     Set {
         id: "spinmast",
@@ -1102,6 +1211,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0xa9375aa2), Member::new(0x100000, 0x0e73b758), Member::new(0x100000, 0xdf51e465), Member::new(0x100000, 0x38517e90), Member::new(0x100000, 0x7babd692), Member::new(0x100000, 0xcde5ade5), Member::new(0x100000, 0xbb2fd7c0), Member::new(0x100000, 0x8d7be933)],
         sound: Member::new(0x20000, 0x76108b2f),
         samples: &[Member::new(0x100000, 0xcc281aef)],
+        delta: &[],
     },
     Set {
         id: "ssideki2",
@@ -1112,6 +1222,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0xa626474f), Member::new(0x200000, 0xc3be42ae), Member::new(0x200000, 0x2a7b98b9), Member::new(0x200000, 0xc0be9a1f)],
         sound: Member::new(0x20000, 0x156f6951),
         samples: &[Member::new(0x200000, 0xf081c8d3), Member::new(0x200000, 0x7cd63302)],
+        delta: &[],
     },
     Set {
         id: "ssideki3",
@@ -1122,6 +1233,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x1fb68ebe), Member::new(0x200000, 0xb28d928f), Member::new(0x200000, 0x3b2572e8), Member::new(0x200000, 0x47d26a7c), Member::new(0x200000, 0x17d42f0d), Member::new(0x200000, 0x6b53fb75)],
         sound: Member::new(0x20000, 0x82fcd863),
         samples: &[Member::new(0x200000, 0x201fa1e1), Member::new(0x200000, 0xacf29d96), Member::new(0x200000, 0xe524e415)],
+        delta: &[],
     },
     Set {
         id: "ssideki4",
@@ -1132,6 +1244,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x8ff444f5), Member::new(0x400000, 0x5b155037), Member::new(0x400000, 0x456a073a), Member::new(0x400000, 0x43c182e1), Member::new(0x200000, 0x0c6f97ec), Member::new(0x200000, 0x329c5e1b)],
         sound: Member::new(0x20000, 0xa932081d),
         samples: &[Member::new(0x400000, 0x877d1409), Member::new(0x200000, 0x1bfa218b)],
+        delta: &[],
     },
     Set {
         id: "stakwin",
@@ -1142,6 +1255,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x6e733421), Member::new(0x200000, 0x4d865347), Member::new(0x200000, 0x8fa5a9eb), Member::new(0x200000, 0x4604f0dc)],
         sound: Member::new(0x20000, 0x2fe1f499),
         samples: &[Member::new(0x200000, 0xb7785023)],
+        delta: &[],
     },
     Set {
         id: "stakwin2",
@@ -1152,6 +1266,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x7d6c2af4), Member::new(0x400000, 0x7e402d39), Member::new(0x200000, 0x93dfd660), Member::new(0x200000, 0x7efea43a)],
         sound: Member::new(0x20000, 0xc8e5e0f9),
         samples: &[Member::new(0x400000, 0xb8f24181), Member::new(0x400000, 0xee39e260)],
+        delta: &[],
     },
     Set {
         id: "strhoop",
@@ -1162,6 +1277,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x0581c72a), Member::new(0x200000, 0x5b9b8fb6), Member::new(0x200000, 0xcd65bb62), Member::new(0x200000, 0xa4c90213)],
         sound: Member::new(0x20000, 0xbee3455a),
         samples: &[Member::new(0x200000, 0x718a2400), Member::new(0x100000, 0x720774eb)],
+        delta: &[],
     },
     Set {
         id: "tophuntr",
@@ -1172,6 +1288,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0xfa720a4a), Member::new(0x100000, 0xc900c205), Member::new(0x100000, 0x880e3c25), Member::new(0x100000, 0x7a2248aa), Member::new(0x100000, 0x4b735e45), Member::new(0x100000, 0x273171df), Member::new(0x100000, 0x12829c4c), Member::new(0x100000, 0xc944e03d)],
         sound: Member::new(0x20000, 0x3f84bb9f),
         samples: &[Member::new(0x100000, 0xc1f9c2db), Member::new(0x100000, 0x56254a64), Member::new(0x100000, 0x58113fb1), Member::new(0x100000, 0x4f54c187)],
+        delta: &[],
     },
     Set {
         id: "tophuntrh",
@@ -1182,6 +1299,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0xfa720a4a), Member::new(0x100000, 0xc900c205), Member::new(0x100000, 0x880e3c25), Member::new(0x100000, 0x7a2248aa), Member::new(0x100000, 0x4b735e45), Member::new(0x100000, 0x273171df), Member::new(0x100000, 0x12829c4c), Member::new(0x100000, 0xc944e03d)],
         sound: Member::new(0x20000, 0x3f84bb9f),
         samples: &[Member::new(0x100000, 0xc1f9c2db), Member::new(0x100000, 0x56254a64), Member::new(0x100000, 0x58113fb1), Member::new(0x100000, 0x4f54c187)],
+        delta: &[],
     },
     Set {
         id: "totc",
@@ -1192,6 +1310,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0xcdd6600f), Member::new(0x200000, 0xf362c271)],
         sound: Member::new(0x20000, 0x18b23ace),
         samples: &[Member::new(0x200000, 0x15c7f9e6), Member::new(0x200000, 0x1b264559), Member::new(0x100000, 0x84b62c5d)],
+        delta: &[],
     },
     Set {
         id: "turfmast",
@@ -1202,6 +1321,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x8e7bf41a), Member::new(0x400000, 0x5a65a8ce)],
         sound: Member::new(0x20000, 0x9994ac00),
         samples: &[Member::new(0x200000, 0x00fd48d2), Member::new(0x200000, 0x082acb31), Member::new(0x200000, 0x7abca053), Member::new(0x200000, 0x6c7b4902)],
+        delta: &[],
     },
     Set {
         id: "twinspri",
@@ -1212,6 +1332,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0xf7da64ab), Member::new(0x400000, 0x4c09bbfb), Member::new(0x100000, 0xc59e4129), Member::new(0x100000, 0xb5532e53)],
         sound: Member::new(0x20000, 0x364d6f96),
         samples: &[Member::new(0x400000, 0xff57f088), Member::new(0x200000, 0x7ad26599)],
+        delta: &[],
     },
     Set {
         id: "twsoc96",
@@ -1222,6 +1343,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x2611bc2a), Member::new(0x400000, 0x6b0d6827), Member::new(0x100000, 0x750ddc0c), Member::new(0x100000, 0x7a6e7d82)],
         sound: Member::new(0x20000, 0xcb82bc5d),
         samples: &[Member::new(0x200000, 0x97bf1986), Member::new(0x200000, 0xb7eb05df)],
+        delta: &[],
     },
     Set {
         id: "wakuwak7",
@@ -1232,6 +1354,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0xee4fea54), Member::new(0x400000, 0x0c549e2d), Member::new(0x400000, 0xaf0897c0), Member::new(0x400000, 0x4c66527a), Member::new(0x400000, 0x8ecea2b5), Member::new(0x400000, 0x0eb11a6d)],
         sound: Member::new(0x20000, 0x0634bba6),
         samples: &[Member::new(0x400000, 0x6195c6b4), Member::new(0x400000, 0x6159c5fe)],
+        delta: &[],
     },
     Set {
         id: "wh2",
@@ -1242,6 +1365,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x21c6bb91), Member::new(0x200000, 0xa3999925), Member::new(0x200000, 0xb725a219), Member::new(0x200000, 0x8d96425e), Member::new(0x200000, 0xb20354af), Member::new(0x200000, 0xb13d1de3)],
         sound: Member::new(0x20000, 0x8fa3bc77),
         samples: &[Member::new(0x200000, 0x8877e301), Member::new(0x200000, 0xc1317ff4)],
+        delta: &[],
     },
     Set {
         id: "wh2h",
@@ -1252,6 +1376,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x21c6bb91), Member::new(0x200000, 0xa3999925), Member::new(0x200000, 0xb725a219), Member::new(0x200000, 0x8d96425e), Member::new(0x200000, 0xb20354af), Member::new(0x200000, 0xb13d1de3)],
         sound: Member::new(0x20000, 0x8fa3bc77),
         samples: &[Member::new(0x200000, 0x8877e301), Member::new(0x200000, 0xc1317ff4)],
+        delta: &[],
     },
     Set {
         id: "wh2j",
@@ -1262,6 +1387,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x2ec87cea), Member::new(0x200000, 0x526b81ab), Member::new(0x200000, 0x436d1b31), Member::new(0x200000, 0xf9c8dd26), Member::new(0x200000, 0x8e34a9f4), Member::new(0x200000, 0xa43e4766), Member::new(0x200000, 0x59d97215), Member::new(0x200000, 0xfc092367)],
         sound: Member::new(0x20000, 0xd2eec9d3),
         samples: &[Member::new(0x200000, 0xaa277109), Member::new(0x200000, 0xb6527edd)],
+        delta: &[],
     },
     Set {
         id: "wh2ja",
@@ -1272,6 +1398,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0x771a6365), Member::new(0x400000, 0xe7863a05), Member::new(0x400000, 0x64594ed4), Member::new(0x400000, 0x6e385398)],
         sound: Member::new(0x20000, 0xd2eec9d3),
         samples: &[Member::new(0x200000, 0xaa277109), Member::new(0x200000, 0xb6527edd)],
+        delta: &[],
     },
     Set {
         id: "whp",
@@ -1282,6 +1409,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x400000, 0xcd30ed9b), Member::new(0x400000, 0x10eed5ee), Member::new(0x200000, 0x436d1b31), Member::new(0x200000, 0xf9c8dd26), Member::new(0x200000, 0x8e34a9f4), Member::new(0x200000, 0xa43e4766), Member::new(0x200000, 0x59d97215), Member::new(0x200000, 0xfc092367)],
         sound: Member::new(0x20000, 0x28065668),
         samples: &[Member::new(0x200000, 0x30cf2709), Member::new(0x200000, 0xb6527edd), Member::new(0x200000, 0x1908a7ce)],
+        delta: &[],
     },
     Set {
         id: "wjammers",
@@ -1292,6 +1420,7 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x100000, 0xc7650204), Member::new(0x100000, 0xd9f3e71d), Member::new(0x100000, 0x40986386), Member::new(0x100000, 0x715e15ff)],
         sound: Member::new(0x20000, 0x52c23cfc),
         samples: &[Member::new(0x100000, 0xce8b3698), Member::new(0x100000, 0x659f9b96), Member::new(0x100000, 0x39f73061), Member::new(0x100000, 0x5dee7963)],
+        delta: &[],
     },
     Set {
         id: "zedblade",
@@ -1302,5 +1431,6 @@ pub(super) const SETS: &[Set] = &[
         sprites: &[Member::new(0x200000, 0x4d9cb038), Member::new(0x200000, 0x09233884), Member::new(0x200000, 0xd06431e3), Member::new(0x200000, 0x4b1c089b)],
         sound: Member::new(0x20000, 0x7b5f3d0a),
         samples: &[Member::new(0x200000, 0x1a21d90c), Member::new(0x200000, 0xb61686c3), Member::new(0x100000, 0xb90658fa)],
+        delta: &[],
     },
 ];

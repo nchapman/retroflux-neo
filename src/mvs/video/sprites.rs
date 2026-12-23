@@ -8,6 +8,33 @@
 
 use std::ops::Range;
 
+pub(super) const BANKS: usize = 381;
+
+// NeoSpriteCalcLimit finds one exclusive upper bound for the entire frame.
+// Even offscreen columns count; only vertical coverage matters here.
+pub(super) fn bank_limit(vram: &[u16]) -> usize {
+    let mut end = 0;
+    let mut y = 0;
+    let mut height = 0;
+    for line in 0..240 {
+        let mut count = 0;
+        for (bank, &control) in vram[0x8200..0x8200 + BANKS].iter().enumerate() {
+            if control & 64 == 0 {
+                y = (512 - (control >> 7)) & 511;
+                height = (control & 63) * 16;
+            }
+            if (line + 512 - y) & 511 < height {
+                end = end.max(bank + 1);
+                count += 1;
+                if count == 96 {
+                    break;
+                }
+            }
+        }
+    }
+    end
+}
+
 // Each step adds one source column; the selected columns stay in screen order.
 const X_ORDER: [usize; 16] = [8, 4, 12, 2, 14, 6, 10, 0, 9, 3, 15, 7, 13, 1, 11, 5];
 
@@ -82,18 +109,18 @@ impl Sprites {
     pub(in crate::mvs) fn draw(
         &self,
         target: &mut [u32],
-        width: usize,
+        banks: usize,
         lines: Range<usize>,
         vram: &[u16],
         animation: u16,
         palette: &[u32],
     ) {
-        assert!(matches!(width, 304 | 320) && target.len() >= width * 224);
+        let width = target.len() / 224;
+        assert!(matches!(width, 304 | 320) && target.len() == width * 224);
         assert!(vram.len() >= 65536 && palette.len() >= 4096);
         assert!(lines.start >= 16 && lines.end <= 240);
         let mut strip = Strip::default();
-        // None of the supported parents enable the optional 96-bank scanline limit.
-        for bank in 0..381 {
+        for bank in 0..banks {
             strip.advance(vram, bank, width);
             if strip.size == 0 || strip.x + strip.pixels as i32 <= 0 || strip.x >= width as i32 {
                 continue;
@@ -213,6 +240,24 @@ mod tests {
     }
 
     #[test]
+    fn cutoff_uses_the_highest_qualifying_bank_even_on_hidden_or_wrapped_rows() {
+        let mut vram = vec![0; 65536];
+        assert_eq!(bank_limit(&vram), 0);
+        // At y=16 the first 96 consume the line. At y=0 the last
+        // wrapped strip qualifies, raising the cutoff for *all* lines.
+        for i in 0..96 {
+            bank(&mut vram, i, 0, 16, 1, 0);
+        }
+        bank(&mut vram, 180, 0, 16, 1, 0);
+        bank(&mut vram, 380, 0, 240, 1, 0);
+        assert_eq!(bank_limit(&vram), 96);
+        bank(&mut vram, 200, 0, 497, 1, 0);
+        assert_eq!(bank_limit(&vram), 201);
+        bank(&mut vram, 380, 0, 239, 1, 0);
+        assert_eq!(bank_limit(&vram), 381);
+    }
+
+    #[test]
     fn entering_full_wrap_before_the_last_two_copies_skips_the_half() {
         let sprites = Sprites::new(vec![vec![0xff; 64]; 2]);
         let mut vram = vec![0; 65536];
@@ -220,9 +265,9 @@ mod tests {
         // trailing copy at height 64. A fresh slice at line 17 can enter.
         bank(&mut vram, 0, 0, 145, 33, 63);
         let mut target = vec![0; 320 * 224];
-        sprites.draw(&mut target, 320, 16..18, &vram, 0, &palette());
+        sprites.draw(&mut target, BANKS, 16..18, &vram, 0, &palette());
         assert_eq!(target[320], 0);
-        sprites.draw(&mut target, 320, 17..18, &vram, 0, &palette());
+        sprites.draw(&mut target, BANKS, 17..18, &vram, 0, &palette());
         assert_eq!(target[320], 0x800f);
     }
 
@@ -241,13 +286,13 @@ mod tests {
         vram[1] = 0x1200;
         vram[65] = 0xff03;
         let mut target = vec![42; 304 * 224];
-        sprites.draw(&mut target, 304, 16..31, &vram, 0, &palette());
+        sprites.draw(&mut target, BANKS, 16..31, &vram, 0, &palette());
         assert_eq!(
             &target[..9],
             &[0x8121, 0x8122, 0x8124, 0x8128, 42, 42, 42, 42, 0x8124]
         );
         assert!(target[9..].iter().all(|&pixel| pixel == 42));
-        sprites.draw(&mut target, 304, 31..32, &vram, 0, &palette());
+        sprites.draw(&mut target, BANKS, 31..32, &vram, 0, &palette());
         assert_eq!(
             &target[15 * 304 + 20..15 * 304 + 24],
             &[0x8ff8, 0x8ff4, 0x8ff2, 0x8ff1]
@@ -266,7 +311,7 @@ mod tests {
             vram[i * 64] = tile;
         }
         let mut target = vec![0; 320 * 224];
-        sprites.draw(&mut target, 320, 16..17, &vram, 0, &palette());
+        sprites.draw(&mut target, BANKS, 16..17, &vram, 0, &palette());
         assert_eq!(&target[..5], &[0x800c, 0, 0, 0, 0x800c]);
     }
 
@@ -288,7 +333,7 @@ mod tests {
         vram[378 * 64 + 1] = 0x14;
         vram[0x8400 + 378] = 256;
         let mut target = vec![0; 320 * 224];
-        sprites.draw(&mut target, 320, 16..17, &vram, 14, &palette());
+        sprites.draw(&mut target, BANKS, 16..17, &vram, 14, &palette());
         assert_eq!(&target[..3], &[0x8014, 0x8004, 0x8001]);
     }
 
@@ -304,7 +349,7 @@ mod tests {
         vram[64 + 2 * 8 + 1] = 0x0100;
         bank(&mut vram, 2, 319, 16, 1, 0xf00);
         let mut target = vec![0; 320 * 224];
-        sprites.draw(&mut target, 320, 16..240, &vram, 0, &palette());
+        sprites.draw(&mut target, BANKS, 16..240, &vram, 0, &palette());
         assert_eq!(&target[..5], &[0x8001, 0x8001, 0x8011, 0x8011, 0]);
         assert_eq!(target[319], 0x8001);
         assert!(target[320..].iter().all(|&pixel| pixel == 0));
@@ -346,7 +391,7 @@ mod tests {
         bank(&mut vram, 1, 1, 496, 3, 255);
         vram[64 + 5] = 0x0300;
         let mut target = vec![0; 320 * 224];
-        sprites.draw(&mut target, 320, 16..33, &vram, 0, &palette());
+        sprites.draw(&mut target, BANKS, 16..33, &vram, 0, &palette());
         for row in target.chunks(320).take(16) {
             assert_eq!(&row[..2], &[0x802f, 0x803f]);
         }

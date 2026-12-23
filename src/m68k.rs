@@ -52,6 +52,11 @@ pub(crate) trait Bus {
         high << 16 | u32::from(self.fetch16(at, (addr + 2) & ADDRESS))
     }
 
+    // Memory-mapped timer writes can shorten the current SekRun.
+    fn adjusted_end(&self, end: u64) -> u64 {
+        end
+    }
+
     fn irq(&self) -> u8;
     fn acknowledge(&mut self, level: u8);
 }
@@ -168,15 +173,15 @@ impl M68k {
 
     /// One m68k_execute(1) boundary. A pending interrupt consumes 44 cycles,
     /// but the do-while dispatcher still retires the first handler opcode.
+    #[cfg(test)]
     pub(crate) fn step(&mut self, bus: &mut impl Bus) {
-        self.step_in_slice(bus, self.ticks + 1);
+        self.run_slice(bus, self.ticks + 1);
     }
 
-    /// Retire one dispatch, allowing idle instructions to consume the rest
-    /// of this board's slice. No bus event may be scheduled before `end`.
-    pub(crate) fn step_in_slice(&mut self, bus: &mut impl Bus, end: u64) {
-        let start = self.ticks;
-        debug_assert!(end > start);
+    /// Sample the IRQ line once per execute call (and on explicit SR loads).
+    /// An interrupt at entry still retires the first handler instruction.
+    pub(crate) fn run_slice(&mut self, bus: &mut impl Bus, mut end: u64) {
+        debug_assert!(end > self.ticks);
         self.check_irq(bus);
         if self.stopped {
             #[cfg(feature = "diagnostics")]
@@ -187,10 +192,17 @@ impl M68k {
         // The shared table has one zero-cost transfer. Don't resample IRQs
         // between it and the next opcode. Return a stall to the board if a
         // whole pass through the address space fails to consume any time.
-        let first = self.pc & ADDRESS;
+        let mut first = self.pc & ADDRESS;
         loop {
+            let before = self.ticks;
             self.dispatch(bus, end);
-            if self.ticks != start || self.pc & ADDRESS == first {
+            end = bus.adjusted_end(end);
+            if self.ticks >= end {
+                return;
+            }
+            if self.ticks != before {
+                first = self.pc & ADDRESS;
+            } else if self.pc & ADDRESS == first {
                 return;
             }
         }

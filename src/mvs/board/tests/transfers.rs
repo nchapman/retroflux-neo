@@ -1,0 +1,56 @@
+use super::*;
+
+#[test]
+fn direct_long_reads_follow_the_starting_rom_even_across_pages() {
+    let mut bus = MainBus::new(banked());
+    assert_eq!(bus.read32(0, 0x0ffffe), 0x7777_6666);
+    assert_eq!(bus.fetch32(0, 0x2ffffe), 0x6666_aaaa);
+    assert_eq!(bus.program.read_word(0xc20000), Some(0));
+    assert_eq!(bus.program.read_word(0xc80000), None);
+    bus.program.bios[0x400] = 0xfe;
+    assert_eq!(bus.read32(0, 0x3fe), 0x7777_0000);
+    assert_eq!(bus.read32(0, 0xc003fe), 0);
+    bus.write8(0, 0x3a0013, 0);
+    assert_eq!(bus.fetch32(0, 0x3fe), 0x7777_7777);
+    assert_eq!(bus.read32(0, 0xc003fe), 0xfe);
+}
+
+#[test]
+fn work_ram_long_spills_into_sound_ram_instead_of_wrapping() {
+    let mut bus = main_bus();
+    bus.write32(0, 0x10fffe, 0x1234_abcd);
+    assert_eq!(bus.read16(0, 0x100000), 0);
+    assert_eq!(bus.read32(0, 0x1ffffe), 0x1234_abcd);
+    assert_eq!(bus.fetch32(0, 0x10fffe), 0x1234_abcd);
+}
+
+#[test]
+fn both_halves_of_a_bank_long_use_the_bank_handler() {
+    let mut bus = MainBus::new(banked());
+    bus.write32(80, 0x2ffffe, 1);
+    assert_eq!(bus.read16(80, 0x200000), 0xaaaa);
+    assert_eq!(bus.kick, None);
+}
+
+#[test]
+fn sram_words_use_raw_offsets_while_reads_are_direct_mappings() {
+    let mut bus = main_bus();
+    bus.write16(0, 0xd00001, 0xabcd);
+    assert_eq!(bus.backup[..4], [0; 4]);
+    bus.write8(0, 0x3a001d, 0);
+    bus.write16(0, 0xd00001, 0xabcd);
+    assert_eq!(bus.backup[..4], [0, 0xcd, 0xab, 0]);
+    bus.write32(0, 0xdffffe, 0x1234_5678);
+    assert_eq!(bus.read16(0, 0xd00000), 0x5678);
+    assert_eq!(bus.read32(0, 0xd0fffe), 0x1234_0000);
+}
+
+#[test]
+fn word_handlers_keep_their_lane_and_region_at_the_last_address() {
+    let mut bus = main_bus();
+    bus.write16(0, 0x400001, 0x1234);
+    assert_eq!(bus.read16(0, 0x400000), 0x1234);
+    bus.write32(0, 0x7ffffe, 0xabcd_5678);
+    assert_eq!(bus.read16(0, 0x400000), 0x5678);
+    assert_eq!(bus.read32(0, 0xbffffe), u32::MAX);
+}

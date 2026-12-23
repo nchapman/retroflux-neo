@@ -69,6 +69,8 @@ pub(super) struct Cabinet {
     second: bool,
     // Only the low 16 bits can affect subsequent high-byte reads.
     position: [u16; 2],
+    // NeoFrame latches the high bytes before testing the watchdog.
+    sampled: [u8; 2],
 }
 
 impl Cabinet {
@@ -79,6 +81,12 @@ impl Cabinet {
         };
     }
 
+    pub fn watchdog_reset(&mut self) {
+        let sampled = self.sampled;
+        self.reset();
+        self.sampled = sampled;
+    }
+
     pub fn sample(&mut self, input: &Inputs) {
         for (position, delta) in self.position.iter_mut().zip(input.axes) {
             *position = match self.panel {
@@ -87,6 +95,7 @@ impl Cabinet {
                 _ => return,
             };
         }
+        self.sampled = self.position.map(|p| (p >> 8) as u8);
     }
 
     pub fn write(&mut self, port: u8, value: u8) {
@@ -106,10 +115,8 @@ impl Cabinet {
         let primary = input.players[port];
         let extra = input.extra_players[port];
         let active = match self.panel {
-            Panel::Paddle if selector == 0 => (self.position[port] >> 8) as u8,
-            Panel::Trackball if port == 0 && selector < 2 => {
-                (self.position[selector as usize] >> 8) as u8
-            }
+            Panel::Paddle if selector == 0 => self.sampled[port],
+            Panel::Trackball if port == 0 && selector < 2 => self.sampled[selector as usize],
             Panel::Trackball if port == 0 => {
                 let [x, y] = input.axes;
                 u8::from(y < -40)
@@ -209,6 +216,7 @@ impl Cabinet {
             select,
             second,
             position,
+            sampled: position.map(|p| (p >> 8) as u8),
         })
     }
 }

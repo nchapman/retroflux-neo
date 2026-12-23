@@ -25,6 +25,7 @@ fn boot_with_program(mut bus: ProgramBus, words: &[u16]) -> Boot {
 }
 
 mod panels;
+mod transfers;
 
 #[test]
 fn service_coin_and_auxiliary_switches_reach_the_active_low_input_port() {
@@ -113,6 +114,34 @@ fn reject_a_cold_checkpoint_with_phantom_processor_carry() {
             .restore(Reader::new(&bytes), bytes.len(), false)
             .is_err()
     );
+}
+
+#[test]
+fn dedicated_delta_samples_reach_the_board_mixer() {
+    fn play(delta: Option<Vec<u8>>) -> Vec<[i16; 2]> {
+        let mut program = ProgramBus::self_test();
+        program.samples = vec![0x77; 512];
+        program.delta = delta;
+        program.sound.clear();
+        for (reg, data) in [
+            (0x11, 0x40),
+            (0x12, 1),
+            (0x14, 1),
+            (0x1a, 0x40),
+            (0x1b, 255),
+            (0x10, 0x80),
+        ] {
+            program
+                .sound
+                .extend([0x3e, reg, 0xd3, 4, 0x3e, data, 0xd3, 5]);
+        }
+        program.sound.push(0x76);
+        let mut boot = Boot::verification(program);
+        boot.advance(Inputs::default()).unwrap();
+        boot.audio().to_vec()
+    }
+    assert!(play(None).iter().any(|&[_, r]| r > 0));
+    assert!(play(Some(vec![0xff; 512])).iter().any(|&[_, r]| r < 0));
 }
 
 #[test]
@@ -212,6 +241,16 @@ fn cold_boot_drives_native_width_and_the_palette_backdrop() {
 }
 
 #[test]
+fn ignored_video_byte_still_requests_a_line_slice() {
+    let mut bus = main_bus();
+    bus.video.line_by_line = true;
+    bus.video.begin();
+    bus.write8(40 * LINE, 0x3c0003, 0xab);
+    assert!(bus.video.poll(41 * LINE));
+    assert_eq!(bus.read16(41 * LINE, 0x3c0002), 0);
+}
+
+#[test]
 fn video_ports_wrap_within_bank_and_only_smear_the_even_byte() {
     let mut bus = main_bus();
     bus.write16(0, 0x3c0000, 0x8000);
@@ -279,6 +318,28 @@ fn watchdog_restart_retains_work_and_backup_ram_and_runs_one_interval() {
     assert!(boot.bus.watchdog < FRAME + 16);
     boot.reset();
     assert_eq!(&boot.system_ram()[..2], &[0, 0]);
+}
+
+#[test]
+fn idle_branch_consumes_the_remaining_sek_budget_before_charging_its_cycles() {
+    let mut boot = program(&[0x60fe]);
+    boot.run_to(16 * LINE).unwrap();
+    assert_eq!(boot.cpu.ticks, 16 * LINE + 10);
+}
+
+#[test]
+fn relative_timer_shortens_an_active_run_before_the_idle_loop() {
+    let mut boot = program(&[
+        0x33fc, 0x30, 0x003c, 6, // enable relative scanline interrupt
+        0x33fc, 32, 0x003c, 10, // due at 20 + (32 + 8) * 2
+        0x60fe,
+    ]);
+    boot.run_to(105).unwrap();
+    assert_eq!(boot.cpu.ticks, 110);
+    // The instruction overshot the timer; poll only on the next run.
+    assert_eq!(boot.bus.irq(), 0);
+    boot.run_to(200).unwrap();
+    assert_eq!(boot.bus.irq(), 2);
 }
 
 #[test]

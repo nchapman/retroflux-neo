@@ -1,7 +1,7 @@
 # Inside the Neo Geo MVS machine
 
 Subsystem comparisons: [68000](m68k-parity.md), [Z80](z80-parity.md),
-[display](mvs-video.md), [audio](mvs-audio.md) and
+[display](mvs-video.md), [audio](mvs-audio.md), [calendar](mvs-calendar.md) and
 [cabinet and storage](mvs-cabinet.md).
 
 The [SDK adapter](../src/adapter.rs) owns host callbacks. It
@@ -27,10 +27,12 @@ At normal speed a frame lasts **264 lines × 768 main cycles**: 202,752
 cycles at 12 MHz for the 68000 and 67,584 at 4 MHz for the Z80. Use
 integer guest clocks, not the rounded frontend refresh rate.
 
-1. `Boot::advance` checks watchdog expiry and latches cabinet input.
+1. `Boot::advance` latches cabinet input before testing watchdog expiry.
+   A watchdog reset clears encoder accumulators but retains this sample.
 2. Run the 68000 to the line-16 and line-40 boundaries for video line zero
-   and visible drawing, then to the end of the interval. Poll raster events
-   at instruction boundaries. Preserve excess cycles across deadlines.
+   and visible drawing, then to the end of the interval. Stop at raster deadlines
+   and, for line-rendered displays, each visible scanline. A register write
+   can shorten a run. Preserve instruction overshoot across deadlines.
 3. Finish the [display](../src/mvs/video.rs), account for watchdog kicks,
    advance the frame origin and signal vblank.
 4. Finish [sound](../src/mvs/sound.rs) and advance the [calendar](../src/mvs/calendar.rs).

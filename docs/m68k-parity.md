@@ -79,7 +79,7 @@ use `Bus::read32/write32`, including exception vectors and stacked PC. The
 explicit low-word-first MOVE.L and MOVEM.L predecrement stores remain two
 word calls as in `m68k_in.c`, despite generic PD simulation being off.
 
-## IRQ timing and remaining board work
+## IRQ timing and board transfers
 
 - `NeoIRQUpdate` and the frame loop drive held ACK levels (cartridge vblank 1,
   raster 2). Sek acknowledge autovectors and does **not** clear ACK. Software
@@ -92,16 +92,24 @@ word calls as in `m68k_in.c`, despite generic PD simulation being off.
   checks entry + immediate reentry + RTE = 108 cycles. Level 7 edge tests are
   generic CPU coverage, not evidence of an MVS level 7 source.
 - `m68k_execute` checks IRQ at **call entry** and SR loads, not on every loop
-  iteration. A sequence of Rust `step` calls models repeated one-cycle calls,
-  not one long Sek run. A software acknowledge exposing another line mid-run
-  may therefore be sampled early. `step_in_slice` supplies the positive
-  remaining budget for STOP and self-loop BRA/JMP but still polls on entry.
-  Board scheduling must bound slices by video events, account for `SekRunAdjust`
-  on timer writes and carry overshoot. Do not skip a deadline or infer full
-  slice parity from the one-cycle sweep.
-- `MainBus` can keep the defaults for shared maps and split words. Distinct
-  cartridge read overlays need fetch overrides; handler boundaries, contiguous
-  direct mappings across mirrors and odd accesses need board-specific checks
-  against Sek's byte fallbacks. The CPU cannot infer map ownership. No new
-  protection devices, full-board restore, performance or gameplay replay
-  claims follow from these processor checks.
+  iteration. `run_slice` does the same. STOP and idle BRA/JMP consume the
+  remaining budget before their base cost. `Boot::run_to` bounds each call
+  by the next segment or timer, including masked deadlines. Enabling a
+  pending timer or writing a relative reload subtracts the difference
+  between segment and deadline from the current budget (`SekRunAdjust`).
+  An exhausted budget returns after the current instruction.
+- The proposed CLR.B encoding `42fa` has reserved size bits. Both it and
+  actual PC-relative CLR destinations (`423a`, `427b`) take vector 4 in
+  34 cycles before operand dispatch. MOVE destinations are validated by
+  the high ten bits (`GROUP[op >> 6]`), not the low source column. The
+  extension-fetch boundary test also checks `35c0` and `37c0`.
+- `m68000_intf.cpp` (ReadLong, FetchLong, WriteLong) selects one mapping
+  for an even long. `MainBus` follows contiguous physical bytes across the
+  P-ROM window, two vector copies, BIOS padding, palette, work RAM and
+  backup RAM. See `neo_run.cpp` RAMIndex, ROMIndex, MapVectorTable and
+  NeoMapActiveCartridge. The Z80 RAM immediately follows work RAM. Handler
+  writes keep the original bank, palette, video, SRAM or card device.
+  SRAM word writes use raw offsets; palette words drop address bit zero.
+  Predecrement stores still issue two separate words in reverse order.
+  Generated transfer tests live in `src/mvs/board/tests/transfers.rs`.
+  These checks do not establish behavior for nonstandard cartridge maps.

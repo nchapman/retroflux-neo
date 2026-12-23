@@ -18,6 +18,7 @@ pub(crate) struct Set {
     pub sprites: &'static [Member],
     // Includes the unused Power Spikes II chips on pbobblen.
     pub samples: &'static [Member],
+    pub delta: &'static [Member],
 }
 
 mod sets;
@@ -34,6 +35,7 @@ impl Set {
             .iter()
             .chain(self.sprites)
             .chain(self.samples)
+            .chain(self.delta)
             .copied()
             .chain([self.fixed, self.sound])
     }
@@ -43,8 +45,7 @@ impl Set {
 // program sockets differ. Match the complete self-contained archive.
 pub(crate) fn identify(members: &[Member]) -> Result<&'static Set, String> {
     let mut candidates = SETS.iter().filter(|set| {
-        members.len() == set.program.len() + set.sprites.len() + set.samples.len() + 2
-            && set.sockets().all(|m| members.contains(&m))
+        members.len() == set.sockets().count() && set.sockets().all(|m| members.contains(&m))
     });
     match (candidates.next(), candidates.next()) {
         (Some(set), None) => Ok(set),

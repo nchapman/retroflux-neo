@@ -92,6 +92,7 @@ impl Calendar {
             SECOND * 60,
         ]
         .contains(&rtc.period)
+            || (rtc.pulse == Pulse::HighUntilWrap && !rtc.tp)
             || rtc.phase >= rtc.period
             || rtc.fraction >= SECOND * 60
             || rtc.command > 15
@@ -270,17 +271,16 @@ impl Time {
     }
 
     fn encode(&self) -> u64 {
-        let bcd = |n: u8| ((n / 10) << 4) | (n % 10);
-        u64::from_le_bytes([
-            bcd(self.second),
-            bcd(self.minute),
-            bcd(self.hour),
-            bcd(self.day),
-            (self.month << 4) | self.weekday,
-            bcd(self.year),
-            0,
-            0,
-        ])
+        // Invalid serial digits can produce a ninth bit. The pin ORs fields
+        // into two separate words, so day cannot spill into weekday.
+        let bcd = |n: u8| (u32::from(n / 10) << 4) | u32::from(n % 10);
+        let low = bcd(self.second)
+            | (bcd(self.minute) << 8)
+            | (bcd(self.hour) << 16)
+            | (bcd(self.day) << 24);
+        let high = u32::from((self.month << 4) | self.weekday) | (bcd(self.year) << 8);
+        // The shift path discards any extra year bit before it can be read.
+        u64::from(low) | (u64::from(high & 0xffff) << 32)
     }
 
     fn tick(&mut self) {
@@ -417,6 +417,81 @@ mod tests {
             assert_eq!(rtc.read(HZ) >> 1, 1); // Set still exposes the old LSB.
             assert_eq!(snapshot(&mut rtc, HZ), after);
         }
+    }
+
+    #[test]
+    fn time_read_packs_non_decimal_digits_in_two_words_not_individual_bytes() {
+        let mut rtc = Calendar::verification();
+        command(&mut rtc, 0, 1);
+        send(&mut rtc, 0, 0xfa64_fafa_fafa, 48);
+        command(&mut rtc, 0, 2);
+        // FA decodes to 160. Its packed 0x100 overlaps the next field,
+        // except at the day (32-bit boundary) and year (shifted out).
+        assert_eq!(snapshot(&mut rtc, 0), 0x0064_0101_0100);
+    }
+
+    #[test]
+    fn scan_restores_partial_shift_edge_history_and_pulse_deadline() {
+        let mut rtc = Calendar::verification();
+        command(&mut rtc, 0, 12);
+        command(&mut rtc, 0, 1);
+        let date = 0x2353_1709_2846;
+        send(&mut rtc, 93_749, date, 23);
+        let mut bytes = [0; 32];
+        rtc.save(&mut Writer::new(&mut bytes)).unwrap();
+        let mut restored = Calendar::load(&mut Reader::new(&bytes), 93_749).unwrap();
+        for chip in [&mut rtc, &mut restored] {
+            chip.write(93_749, CLK); // already high, not another bit
+            assert_eq!(chip.read(93_749) & 1, 1);
+            assert_eq!(chip.read(187_500) & 1, 0);
+            send(chip, 187_500, date >> 23, 25);
+            command(chip, 187_500, 2);
+            assert_eq!(snapshot(chip, HZ), date + 1);
+        }
+        bytes[22] = 0; // TP cannot be low while forced high until wrap.
+        assert!(Calendar::load(&mut Reader::new(&bytes), 93_749).is_err());
+    }
+
+    #[test]
+    fn host_and_watchdog_resets_preserve_the_interval_on_the_main_bus() {
+        use crate::mvs::{Boot, Inputs, ProgramBus};
+
+        let mut program = ProgramBus::self_test();
+        let mut words: Vec<u16> = vec![
+            0x13f9, 0x0033, 0xffff, 0x0010, 1, // MOVE.B mirrored coin/RTC port,RAM+1
+        ];
+        // Select a one-second interval and force TP high until wrap. Use
+        // both aliases and widths; the first read after reset must see TP.
+        for code in [8, 12] {
+            for bit in 0..4 {
+                let data = (code >> bit) & 1;
+                words.extend([0x13fc, data, 0x0038, 0x0051]);
+                words.extend([0x33fc, data | 2, 0x0038, 0xffd0]);
+            }
+            words.extend([0x13fc, 4, 0x0038, 0x0051]);
+        }
+        words.push(0x60fe); // BRA here; no watchdog kicks
+        for (slot, word) in program.bios[0x80..]
+            .as_chunks_mut::<2>()
+            .0
+            .iter_mut()
+            .zip(words)
+        {
+            slot.copy_from_slice(&word.to_le_bytes());
+        }
+        let mut boot = Boot::verification(program);
+        boot.advance(Inputs::default()).unwrap();
+        assert_eq!(boot.system_ram()[0] & 0xc0, 0);
+        boot.reset();
+        boot.advance(Inputs::default()).unwrap();
+        assert_eq!(boot.system_ram()[0] & 0xc0, 0x40);
+        for _ in 0..10 {
+            if boot.advance(Inputs::default()).unwrap().watchdog_reset {
+                assert_eq!(boot.system_ram()[0] & 0xc0, 0x40);
+                return;
+            }
+        }
+        panic!("expected watchdog reset");
     }
 
     #[test]
