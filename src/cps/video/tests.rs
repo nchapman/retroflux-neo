@@ -49,16 +49,16 @@ fn palette_dma_skips_leading_disabled_pages_but_keeps_interior_gaps() {
     set(&mut v.ram, 0, 0xff00);
     set(&mut v.ram, 0x400, 0xf0f0);
     set(&mut v.ram, 0x800, 0x000f);
-    v.write(Layout::Stf29, 0x71, 0b1010);
-    v.write(Layout::Stf29, 0x0a, 0x90);
+    v.write(Chip::B11, 0x71, 0b1010);
+    v.write(Chip::B11, 0x0a, 0x90);
     assert_eq!(v.palette[PAGE], 0);
-    v.write(Layout::Stf29, 0x0b, 0x03);
+    v.write(Chip::B11, 0x0b, 0x03);
     assert_eq!(v.palette[PAGE], 0xff0000);
     assert_eq!(v.palette[2 * PAGE], 0);
     assert_eq!(v.palette[3 * PAGE], 0x55);
     v.ram.fill(0);
-    v.write(Layout::Stf29, 0x0a, 0x93);
-    v.write(Layout::Stf29, 0x0b, 0);
+    v.write(Chip::B11, 0x0a, 0x93);
+    v.write(Chip::B11, 0x0b, 0);
     assert_eq!(v.palette[PAGE], 0xff0000);
 }
 
@@ -72,6 +72,43 @@ fn object() -> (Video, ProgramBus) {
     set(&mut v.ram, 0x10002, 16);
     set(&mut v.ram, 0x1000e, 0xff00);
     (v, p)
+}
+
+#[test]
+fn alternate_b_chips_route_dma_layer_enables_and_priority_independently_of_mapping() {
+    // Keep the same S224B tile addresses throughout. Each chip must source
+    // all three strobes from its own ports, including the high B18 range.
+    for (chip, order, enabled, mask, palette) in [
+        (Chip::B02, 0x6c, 2, 0x6a, 0x62),
+        (Chip::B03, 0x70, 32, 0x6e, 0x66),
+        (Chip::B12, 0x6c, 2, 0x6a, 0x62),
+        (Chip::B13, 0x62, 32, 0x64, 0x6c),
+        (Chip::B14, 0x52, 8, 0x54, 0x5c),
+        (Chip::B15, 0x42, 4, 0x44, 0x4c),
+        (Chip::B17, 0x54, 8, 0x52, 0x4a),
+        (Chip::B18, 0xdc, 16, 0xda, 0xd2),
+    ] {
+        let (mut v, mut p) = object();
+        p.wiring = p.wiring.with_chip(chip);
+        set(&mut v.ram, 0x20004, 0xf00f);
+        v.write(chip, palette + 1, 2);
+        v.write(chip, 0x0a, 0x92);
+        v.write(chip, 0x0b, 0);
+        set(&mut v.registers, 2, 0x9000);
+        set(&mut v.ram, tile_offset(8, 2, 8), 0x4400);
+        p.pixels[0x220000] = 2;
+        set(&mut v.registers, order, 0x6c0 | enabled);
+        v.draw(&p, 1);
+        assert_eq!(v.screen[0], 0xff);
+        v.draw(&p, 2);
+        assert_eq!(v.screen[0], 0xff0000);
+        set(&mut v.registers, mask, 1 << 2);
+        v.draw(&p, 3);
+        assert_eq!(v.screen[0], 0xff);
+        set(&mut v.registers, order, 0x6c0);
+        v.draw(&p, 4);
+        assert_eq!(v.screen[0], 0xff0000);
+    }
 }
 
 #[test]
@@ -167,11 +204,11 @@ fn b05_uses_spaced_enable_bits_and_a_separate_palette_strobe_mask() {
     let mut v = Video::default();
     let mut p = graphics();
     p.wiring = SETS[4].wiring;
-    let layout = p.wiring.display;
+    let chip = p.wiring.chip;
     set(&mut v.ram, 0x10002, 0xf0f0);
-    v.write(layout, 0x73, 4);
-    v.write(layout, 0x0a, 0x91);
-    v.write(layout, 0x0b, 0);
+    v.write(chip, 0x73, 4);
+    v.write(chip, 0x0a, 0x91);
+    v.write(chip, 0x0b, 0);
     set(&mut v.registers, 4, 0x9000);
     set(&mut v.ram, tile_offset(4, 1, 16), 0x2400);
     p.pixels[0x240000] = 1;

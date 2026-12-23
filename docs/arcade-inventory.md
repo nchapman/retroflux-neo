@@ -76,16 +76,16 @@ sound, video or peripheral implementations. None implies Rust support.
 
 ## Reconciliation at the current catalog boundary
 
-There are **171 catalogued** drivers (130 MVS, 5 CPS-1, 36 standard Namco
-maze boards), leaving **9,066 missing**. Only five MVS and five CPS-1
-drivers have exact reviewed gameplay replay here. The other **161** lack
+There are **212 catalogued** drivers (130 MVS, 46 CPS-1, 36 standard Namco
+maze boards), leaving **9,025 missing**. Only five MVS and five CPS-1
+drivers have exact reviewed gameplay replay here. The other **202** lack
 that evidence, including every Namco set. The [synthetic Namco trace](reference.md#standard-namco-maze-hardware)
 is a device check. CPS-2 and CPS-3 device diagnostics are not host loaders
 and do not count as catalog coverage.
 
 - `variants` partitions registered **game** IDs by source file, hardware
   expression, player count, input and DIP tables, and the init, exit, frame,
-  redraw and scan callbacks. Of 4,597 groups, 4,588 have no catalog entry.
+  redraw and scan callbacks. Of 4,597 groups, 4,584 have no catalog entry.
   Check each group's `drivers` and `coverage` rather than extrapolating from
   a sibling. These are registration signatures, not proven equivalent boards:
   loaders and callbacks may branch on media, flags or driver identity.
@@ -105,6 +105,25 @@ and do not count as catalog coverage.
   both the Namco WSG and AY8910 headers, but the standard map uses only
   the former. This is a source dependency index, **not** a linked object
   graph, proof of device execution, or a complete runtime dependency audit.
+
+## Standard CPS-1 revisions
+
+`src/cps/catalog.rs` supplies the five baseline layouts. The generated
+`src/cps/variants.rs` adds regional and board revisions with the same
+graphics mappers, standard program loading, supported cabinets and matching
+default DIP settings. Reproduce with the pinned checkout and Rust formatter:
+
+```sh
+python3 -B tools/test_cps1_catalog.py
+python3 -B tools/cps1_catalog.py --source "$FBNEO_REPO" | cmp - src/cps/variants.rs
+```
+
+Matching uses the complete self-contained ZIP, not a shared first program
+lane or the archive name. Only listed optional PLDs may be absent.
+`sf2jla` and `sf2j17` have identical required socket identities, order and
+board wiring at this pin. The loader uses one canonical ID, `sf2j17`; the
+inventory still counts `sf2jla` as missing, not as an independently
+demonstrated driver. None of the added revisions has a reviewed replay.
 
 ## Standard MVS cartridges
 
@@ -131,7 +150,7 @@ is needed to build or run the emulator.
 ## Catalog input contract
 
 By default the tool reads literal `SETS` in `src/catalog/sets.rs` (MVS program's
-first member), `src/cps/catalog.rs` (CPS-1 first high lane, size from
+first member), `src/cps/{catalog,variants}.rs` (CPS-1 first high lane, size from
 `pair`) and `src/pac/sets.rs` (first program socket, size from `small` or
 `large`). These are narrow text adapters, not a Rust evaluator. If syntax
 changes or new boards land, use `--catalog target/catalog.tsv` to **replace

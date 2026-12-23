@@ -16,6 +16,7 @@ pub mod qsound;
 #[cfg(any(test, feature = "diagnostics"))]
 pub mod raster_board;
 mod sound;
+mod variants;
 mod video;
 #[cfg(any(test, feature = "diagnostics"))]
 pub use video::cps2;
@@ -25,7 +26,7 @@ pub(crate) use board::test_board;
 pub use board::{Boot, Boundary, Inputs};
 
 use crate::media::Archive;
-use catalog::{A_BOARD_PLDS, SETS, Set};
+use catalog::{SETS, Set};
 
 /// 68000 vectors and first instruction word sampled at reset.
 #[derive(Debug, PartialEq, Eq)]
@@ -51,31 +52,38 @@ pub struct ProgramBus {
 }
 
 impl ProgramBus {
-    /// Validate a self-contained CPS-1 parent ZIP by size and CRC.
+    /// Validate a self-contained CPS-1 set ZIP by size and CRC.
     /// Keep the programs, samples and decoded tiles resident. Listed PLDs may be omitted.
     ///
     /// # Errors
     /// Rejects unsupported, incomplete, ambiguous, mixed or corrupt archives.
     pub fn load(parent: &[u8]) -> Result<Self, String> {
-        Self::load_from(parent, SETS)
+        Self::load_from(parent, SETS.iter().chain(variants::SETS))
     }
 
-    fn load_from(parent: &[u8], sets: &[Set]) -> Result<Self, String> {
+    fn load_from<'a>(
+        parent: &[u8],
+        sets: impl IntoIterator<Item = &'a Set>,
+    ) -> Result<Self, String> {
         let mut archive = Archive::open(parent).map_err(|e| format!("parent: {e}"))?;
-        Self::select(&mut archive, sets)?.ok_or_else(|| "unsupported CPS-1 parent program".into())
+        Self::select(&mut archive, sets)?
+            .ok_or_else(|| "unsupported or incomplete CPS-1 set".into())
     }
 
     pub(crate) fn try_load(archive: &mut Archive<'_>) -> Result<Option<Self>, String> {
-        Self::select(archive, SETS)
+        Self::select(archive, SETS.iter().chain(variants::SETS))
     }
 
-    fn select(archive: &mut Archive<'_>, sets: &[Set]) -> Result<Option<Self>, String> {
-        let mut candidates = sets.iter().filter(|s| archive.contains(s.lanes[0][0]));
+    fn select<'a>(
+        archive: &mut Archive<'_>,
+        sets: impl IntoIterator<Item = &'a Set>,
+    ) -> Result<Option<Self>, String> {
+        let mut candidates = sets.into_iter().filter(|s| s.matches(archive.members()));
         let Some(set) = candidates.next() else {
             return Ok(None);
         };
         if candidates.next().is_some() {
-            return Err("multiple CPS-1 parent programs".into());
+            return Err("multiple CPS-1 socket layouts".into());
         }
         Self::assemble(archive, set)
             .map(Some)
@@ -83,19 +91,10 @@ impl ProgramBus {
     }
 
     fn assemble(archive: &mut Archive<'_>, set: &Set) -> Result<Self, String> {
-        let mut expected = set.lanes.len() * 2
-            + usize::from(set.tail.is_some())
-            + set.tiles.len()
-            + 1
-            + set.samples.len();
-        for &member in A_BOARD_PLDS.iter().chain(set.optional) {
+        for member in set.optional_members() {
             if archive.contains(member) {
                 archive.read(member)?;
-                expected += 1;
             }
-        }
-        if archive.len() != expected {
-            return Err("unexpected parent member count".into());
         }
         let mut samples = Vec::new();
         for &member in set.samples {

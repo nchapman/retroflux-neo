@@ -8,7 +8,7 @@ pub(super) enum Harness {
     Two,
     TwoFourWay,
     Three,
-    Six,
+    Six(u16),
 }
 
 #[derive(Clone, Copy)]
@@ -17,15 +17,145 @@ pub(super) enum WordOrder {
     Big,
 }
 
+// CPS-B register routing is independent of the graphics address decoder.
+// Offsets are bytes in the 0x800100 register page. Source: SetCpsBId,
+// FBNeo 88e7f4a5 cps_config.cpp, with register usage in cps_draw.cpp.
+#[derive(Clone, Copy)]
+pub(super) struct Chip {
+    pub id_port: u16,
+    pub board_id: u16,
+    pub order: usize,
+    pub priority: [usize; 4],
+    pub palette: usize,
+    pub enable: [u16; 3],
+    pub stars: u16,
+}
+
+impl Chip {
+    pub const B01: Self = Self {
+        id_port: 0x100,
+        board_id: 0,
+        order: 0x66,
+        priority: [0x68, 0x6a, 0x6c, 0x6e],
+        palette: 0x70,
+        enable: [2, 4, 8],
+        stars: 0x30,
+    };
+    pub const B02: Self = Self {
+        id_port: 0x160,
+        board_id: 2,
+        order: 0x6c,
+        priority: [0x6a, 0x68, 0x66, 0x64],
+        palette: 0x62,
+        enable: [2, 4, 8],
+        stars: 0,
+    };
+    pub const B03: Self = Self {
+        id_port: 0x100,
+        board_id: 0,
+        order: 0x70,
+        priority: [0x6e, 0x6c, 0x6a, 0x68],
+        palette: 0x66,
+        enable: [32, 16, 8],
+        stars: 0,
+    };
+    pub const B04: Self = Self {
+        id_port: 0x160,
+        board_id: 4,
+        order: 0x6e,
+        priority: [0x66, 0x70, 0x68, 0x72],
+        palette: 0x6a,
+        enable: [2, 4, 8],
+        stars: 0,
+    };
+    pub const B05: Self = Self {
+        id_port: 0x160,
+        board_id: 5,
+        order: 0x68,
+        priority: [0x6a, 0x6c, 0x6e, 0x70],
+        palette: 0x72,
+        enable: [2, 8, 32],
+        stars: 0x14,
+    };
+    pub const B11: Self = Self {
+        id_port: 0x172,
+        board_id: 0x401,
+        enable: [8, 16, 32],
+        stars: 0,
+        ..Self::B01
+    };
+    pub const B12: Self = Self {
+        board_id: 0x402,
+        ..Self::B02
+    };
+    pub const B13: Self = Self {
+        id_port: 0x16e,
+        board_id: 0x403,
+        order: 0x62,
+        priority: [0x64, 0x66, 0x68, 0x6a],
+        palette: 0x6c,
+        enable: [32, 2, 4],
+        stars: 0,
+    };
+    pub const B14: Self = Self {
+        id_port: 0x15e,
+        board_id: 0x404,
+        order: 0x52,
+        priority: [0x54, 0x56, 0x58, 0x5a],
+        palette: 0x5c,
+        enable: [8, 32, 16],
+        stars: 0,
+    };
+    pub const B15: Self = Self {
+        id_port: 0x14e,
+        board_id: 0x405,
+        order: 0x42,
+        priority: [0x44, 0x46, 0x48, 0x4a],
+        palette: 0x4c,
+        enable: [4, 2, 32],
+        stars: 0,
+    };
+    pub const B17: Self = Self {
+        id_port: 0x148,
+        board_id: 0x407,
+        order: 0x54,
+        priority: [0x52, 0x50, 0x4e, 0x4c],
+        palette: 0x4a,
+        enable: [8, 0x14, 2],
+        stars: 0,
+    };
+    pub const B18: Self = Self {
+        id_port: 0x1d0,
+        board_id: 0x408,
+        order: 0xdc,
+        priority: [0xda, 0xd8, 0xd6, 0xd4],
+        palette: 0xd2,
+        enable: [16, 8, 2],
+        stars: 0,
+    };
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Wiring {
     pub display: Layout,
-    pub id_port: u16,
-    pub board_id: u16,
+    pub chip: Chip,
     pub dip_b: u8,
     pub dip_c: u8,
     pub harness: Harness,
     pub vertical: bool,
+}
+
+impl Wiring {
+    pub const fn with_kick_port(self, port: u16) -> Self {
+        Self {
+            harness: Harness::Six(port),
+            ..self
+        }
+    }
+
+    pub const fn with_chip(self, chip: Chip) -> Self {
+        Self { chip, ..self }
+    }
 }
 
 pub(super) struct Set {
@@ -41,7 +171,42 @@ pub(super) struct Set {
     pub optional: &'static [Member],
 }
 
-const fn pair(high: u32, low: u32) -> [Member; 2] {
+impl Set {
+    pub fn required(&self) -> impl Iterator<Item = Member> + '_ {
+        self.lanes
+            .iter()
+            .flatten()
+            .copied()
+            .chain(self.tail.map(|(member, _)| member))
+            .chain(self.tiles.iter().copied())
+            .chain([self.sound])
+            .chain(self.samples.iter().copied())
+    }
+
+    pub fn optional_members(&self) -> impl Iterator<Item = Member> + '_ {
+        A_BOARD_PLDS.iter().chain(self.optional).copied()
+    }
+
+    // Program chips are frequently shared across regional revisions. Require
+    // every populated socket, allowing omissions only for listed PLDs.
+    pub fn matches(&self, members: &[Member]) -> bool {
+        let required = self.lanes.len() * 2
+            + usize::from(self.tail.is_some())
+            + self.tiles.len()
+            + 1
+            + self.samples.len();
+        members.len() >= required
+            && self.required().all(|m| members.contains(&m))
+            && members.len()
+                == required
+                    + self
+                        .optional_members()
+                        .filter(|m| members.contains(m))
+                        .count()
+    }
+}
+
+pub(super) const fn pair(high: u32, low: u32) -> [Member; 2] {
     [Member::new(0x20000, high), Member::new(0x20000, low)]
 }
 
@@ -59,8 +224,7 @@ pub(super) const SETS: &[Set] = &[
         id: "ffight",
         wiring: Wiring {
             display: Layout::S224B,
-            id_port: 0x160,
-            board_id: 0x0004,
+            chip: Chip::B04,
             dip_b: 0x0b,
             dip_c: 0x60,
             harness: Harness::Three,
@@ -89,11 +253,10 @@ pub(super) const SETS: &[Set] = &[
         id: "sf2",
         wiring: Wiring {
             display: Layout::Stf29,
-            id_port: 0x172,
-            board_id: 0x0401,
+            chip: Chip::B11,
             dip_b: 0x03,
             dip_c: 0x60,
-            harness: Harness::Six,
+            harness: Harness::Six(0x177),
             vertical: false,
         },
         lanes: &[
@@ -133,8 +296,7 @@ pub(super) const SETS: &[Set] = &[
         id: "ghouls",
         wiring: Wiring {
             display: Layout::Dm620,
-            id_port: 0x100,
-            board_id: 0,
+            chip: Chip::B01,
             dip_b: 0,
             dip_c: 0,
             harness: Harness::TwoFourWay,
@@ -176,8 +338,7 @@ pub(super) const SETS: &[Set] = &[
         id: "strider",
         wiring: Wiring {
             display: Layout::St24M1,
-            id_port: 0x100,
-            board_id: 0,
+            chip: Chip::B01,
             dip_b: 0,
             dip_c: 0,
             harness: Harness::Three,
@@ -210,8 +371,7 @@ pub(super) const SETS: &[Set] = &[
         id: "1941",
         wiring: Wiring {
             display: Layout::Yi24B,
-            id_port: 0x160,
-            board_id: 5,
+            chip: Chip::B05,
             dip_b: 0,
             dip_c: 0x60,
             harness: Harness::Two,

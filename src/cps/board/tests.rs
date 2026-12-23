@@ -73,6 +73,46 @@ fn held_vblank_survives_the_reset_mask_and_clears_on_acknowledge() {
 }
 
 #[test]
+fn change_b_chip_without_moving_the_six_button_harness() {
+    use crate::cps::catalog::Chip;
+    let mut bus = machine(1).bus;
+    bus.input.kicks = [2, 4];
+    for (chip, port, id) in [
+        (Chip::B01, 0x100, 0),
+        (Chip::B02, 0x160, 2),
+        (Chip::B03, 0x100, 0),
+        (Chip::B04, 0x160, 4),
+        (Chip::B05, 0x160, 5),
+        (Chip::B11, 0x172, 0x401),
+        (Chip::B12, 0x160, 0x402),
+        (Chip::B13, 0x16e, 0x403),
+        (Chip::B14, 0x15e, 0x404),
+        (Chip::B15, 0x14e, 0x405),
+        (Chip::B17, 0x148, 0x407),
+        (Chip::B18, 0x1d0, 0x408),
+    ] {
+        bus.program.wiring = SETS[1].wiring.with_chip(chip);
+        assert_eq!(bus.read16(0, 0x800000 + port), id);
+        assert_eq!(bus.read16(0, 0x807e00 + port), id);
+        assert_eq!(bus.read8(0, 0x800177), 0xbd);
+        if port != 0x172 {
+            assert_eq!(bus.read16(0, 0x800172), 0xffff);
+        }
+    }
+}
+
+#[test]
+fn alternate_kick_port_moves_both_players_without_driving_the_old_port() {
+    let mut board = machine(1);
+    board.bus.program.wiring = SETS[1].wiring.with_kick_port(0x1fd);
+    assert!(board.kick_harness());
+    board.bus.input.kicks = [5, 3];
+    assert_eq!(board.bus.read16(0, 0x8001fc), 0xffca);
+    assert_eq!(board.bus.read8(0, 0x807ffd), 0xca);
+    assert_eq!(board.bus.read8(0, 0x800177), 0xff);
+}
+
+#[test]
 fn mirrored_ports_select_the_matching_board_and_harness() {
     for (i, id_addr, id, switches, kicks) in
         [(0, 0x160, 4, 0xf4, 0xff), (1, 0x172, 0x401, 0xfc, 0xbd)]

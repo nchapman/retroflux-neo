@@ -1,3 +1,4 @@
+use super::catalog::A_BOARD_PLDS;
 use super::*;
 use crate::media::Member;
 use std::io::{Cursor, Write};
@@ -92,6 +93,32 @@ fn parent_manifests_have_distinct_members_and_fill_the_rom_window() {
 }
 
 #[test]
+fn every_revision_resolves_by_sockets_without_requiring_plds() {
+    let all = || SETS.iter().chain(variants::SETS);
+    for set in all() {
+        let mut sockets: Vec<_> = set.required().collect();
+        sockets.reverse();
+        assert_eq!(
+            set.lanes.len() * 0x40000 + set.tail.map_or(0, |(m, _)| m.size),
+            0x100000
+        );
+        for optional in std::iter::once(None).chain(set.optional_members().map(Some)) {
+            sockets.extend(optional);
+            let ids: Vec<_> = all()
+                .filter(|s| s.matches(&sockets))
+                .map(|s| s.id)
+                .collect();
+            assert_eq!(ids, [set.id]);
+        }
+        for (i, socket) in sockets.iter().enumerate() {
+            assert!(!sockets[..i].contains(socket), "{}", set.id);
+        }
+        sockets.remove(0);
+        assert!(!set.matches(&sockets));
+    }
+}
+
+#[test]
 fn all_parents_fetch_from_rom_in_cpu_byte_order() {
     for (parent, id, word, fourth, last) in [
         (&SETS[0], "ffight", 0x4e71, 0x4e71, 0x4e71),
@@ -172,6 +199,23 @@ fn corrupt_required_and_optional_streams_fail_even_when_the_directory_matches() 
 }
 
 #[test]
+fn shared_first_lane_does_not_hide_the_only_complete_revision() {
+    let sibling = Set {
+        id: "sibling",
+        sound: Member::new(5, 0x63d16616),
+        ..generated(&SETS[1])
+    };
+    let sets = [generated(&SETS[1]), sibling];
+    for (chip, id) in [(b"tiles", "sf2"), (b"bankA", "sibling")] {
+        let bytes = fixture(&sets[0], &[chip]);
+        let bus = ProgramBus::load_from(&bytes, &sets).unwrap();
+        assert_eq!(bus.reset_fetch().unwrap().set, id);
+    }
+    let mixed = fixture(&sets[0], &[b"tiles", b"bankA"]);
+    assert!(ProgramBus::load_from(&mixed, &sets).is_err());
+}
+
+#[test]
 fn two_matching_program_identities_are_ambiguous() {
     let other = Set {
         lanes: &LANES[1..],
@@ -179,7 +223,15 @@ fn two_matching_program_identities_are_ambiguous() {
     };
     let sets = [generated(&SETS[1]), other];
     let bytes = fixture(&sets[0], &[b"tiles"]);
-    let err = ProgramBus::load_from(&bytes, &sets).err().unwrap();
+    // Only the first layout is complete; the other needs a missing tail.
+    assert_eq!(ProgramBus::load_from(&bytes, &sets).unwrap().set, "sf2");
+    let duplicate = Set {
+        id: "duplicate",
+        ..generated(&SETS[1])
+    };
+    let err = ProgramBus::load_from(&bytes, [&sets[0], &duplicate])
+        .err()
+        .unwrap();
     assert!(err.contains("multiple CPS-1"));
 }
 

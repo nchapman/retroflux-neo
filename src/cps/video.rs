@@ -6,7 +6,7 @@ pub mod cps2;
 #[cfg(test)]
 mod tests;
 
-use super::ProgramBus;
+use super::{ProgramBus, catalog::Chip};
 use crate::media::{Archive, Member};
 
 const WIDTH: usize = 384;
@@ -22,41 +22,7 @@ pub(super) enum Layout {
     Yi24B,
 }
 
-struct Controls {
-    order: usize,
-    enable: [u16; 3],
-    priority: [usize; 4],
-    palette: usize,
-}
-
 impl Layout {
-    fn controls(self) -> Controls {
-        match self {
-            Self::S224B => Controls {
-                order: 0x6e,
-                enable: [2, 4, 8],
-                priority: [0x66, 0x70, 0x68, 0x72],
-                palette: 0x6a,
-            },
-            Self::Yi24B => Controls {
-                order: 0x68,
-                enable: [2, 8, 32],
-                priority: [0x6a, 0x6c, 0x6e, 0x70],
-                palette: 0x72,
-            },
-            Self::Stf29 | Self::Dm620 | Self::St24M1 => Controls {
-                order: 0x66,
-                enable: if matches!(self, Self::Stf29) {
-                    [8, 16, 32]
-                } else {
-                    [2, 4, 8]
-                },
-                priority: [0x68, 0x6a, 0x6c, 0x6e],
-                palette: 0x70,
-            },
-        }
-    }
-
     // Convert tile numbers to 128-pixel units before applying the board's
     // bank selects. On STF29 all three scroll planes live in the last bank.
     fn map(self, layer: usize, tile: u16) -> Option<usize> {
@@ -245,7 +211,7 @@ impl Video {
         Ok(video)
     }
 
-    pub fn write(&mut self, layout: Layout, offset: usize, value: u8) {
+    pub fn write(&mut self, chip: Chip, offset: usize, value: u8) {
         self.registers[offset ^ 1] = value;
         if offset != 0x0b {
             return;
@@ -258,7 +224,7 @@ impl Video {
         ) {
             self.palette_dma.copy_from_slice(src);
         }
-        let pages = self.registers[layout.controls().palette] & 63;
+        let pages = self.registers[chip.palette] & 63;
         update_palette(&mut self.palette, &self.palette_dma, pages);
     }
 
@@ -286,12 +252,12 @@ impl Video {
 
     pub fn draw(&mut self, program: &ProgramBus, frame: u64) {
         let layout = program.wiring.display;
-        let controls = layout.controls();
+        let controls = program.wiring.chip;
         let order = word(&self.registers, controls.order);
         let layers: [usize; 4] =
             std::array::from_fn(|slot| usize::from(order >> (6 + 2 * slot) & 3));
         self.screen.fill(self.palette[6 * PAGE - 1]);
-        if order & 0x30 != 0 && !program.stars.is_empty() {
+        if order & controls.stars != 0 && !program.stars.is_empty() {
             self.draw_stars(&program.stars, frame);
         }
         let renderer = Renderer {

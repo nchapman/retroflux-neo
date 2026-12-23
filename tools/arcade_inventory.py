@@ -265,7 +265,13 @@ def catalog_entries(path):
     if path is None:
         for board, file in [('mvs', 'src/catalog/sets.rs'), ('cps1', 'src/cps/catalog.rs'),
                             ('pac', 'src/pac/sets.rs')]:
-            yield from rust_entries((ROOT / file).read_text(encoding='utf-8'), board)
+            source = (ROOT / file).read_text(encoding='utf-8')
+            yield from rust_entries(source, board)
+            if board == 'cps1':
+                # Revisions use the parent's lane constructor and its socket size.
+                helpers, _, _ = source.partition('const SETS:')
+                variants = (ROOT / 'src/cps/variants.rs').read_text(encoding='utf-8')
+                yield from rust_entries(helpers + variants, board)
         return
     for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
         match = re.fullmatch(r'(\S+)\t([1-9][0-9]*)\t([0-9a-fA-F]{8})', line)

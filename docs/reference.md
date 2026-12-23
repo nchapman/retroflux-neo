@@ -235,7 +235,7 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   (Couriersud, BSD-3-Clause) and `resnet.cpp`. No upstream tables or
   resistor library imported. Both pilots enable `fbneo-allow-depth-32`
   (`burner/libretro/retro_common.cpp`, `libretro.cpp`).
-- `src/cps.rs`, `src/cps/`: CPS-1 parent listings and lane placement
+- `src/cps.rs`, `src/cps/`: CPS-1 parent and revision listings and lane placement
   from `capcom/d_cps1.cpp` and `cps_config.cpp`; read/fetch aperture from
   `cps_mem.cpp`, `cps_run.cpp`, `burn/load.cpp` and `cpu/m68000_intf.cpp`.
   The original pair uses `DrvInit`, not the raster path. `CpsInit` in `cps.cpp`
@@ -257,6 +257,10 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   `cps.cpp`, `CpsLoadStars` and the star planes in `cps_draw.cpp`. Followed
   S224B, STF29, DM620, ST24M1 and YI24B in `cps_config.cpp`, the palette
   strobe in `cps_rw.cpp`, `GetPalette` in `cps.h` and `cps_pal.cpp`.
+  `SetCpsBId` configures board ID, layer enables, priority, star and palette
+  ports independently of the graphics mapper. The two six-button harnesses
+  use `Sf2InputList` and `Sf2ueInputList` in `d_cps1.cpp` and active-low
+  reads at offsets `0x177` and `0x1fd` in `cps_rw.cpp`.
   Traced layer and object order through `cps_draw.cpp`, `cps_obj.cpp`,
   `cps_scr.cpp`, `cpsr.cpp`, `cpsrd.cpp`, `cpst.cpp` and `ctv_do.h`.
   Rust uses raw pen indices (15 transparent) and clipped scanline spans

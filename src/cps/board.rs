@@ -130,7 +130,7 @@ impl Boot {
     }
 
     pub(crate) fn kick_harness(&self) -> bool {
-        matches!(self.bus.program.wiring.harness, Harness::Six)
+        matches!(self.bus.program.wiring.harness, Harness::Six(_))
     }
 
     /// CPS-1 driver reset, not another power-on. Keep work RAM, sound
@@ -230,17 +230,19 @@ impl MainBus {
             0 | 1 => {
                 let mask = match wiring.harness {
                     Harness::Two | Harness::TwoFourWay => 0x3f,
-                    Harness::Three | Harness::Six => 0x7f,
+                    Harness::Three | Harness::Six(_) => 0x7f,
                 };
                 !(input.players[(port ^ 1) as usize] & mask)
             }
             0x018 => !(input.buttons & 0x33),
             0x01c => !wiring.dip_b,
             0x01e => !wiring.dip_c,
-            0x177 if matches!(wiring.harness, Harness::Six) => {
+            p if matches!(wiring.harness, Harness::Six(addr) if p == addr) => {
                 !(input.kicks[0] & 7 | (input.kicks[1] & 7) << 4)
             }
-            p if p & !1 == wiring.id_port => wiring.board_id.to_be_bytes()[p as usize & 1],
+            p if p & !1 == wiring.chip.id_port => {
+                wiring.chip.board_id.to_be_bytes()[p as usize & 1]
+            }
             _ => 0xff,
         }
     }
@@ -282,7 +284,7 @@ impl Bus for MainBus {
                 0x189 => self.sound.set_fade(at, value),
                 0x100..=0x1ff => {
                     self.video
-                        .write(self.program.wiring.display, (a & 0xff) as usize, value)
+                        .write(self.program.wiring.chip, (a & 0xff) as usize, value)
                 }
                 _ => {}
             },
