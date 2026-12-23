@@ -128,6 +128,49 @@ fn polling_slices_preserve_partial_iterations_flags_and_prefetch() {
 }
 
 #[test]
+fn displaced_polls_match_individual_steps_for_short_and_word_branches() {
+    for (program, addr, data, fold) in [
+        // TST.B -31(A5); BEQ.S and TST.W -32(A2); BNE.W
+        ([0x4a2d, 0xffe1, 0x67fa, 0], 0x300, 0x8000, true),
+        ([0x4a6a, 0xffe0, 0x6600, 0xfffa], 0x300, 0x8000, true),
+        ([0x4a2d, 0xffe1, 0x6600, 0xfffa], 0x300, 0x0080, true),
+        // A volatile operand or odd word still requires all transfers.
+        ([0x4a2d, 0xffe1, 0x67fa, 0], 0x500, 0, false),
+        ([0x4a6a, 0xffe1, 0x6700, 0xfffa], 0x300, 0, false),
+    ] {
+        for end in 128..=201 {
+            let run = |stable| {
+                let (mut cpu, mut bus) = setup(&program);
+                bus.stable = stable;
+                bus.words(addr, &[data]);
+                cpu.r[13] = addr as u32 + 32;
+                cpu.r[10] = addr as u32 + 32;
+                cpu.run_slice(&mut bus, end);
+                (
+                    (
+                        cpu.ticks,
+                        cpu.pc,
+                        cpu.sr,
+                        cpu.r,
+                        cpu.pref_addr,
+                        cpu.pref_word,
+                    ),
+                    bus.events,
+                )
+            };
+            let (actual, events) = run(true);
+            let (expected, full) = run(false);
+            assert_eq!(actual, expected);
+            if fold && !cfg!(feature = "diagnostics") {
+                assert!(events.len() < full.len());
+            } else {
+                assert_eq!(events, full);
+            }
+        }
+    }
+}
+
+#[test]
 fn indexed_modes_use_extension_pc_and_ignore_scale_bits() {
     // LEA (-3,PC,D2.W),A0; LEA (-1,A0,A1.L),A2. Do not align LEA targets.
     let (mut cpu, mut bus) = setup(&[0x41fb, 0x27fd, 0x45f0, 0x98ff]);

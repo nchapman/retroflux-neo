@@ -235,13 +235,13 @@ impl M68k {
             self.ticks = end;
         }
         self.ticks = self.ticks.wrapping_add(u64::from(base));
-        if op & 0xf080 == 0x6080 && self.pc < pc && end.saturating_sub(self.ticks) >= 64 {
+        if op >> 12 == 6 && self.pc < pc && end.saturating_sub(self.ticks) >= 64 {
             self.fold_poll(bus, pc, op, base, end);
         }
     }
 
-    // At a taken short branch, prove the next iteration is a fixed point:
-    // NOP*; TST.B/W or BTST immediate at an absolute address; Bcc.s.
+    // At a taken branch, prove the next iteration is a fixed point:
+    // NOP*; TST.B/W or BTST immediate; Bcc.S/W. No address updates.
     // Check the actual mapped words (the first iteration may have executed
     // stale prefetch), including speculative fetch beyond the branch.
     fn fold_poll(
@@ -256,8 +256,20 @@ impl M68k {
             || op >> 8 == 0x61
             || branch - self.pc > 32
             || bus.stable_word(branch)? != op
-            || bus.stable_word(branch.checked_add(2)?)? != self.pref_word
         {
+            return None;
+        }
+        let mut next = branch.checked_add(2)?;
+        if op as u8 == 0 {
+            // A taken word branch consumes its extension and prefetches
+            // one word farther. Verify the mapped displacement as well.
+            let displacement = bus.stable_word(next)? as i16;
+            if next.wrapping_add_signed(i32::from(displacement)) != self.pc {
+                return None;
+            }
+            next = next.checked_add(2)?;
+        }
+        if self.pref_addr != next || bus.stable_word(next)? != self.pref_word {
             return None;
         }
         let mut pc = self.pc;
@@ -265,38 +277,43 @@ impl M68k {
         loop {
             let test = bus.stable_word(pc)?;
             cost += u64::from(timing::cycles(test)?);
-            match test {
-                0x4e71 if pc < branch => pc += 2,
-                0x4a39 | 0x4a79 | 0x0839 if branch - pc == if test == 0x0839 { 8 } else { 6 } => {
-                    let addr = (u32::from(bus.stable_word(branch - 4)?) << 16
-                        | u32::from(bus.stable_word(branch - 2)?))
-                        & ADDRESS;
-                    let word = bus.stable_word(addr & !1)?;
-                    let byte = word.to_be_bytes()[addr as usize & 1];
-                    let sr = self.sr;
-                    match test {
-                        0x0839 => self.flag(Z, byte & (1 << (bus.stable_word(pc + 2)? & 7)) == 0),
-                        0x4a39 => {
-                            self.logic(Byte, byte.into());
-                        }
-                        _ if addr & 1 == 0 => {
-                            self.logic(Word, word.into());
-                        }
-                        _ => return None,
-                    }
-                    if self.sr != sr {
-                        self.sr = sr;
-                        return None;
-                    }
-                    // Only whole iterations; dispatch the partial tail normally.
-                    let skipped = (end - self.ticks) / cost * cost;
-                    #[cfg(feature = "profile")]
-                    crate::profile::count(|w| w.folded_cycles += skipped);
-                    self.ticks += skipped;
-                    return Some(());
+            if test == 0x4e71 && pc < branch {
+                pc += 2;
+                continue;
+            }
+            let addr = match (test, branch - pc) {
+                (0x4a39 | 0x4a79, 6) | (0x0839, 8) => {
+                    u32::from(bus.stable_word(branch - 4)?) << 16
+                        | u32::from(bus.stable_word(branch - 2)?)
+                }
+                (0x4a28..=0x4a2f | 0x4a68..=0x4a6f, 4) => {
+                    let base = self.r[8 + usize::from(test & 7)];
+                    base.wrapping_add_signed(i32::from(bus.stable_word(pc + 2)? as i16))
                 }
                 _ => return None,
+            } & ADDRESS;
+            let word = bus.stable_word(addr & !1)?;
+            let byte = word.to_be_bytes()[addr as usize & 1];
+            let sr = self.sr;
+            if test == 0x0839 {
+                self.flag(Z, byte & (1 << (bus.stable_word(pc + 2)? & 7)) == 0);
+            } else if test & 0x40 == 0 {
+                self.logic(Byte, byte.into());
+            } else if addr & 1 == 0 {
+                self.logic(Word, word.into());
+            } else {
+                return None;
             }
+            if self.sr != sr {
+                self.sr = sr;
+                return None;
+            }
+            // Only whole iterations; dispatch the partial tail normally.
+            let skipped = (end - self.ticks) / cost * cost;
+            #[cfg(feature = "profile")]
+            crate::profile::count(|w| w.folded_cycles += skipped);
+            self.ticks += skipped;
+            return Some(());
         }
     }
 

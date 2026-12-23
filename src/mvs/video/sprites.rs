@@ -222,11 +222,12 @@ fn plot_row(
     // The common unshrunk, unclipped row needs neither column lookups
     // nor per-pixel clipping. Reverse nibble order once for a flipped row.
     if columns.len() == 16 && left >= 0 && left as usize + 16 <= dest.len() {
+        // Subtract one per nibble: a previously clear high bit can
+        // become set only on borrow. The first borrow proves a zero pen;
+        // propagation into later nibbles doesn't affect the yes/no test.
+        let mixed = data.wrapping_sub(0x1111_1111_1111_1111) & !data & 0x8888_8888_8888_8888 != 0;
         #[cfg(feature = "profile")]
-        crate::profile::count(|w| {
-            let mixed = (0..16).any(|i| (data >> (4 * i)) & 15 == 0);
-            w.sprite_rows[usize::from(mixed)] += 1;
-        });
+        crate::profile::count(|w| w.sprite_rows[usize::from(mixed)] += 1);
         let dest = &mut dest[left as usize..left as usize + 16];
         let data = if flip {
             let bytes = data.swap_bytes();
@@ -234,6 +235,12 @@ fn plot_row(
         } else {
             data
         };
+        if !mixed {
+            for (x, pixel) in dest.iter_mut().enumerate() {
+                *pixel = colors[((data >> (4 * x)) & 15) as usize];
+            }
+            return;
+        }
         for (x, pixel) in dest.iter_mut().enumerate() {
             let pen = ((data >> (4 * x)) & 15) as usize;
             if pen != 0 {
@@ -416,6 +423,29 @@ mod tests {
             &target[15 * 304 + 20..15 * 304 + 24],
             &[0x8ff8, 0x8ff4, 0x8ff2, 0x8ff1]
         );
+    }
+
+    #[test]
+    fn full_width_rows_match_scalar_pens_for_every_transparency_mask() {
+        let colors = std::array::from_fn(|i| i as u32 + 100);
+        let columns: [usize; 16] = std::array::from_fn(|i| i);
+        for mask in 0..=u16::MAX {
+            let data = columns.iter().fold(0u64, |packed, &i| {
+                let pen = if mask & (1 << i) != 0 { i % 15 + 1 } else { 0 };
+                packed | (pen as u64) << (4 * i)
+            });
+            for flip in [false, true] {
+                let mut line = [77; 18];
+                plot_row(&mut line, 1, data, &columns, flip, &colors);
+                let mut expected = [77; 18];
+                for i in columns {
+                    if mask & (1 << i) != 0 {
+                        expected[if flip { 16 - i } else { i + 1 }] = colors[i % 15 + 1];
+                    }
+                }
+                assert_eq!(line, expected);
+            }
+        }
     }
 
     #[test]

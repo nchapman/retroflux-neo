@@ -2,6 +2,7 @@
 """Capture frozen MVS diagnostics and ask Retroflux Lab for an offline report."""
 
 import argparse
+import hashlib
 from itertools import groupby
 import json
 import os
@@ -208,9 +209,19 @@ def git(*args):
     return subprocess.check_output(['git', *args], cwd=ROOT, text=True).strip()
 
 
+def sources():
+    # Digest equality checks guest behavior, not the implementation. A source
+    # edit during a long timing pass can otherwise mix builds in one report.
+    files = [ROOT / 'Cargo.toml', ROOT / 'Cargo.lock', ROOT / 'examples/mvs_profile.rs']
+    for directory in (ROOT / 'src', ROOT / 'examples/mvs_profile'):
+        files.extend(directory.rglob('*.rs'))
+    return {path: hashlib.sha256(path.read_bytes()).digest() for path in files}
+
+
 def capture(args, tmp):
     config = tomllib.loads((ROOT / 'retroflux.toml').read_text())
     batches = workloads(args, config)
+    initial = sources()
     revision = git('rev-parse', 'HEAD')
     if git('status', '--porcelain'):
         revision += '-dirty'
@@ -246,6 +257,8 @@ def capture(args, tmp):
         result, = current.values()
         result['stacks'] = sample(sampler, compact(batches[0]), args.first, args.frames, args.repeat,
                                   cwd=ROOT)
+    if sources() != initial:
+        raise ValueError('MVS sources changed during capture; repeat with a stable checkout')
     candidate = dict(metadata, revision=revision, cases=list(current.values()))
     base = dict(metadata, revision=commit, cases=list(previous.values())) if args.base else None
     return candidate, base

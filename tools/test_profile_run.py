@@ -197,6 +197,21 @@ class PassTest(DriverTest):
               patch.object(subprocess, 'check_output', output), patch('sys.stderr')):
             return profile.capture(profile.arguments(argv), Path(tmp))
 
+    def test_reject_changed_sources_between_timing_and_counter_builds(self):
+        original = profile.measure
+
+        def edit_during_run(*args):
+            original(*args)
+            source.write_text("changed while collecting timings")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / 'probe.rs'
+            source.write_text("initial")
+            with (patch.object(profile, 'measure', edit_during_run),
+                  patch.object(Path, 'rglob', return_value=[source]),
+                  self.assertRaisesRegex(ValueError, 'sources changed')):
+                self.capture(['--suite', SUITE, '--trials', '1'])
+
     def test_timing_only_paired(self):
         after, before = self.capture(['--base', 'HEAD', '--suite', SUITE, '--timing-only', '--trials', '2'])
         self.assertEqual(self.calls, [(key, 'time') for key in ['target', 'time', 'time', 'target']])
