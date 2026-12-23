@@ -51,6 +51,31 @@ class InventoryTest(unittest.TestCase):
         self.assertEqual((child['disks'], child['samples']), (1, 1))
         self.assertEqual(parent['program_member'], {'size': 32, 'crc': '012345ab'})
 
+    @patch('subprocess.check_output', return_value=b'abc blob 3\none\ndef blob 4\ntwo!\n')
+    def test_batch_reader_leaves_absent_paths_unresolved(self, git):
+        sources = list(tool.driver_sources('checkout', {'b.cpp', None, 'a.cpp'}))
+        self.assertEqual(sources, [('a.cpp', 'one'), ('b.cpp', 'two!')])
+        self.assertNotIn(b'None', git.call_args.kwargs['input'])
+
+    def test_registration_identity_and_dependency_fields(self):
+        text = '''struct BurnDriver Demo = {
+            "parent", NULL, NULL, NULL, "1994", "Title, // not a comment", NULL, "A", "B",
+            NULL, NULL, NULL, NULL, BDF_GAME_WORKING, 2, HARDWARE_A | HARDWARE_B, 0, 0,
+            NULL, RomInfo, RomName, NULL, NULL, NULL, NULL, Input, DIP,
+            Start, Exit, Frame, Draw, Scan, NULL, 256, 320, 240, 4, 3
+        };'''
+        result = tool.inventory(DAT, LABELS, [])
+        other = text.replace('BDF_GAME_WORKING', 'BDF_BOARDROM')
+        tool.attach_sources(result, [('demo/board.cpp', other + text + text)])
+        parent = result['entries'][-1]
+        self.assertEqual(parent['media']['rom'], [{'size': '32', 'crc': '012345ab'}])
+        record = parent['registration']
+        self.assertEqual(record['hardware'], 'HARDWARE_A | HARDWARE_B')
+        self.assertEqual((record['inputs'], record['init'], record['scan']), ('Input', 'Start', 'Scan'))
+        self.assertEqual(result['unresolved_registrations'], ['board', 'child'])
+        with self.assertRaisesRegex(ValueError, 'ambiguous'):
+            tool.attach_sources(result, [('demo/board.cpp', text.replace('Start', 'OtherStart'))])
+
     def test_reject_inconsistent_metadata(self):
         for entries in [[PARENT, PARENT], [('board', 32, 0)], [('unknown', 32, 0)],
                         [('parent', 32, 0)], [('parent', 31, PARENT[2])]]:

@@ -22,7 +22,8 @@ The first inventory command prints counts. `--json` adds the driver rows,
 family totals and provenance. Keep the generated report local. The tool
 checks HEAD against `88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab` and reads
 `dats/FinalBurn Neo (ClrMame Pro XML, Arcade only).dat` and `gamelist.txt`
-from that **commit**, ignoring worktree edits. The DAT alone defines the
+and the referenced `src/burn/drv/` files from that **commit**, ignoring
+worktree edits. The DAT alone defines the
 universe; the all-platform game list only supplies `hardware` by short name.
 Rust inputs come from the current project tree, including uncommitted edits.
 Record its revision and any changes when comparing reports.
@@ -50,6 +51,28 @@ load archives. `sampleof` references sample sets; targets absent from the
 DAT appear in `external_sample_sets`. The pin has 6,841 `romof` and 254
 `sampleof` edges. Counts overlap, not additional drivers. `samples` and
 `disks` count child declarations. Absent edges are `null`.
+
+## Board registrations and dependencies
+
+Each JSON row includes the DAT `video` attributes and ordered `media` lists:
+179,025 ROM declarations (1,402 marked `nodump`), 35 disks and 2,320 sample
+declarations. These are declarations, not unique files or proof of possession.
+`merge`, CRC, size and disk SHA-1 are retained when supplied.
+
+At this pin all 9,269 entries resolve to a `registration` across 665 source
+files. Match literal `BurnDriver` records by source file, short name and
+BIOS flag, using the field order in `src/burn/burnint.h`. For example, the
+`neogeo` BIOS and multi-slot system share a name but only one declares
+`BDF_BOARDROM`. The scanner is not a C++ preprocessor. Identical callback
+records coalesce; conflicting records fail. Check `unresolved_registrations`
+for skipped layouts. Hardware is the literal flags expression (146 distinct
+expressions), not a unique PCB identifier.
+
+Counting distinct `(sourcefile, non-NULL callback)` pairs for games gives
+3,668 init, 797 frame, 714 scan, 1,958 input and 2,815 DIP references. The
+same shared function may appear in several translation units. These are
+entry points for tracing board variants, not a transitive inventory of CPU,
+sound, video or peripheral implementations. None implies Rust support.
 
 ## Catalog input contract
 

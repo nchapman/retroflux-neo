@@ -27,6 +27,64 @@ def upstream(source):
     return tuple(git('cat-file', 'blob', f'{PIN}:{path}') for path in (DAT, 'gamelist.txt'))
 
 
+def driver_sources(source, paths):
+    # Read all 665 files from one pinned Git process. The order and size of
+    # each response are part of cat-file's batch protocol.
+    paths = sorted(path for path in paths if path)
+    request = ''.join(f'{PIN}:src/burn/drv/{path}\n' for path in paths)
+    data = subprocess.check_output(['git', '--no-replace-objects', '-C', source,
+                                    'cat-file', '--batch'], input=request.encode())
+    offset = 0
+    for path in paths:
+        start = data.index(b'\n', offset) + 1
+        header = data[offset:start].split()
+        if len(header) != 3 or header[1] != b'blob':
+            raise ValueError(f'expected driver source blob for {path}')
+        end = start + int(header[2])
+        yield path, data[start:end].decode('utf-8', errors='replace')
+        offset = end + 1
+
+
+# Field offsets follow src/burn/burnint.h at PIN. Keep callback names scoped
+# to the translation unit; DrvInit on different boards is not one function.
+FIELDS = ('flags players hardware genre family zip rom_info rom_name disk_info disk_name '
+          'sample_info sample_name inputs dips init exit frame redraw scan').split()
+
+
+def registrations(text):
+    # Isolate literal BurnDriver initializers. Protect quoted commas and
+    # comment markers in titles, and do not treat debug/excluded sets as live.
+    token = r'"(?:\\.|[^"\\])*"'
+    text = re.sub(token + r'|//[^\n]*|/\*.*?\*/',
+                  lambda m: m[0] if m[0].startswith('"') else ' ', text, flags=re.S)
+    pattern = r'\bstruct\s+BurnDriver\s+(\w+)\s*=\s*\{\s*"([^"\n]+)"\s*,(.*?)\}\s*;'
+    for symbol, name, body in re.findall(pattern, text, re.S):
+        fields = [v.strip() for v in re.sub(token, 'STRING', body).rstrip().rstrip(',').split(',')]
+        if len(fields) != 37 or '#' in body:
+            continue
+        yield name, dict(symbol=symbol, **dict(zip(FIELDS, fields[12:31], strict=True)))
+
+
+def attach_sources(result, sources):
+    rows = {(row['sourcefile'], row['name']): row for row in result['entries']}
+    for path, text in sources:
+        for name, record in registrations(text):
+            row = rows.get((path, name))
+            # BIOS and multi-slot system registrations can share a name.
+            if row is None or (row['kind'] == 'bios') != ('BDF_BOARDROM' in record['flags']):
+                continue
+            # A disabled alternate title can repeat identical wiring.
+            if 'registration' in row and row['registration'] != record:
+                raise ValueError(f'ambiguous registration for {name} in {path}')
+            row['registration'] = record
+    result['unresolved_registrations'] = [row['name'] for row in rows.values()
+                                          if 'registration' not in row]
+    result['counts']['registrations'] = len(rows) - len(result['unresolved_registrations'])
+    result['counts']['source_files'] = len({path for path, _ in rows if path})
+    result['counts']['hardware_expressions'] = len({row['registration']['hardware']
+                                                   for row in rows.values() if 'registration' in row})
+
+
 def hardware_labels(data):
     # Fixed byte columns: even a title containing a literal pipe is valid.
     lines = iter(data.splitlines())
@@ -136,6 +194,9 @@ def inventory(dat, gamelist, entries):
             'manufacturer': game.findtext('manufacturer'),
             'cloneof': game.get('cloneof'), 'romof': game.get('romof'), 'sampleof': game.get('sampleof'),
             'disks': len(game.findall('disk')), 'samples': len(game.findall('sample')),
+            'media': {tag: [entry.attrib for entry in game.findall(tag)]
+                      for tag in ('rom', 'disk', 'sample')},
+            'video': game.find('video').attrib if game.find('video') is not None else None,
             'upstream_status': driver.get('status') if driver is not None else None,
             'rust_catalog': status, 'program_member': catalog.get(name),
         })
@@ -153,6 +214,8 @@ def main():
     args = parser.parse_args()
     try:
         result = inventory(*upstream(args.source), catalog_entries(args.catalog))
+        paths = {entry['sourcefile'] for entry in result['entries']}
+        attach_sources(result, driver_sources(args.source, paths))
         result['catalog_source'] = 'tsv' if args.catalog else 'rust'
     except (OSError, ValueError, ET.ParseError, subprocess.CalledProcessError) as error:
         parser.error(str(error))
