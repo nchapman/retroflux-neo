@@ -11,7 +11,7 @@ Don't wait for the whole collection before starting a board.
 | Hardware | First game | Second game | Reference status |
 | --- | --- | --- | --- |
 | Neo Geo MVS | Metal Slug | Puzzle Bobble | Both frozen diagnostics match; acceptance open |
-| CPS-1 | Final Fight | Street Fighter II | [Both adapters](PLAN.md#cps-1-adapter-and-reset-probe) matched cold and reset probes; gameplay pending |
+| CPS-1 | Final Fight | Street Fighter II | [Both adapters](PLAN.md#cps-1-adapter-and-reset-probe) matched cold and reset probes; export matches both recordings |
 | CPS-2 | Alien vs. Predator | Street Fighter Alpha 3 | [Dual-CPU hardware test](PLAN.md#cps-2-dual-cpu-board-diagnostic) matches; no Rust game boot yet |
 | CPS-3 | Red Earth | Street Fighter III: Third Strike | [Generated SH-2 board](PLAN.md#cps-3-sh-2-board-comparison) and [display comparison](PLAN.md#cps-3-display-comparison) match; no Rust game boot yet |
 
@@ -34,14 +34,12 @@ not acceptance or Rust parity. A driver in the queue does not authorize play.
 | System | Frozen diagnostics | Queue in play order |
 | --- | --- | --- |
 | MVS | `mslug`, `pbobblen` | `blazstar`, `wjammers`, `samsho2` |
-| CPS-1 | None | `ffight`, `sf2`, `ghouls`, `strider`, `1941` |
+| CPS-1 | `ffight`, `sf2` | `ghouls`, `strider`, `1941` |
 | CPS-2 | None | `avsp`, `sfa3`, `19xx`, `spf2t`, `ddsom` |
 | CPS-3 | None | `redearth`, `sfiii3`, `jojo`, `jojoba`, `sfiii2` |
 
-Start with the [Final Fight pilot](suites/gameplay/presets/cps1.json).
-After approval, verify the isolated parent and reference pins, then watch for
-P1 hitting an enemy and advancing right. Inspect and watch the replay before
-starting another title. For each game, record an observed gameplay event
+See the [reviewed recordings and lock digests](suites/gameplay/diagnostics/frozen.md).
+Inspect and watch the first pilot before batching. For each game, record an observed gameplay event
 and its one-based frame, freeze the inputs and reproduce them offline on
 video, audio, AV and system RAM. Link the evidence here before moving a
 title out of the queue. Retry menu-only runs in a fresh trial. Neither
@@ -52,7 +50,7 @@ unattended boot traces nor repeat runs of one title fill another slot.
 1. **Here — MVS pilots.** The [Rust export](suites/gameplay/README.md#rust-candidate-replay)
    matches both routes through the final step on video, audio, AV and system
    RAM. Both support [native ↔ export snapshots](suites/gameplay/README.md#mvs-lifecycle-probe).
-   Standard CPS-1 also runs through both hosts, without a gameplay lock yet.
+   Standard CPS-1 also runs through both hosts; the export matches both frozen routes.
    Pinned MVS boot and [private pilot](suites/gameplay/README.md#frozen-private-diagnostic)
    verified on the RTC build. Pulse caught the expected mismatch.
 2. **Validate the board map.** The [pair ledger](docs/board-pairs.md)

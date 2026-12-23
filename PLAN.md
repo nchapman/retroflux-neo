@@ -124,10 +124,9 @@ parent is self-contained: no firmware, RTC or battery storage.
 
 Use D-pad, Select for coin and Start for each player. The SDK descriptors
 are static; they name pad positions, not the buttons on every cabinet.
-The Lab preset deliberately contains only Final Fight. With fresh approval,
-use an isolated `cps1/` containing only its parent, then inspect and watch
-the approved model's pilot before preparing Street Fighter II. Neither has
-a reviewed gameplay recording yet.
+The Lab preset contains only Final Fight. After reviewing the model pilot,
+we recorded Street Fighter II separately. Both [frozen gameplay routes](suites/gameplay/diagnostics/frozen.md)
+matched the Rust export on video, audio, AV and system RAM.
 
 On both parents the pinned FBNeo build vs native, and Rust export vs
 native, matched each step on video, audio, AV and system RAM for 5,120
@@ -520,6 +519,6 @@ produces that memory from power-on. It is not a frozen gameplay route.
   disk-backed SRAM. Reset matched FBNeo and both Rust adapters through a
   second full replay. Invalid snapshots are rejected. Never compare opaque
   states between emulators. See [timing results](suites/gameplay/README.md#mvs-gameplay-timing).
-- **Next test:** review the CPS-1 model pilot after approval. Reuse the frozen MVS inputs for
+- **Next test:** reuse the frozen MVS and CPS-1 inputs for
   regression checks. The model did not defeat an enemy and
   advance past the bridge crate; that coverage remains open.
