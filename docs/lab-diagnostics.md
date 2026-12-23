@@ -47,6 +47,33 @@ coverage is blocked, not a pass. For a match, check `report.cases[0].frame`
 against `expected_frames`; all 20 routes total 76,762 steps. Keep reports
 private. Do not filter with `--fast` or treat a partial run as full coverage.
 
+## Measured scope at Rust revision `9d58e01`
+
+Reference: FBNeo `88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab` with the
+[verification build](reference.md#private-verification-build), SHA-256
+`f3f431af71d1b5146498ea911cac12df4b09d6975c3b3f9e4915b890d9dd9b64`.
+Export BLAKE3: `02f8d480e44979e556512e24ce47a9430395e2f1405a904d529e9b9b2b4fbb6c`.
+Individual lock SHA-256 values are the second entries in the adjacent
+[`*.sha256` manifests](../suites/gameplay/diagnostics/).
+
+- Full diagnostic selection: 10 matched (all MVS and CPS-1, 45,088 steps),
+  zero differing, 10 blocked (all CPS-2 and CPS-3, 31,674 steps not verified).
+  The first block was `19xx-gameplay` at frame 0: the candidate rejected the
+  content at load, and the worker reported `failed to fill whole buffer`.
+  The acceptance selection is empty, not a pass.
+- Separate local native/export lifecycle harness, **not** the reference
+  comparison: 45,088 initial and 45,088 post-reset steps matched on those
+  same ten routes for video, PCM, AV metadata and system RAM. Six cold
+  reload and bidirectional snapshot checkpoint pairs per route passed
+  (60 total), as did ten post-reset snapshot exchanges. Both adapters
+  rejected a damaged snapshot on each route.
+- MVS compared 65,536 bytes of backup RAM on 25,968 initial and 25,968
+  post-reset steps. Thirty explicit host save-file round trips passed;
+  restoring volatile state followed SRAM reload. This checks transfer
+  and reset retention, not save-only gameplay resumption, automatic
+  persistence or compatibility with FBNeo saves. CPS-1 exposed no save
+  RAM. There is no real-set lifecycle result here for any other driver.
+
 ## Why registration works
 
 Lab's pinned [project checks](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/apps/retroflux-lab/src/project/config.rs)

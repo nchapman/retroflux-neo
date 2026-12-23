@@ -74,6 +74,38 @@ same shared function may appear in several translation units. These are
 entry points for tracing board variants, not a transitive inventory of CPU,
 sound, video or peripheral implementations. None implies Rust support.
 
+## Reconciliation at the current catalog boundary
+
+There are **171 catalogued** drivers (130 MVS, 5 CPS-1, 36 standard Namco
+maze boards), leaving **9,066 missing**. Only five MVS and five CPS-1
+drivers have exact reviewed gameplay replay here. The other **161** lack
+that evidence, including every Namco set. The [synthetic Namco trace](reference.md#standard-namco-maze-hardware)
+is a device check. CPS-2 and CPS-3 device diagnostics are not host loaders
+and do not count as catalog coverage.
+
+- `variants` partitions registered **game** IDs by source file, hardware
+  expression, player count, input and DIP tables, and the init, exit, frame,
+  redraw and scan callbacks. Of 4,597 groups, 4,588 have no catalog entry.
+  Check each group's `drivers` and `coverage` rather than extrapolating from
+  a sibling. These are registration signatures, not proven equivalent boards:
+  loaders and callbacks may branch on media, flags or driver identity.
+- `romof_chain` and `sampleof_chain` follow each respective DAT link to its
+  terminal dependency, nearest first. Cycles are errors. 1,428 games reach
+  a BIOS via ROM links. Neither clone ancestry nor a BIOS makes its consumer
+  supported.
+- `include_graph` maps paths in the pinned tree to direct `includes` and
+  `unresolved` tokens. `driver_includes[sourcefile]` lists each translation
+  unit's transitive, deduplicated includes. The scanner follows literal
+  directives, searching the including directory first for quotes, then
+  the common libretro include directories in `Makefile.common`. It never
+  runs make or reads system headers. Counting the driver files themselves,
+  975 files have 3,805 resolved edges and 95 unresolved file/token pairs
+  (including standard headers and conditional `"i8080.h"` in `d_phoenix.cpp`).
+  Conditional branches are combined. For example, `d_pacman.cpp` includes
+  both the Namco WSG and AY8910 headers, but the standard map uses only
+  the former. This is a source dependency index, **not** a linked object
+  graph, proof of device execution, or a complete runtime dependency audit.
+
 ## Standard MVS cartridges
 
 The Rust loader recognizes 96 parents and 34 clones with standard cartridge
@@ -99,10 +131,11 @@ is needed to build or run the emulator.
 ## Catalog input contract
 
 By default the tool reads literal `SETS` in `src/catalog/sets.rs` (MVS program's
-first member) and `src/cps/catalog.rs` (CPS-1 first high lane, size from
-`pair`). These are narrow text adapters, not a Rust evaluator. If syntax
+first member), `src/cps/catalog.rs` (CPS-1 first high lane, size from
+`pair`) and `src/pac/sets.rs` (first program socket, size from `small` or
+`large`). These are narrow text adapters, not a Rust evaluator. If syntax
 changes or new boards land, use `--catalog target/catalog.tsv` to **replace
-both** adapters with a complete export from the active Rust catalogs.
+all three** adapters with a complete export from the active Rust catalogs.
 
 Supply UTF-8, one row per driver, no header or comments: exact DAT short
 name, decimal byte size of the identifying program member, eight hex CRC32

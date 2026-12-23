@@ -76,6 +76,56 @@ class InventoryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'ambiguous'):
             tool.attach_sources(result, [('demo/board.cpp', text.replace('Start', 'OtherStart'))])
 
+    def test_variant_groups_do_not_transfer_catalog_coverage(self):
+        result = tool.inventory(DAT, LABELS, [PARENT])
+        board, child, parent = result['entries']
+        child['sourcefile'] = parent['sourcefile']
+        for row in (child, parent, board):
+            row['registration'] = dict.fromkeys(tool.FIELDS, 'Demo')
+        tool.attach_variants(result)
+        group, = result['variants']
+        self.assertEqual(group['drivers'], ['child', 'parent'])
+        self.assertEqual(group['coverage'], {'missing': 1, 'catalogued': 1})
+        child['registration']['inputs'] = 'Other'
+        tool.attach_variants(result)
+        self.assertEqual(result['counts']['registration_variants'], 2)
+        self.assertEqual(result['counts']['variants_without_catalog'], 1)
+
+    def test_bios_and_external_sample_chains_stop_at_dependencies(self):
+        result = tool.inventory(DAT, LABELS, [])
+        tool.attach_media_chains(result)
+        board, child, parent = result['entries']
+        self.assertEqual(child['romof_chain'], ['parent', 'board'])
+        self.assertEqual(child['sampleof_chain'], ['sounds'])
+        self.assertEqual(result['counts']['drivers_with_bios_dependency'], 2)
+        board['romof'] = 'child'
+        with self.assertRaisesRegex(ValueError, 'cyclic romof'):
+            tool.attach_media_chains(result)
+
+    def test_include_closure_handles_cycles_search_order_and_conditional_branches(self):
+        dirs = tool.include_dirs('CORE_DIR := $(MAIN_FBNEO_DIR)/cpu\n'
+                                 'INCLUDE_DIRS := $(CORE_DIR) \\\n $(MAIN_FBNEO_DIR)/other')
+        self.assertEqual(dirs, ['src/cpu', 'src/other'])
+        files = {'src/drv/a.cpp', 'src/drv/b.h', 'src/cpu/b.h', 'src/cpu/c.h'}
+        source = '''/* #include "unused.h" */
+        #include "b.h"
+        #include <b.h>
+        #if FEATURE
+        #include "missing.h"
+        #endif
+        #include HEADER
+        '''
+        root = 'src/drv/a.cpp'
+        graph = {root: tool.include_edges(root, source, files, dirs),
+                 'src/drv/b.h': {'includes': ['src/cpu/c.h']},
+                 'src/cpu/b.h': {'includes': []},
+                 'src/cpu/c.h': {'includes': [root]}}
+        self.assertEqual(graph[root]['includes'], ['src/cpu/b.h', 'src/drv/b.h'])
+        self.assertEqual(graph[root]['unresolved'], ['"missing.h"', 'HEADER'])
+        self.assertEqual(tool.reachable(root, graph), sorted(files - {root}))
+        with self.assertRaisesRegex(ValueError, 'unsupported'):
+            tool.include_dirs('INCLUDE_DIRS := $(UNKNOWN_DIR)')
+
     def test_reject_inconsistent_metadata(self):
         for entries in [[PARENT, PARENT], [('board', 32, 0)], [('unknown', 32, 0)],
                         [('parent', 32, 0)], [('parent', 31, PARENT[2])]]:
@@ -85,6 +135,20 @@ class InventoryTest(unittest.TestCase):
             tool.inventory(DAT.replace(b'romof="board"', b'romof="other"'), LABELS, [])
         with self.assertRaisesRegex(ValueError, 'duplicate'):
             tool.inventory(DAT.replace(b'name="board"', b'name="parent"'), LABELS, [])
+
+    def test_namco_adapter_follows_first_program_socket_and_declared_size(self):
+        table = '''const fn small(crc: u32) -> Member {
+    Member::new(2048, crc)
+}
+pub(super) const SETS: &[Set] = &[
+    Set {
+        id: "parent",
+        program: &[small(0x012345ab), large(0xfedcba98)],
+    },
+];'''
+        self.assertEqual(list(tool.rust_entries(table, 'pac')), [('parent', 2048, PARENT[2])])
+        with self.assertRaisesRegex(ValueError, '--catalog'):
+            list(tool.rust_entries(table.replace('small(0x', 'other(0x'), 'pac'))
 
     def test_catalog_export(self):
         with TemporaryDirectory() as tmp:

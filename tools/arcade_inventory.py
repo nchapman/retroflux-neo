@@ -5,6 +5,7 @@ import argparse
 from collections import Counter, defaultdict
 import json
 from pathlib import Path
+import posixpath
 import re
 import subprocess
 import sys
@@ -28,10 +29,15 @@ def upstream(source):
 
 
 def driver_sources(source, paths):
-    # Read all 665 files from one pinned Git process. The order and size of
-    # each response are part of cat-file's batch protocol.
-    paths = sorted(path for path in paths if path)
-    request = ''.join(f'{PIN}:src/burn/drv/{path}\n' for path in paths)
+    prefix = 'src/burn/drv/'
+    for path, text in source_blobs(source, (prefix + p for p in paths if p)):
+        yield path[len(prefix):], text
+
+
+def source_blobs(source, paths):
+    # Read each batch from one pinned Git process in request order.
+    paths = sorted(paths)
+    request = ''.join(f'{PIN}:{path}\n' for path in paths)
     data = subprocess.check_output(['git', '--no-replace-objects', '-C', source,
                                     'cat-file', '--batch'], input=request.encode())
     offset = 0
@@ -39,7 +45,7 @@ def driver_sources(source, paths):
         start = data.index(b'\n', offset) + 1
         header = data[offset:start].split()
         if len(header) != 3 or header[1] != b'blob':
-            raise ValueError(f'expected driver source blob for {path}')
+            raise ValueError(f'expected source blob for {path}')
         end = start + int(header[2])
         yield path, data[start:end].decode('utf-8', errors='replace')
         offset = end + 1
@@ -85,6 +91,118 @@ def attach_sources(result, sources):
                                                    for row in rows.values() if 'registration' in row})
 
 
+def include_dirs(makefile):
+    # Resolve only the common literal directory declarations. Never evaluate
+    # makefiles, shell expressions, or host/compiler include paths.
+    values = {'MAIN_FBNEO_DIR': 'src'}
+    for line in makefile.replace('\\\n', ' ').splitlines():
+        key, sep, rhs = line.partition(':=')
+        key = key.strip()
+        if not sep or not (key.endswith('_DIR') or key == 'INCLUDE_DIRS'):
+            continue
+        resolved = re.sub(r'\$\((\w+)\)', lambda m: values.get(m[1], m[0]), rhs.strip())
+        if key == 'INCLUDE_DIRS':
+            dirs = resolved.split()
+            if not dirs or any('$' in d or not d.startswith('src/') for d in dirs):
+                raise ValueError('unsupported libretro INCLUDE_DIRS')
+            return dirs
+        values[key] = resolved
+    raise ValueError('missing libretro INCLUDE_DIRS')
+
+
+def include_edges(path, text, files, dirs):
+    # Keep conditional branches, but ignore comments and quoted comment markers.
+    text = re.sub(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/',
+                  lambda m: m[0] if m[0].startswith('"') else ' ', text, flags=re.S)
+    found, unresolved = set(), set()
+    for token in re.findall(r'^[ \t]*#[ \t]*include\b([^\n]*)', text, re.M):
+        token = token.strip()
+        local = token.startswith('"') and token.endswith('"')
+        if not local and not (token.startswith('<') and token.endswith('>')):
+            unresolved.add(token)
+            continue
+        search = [posixpath.dirname(path), *dirs] if local else dirs
+        for directory in search:
+            candidate = posixpath.normpath(posixpath.join(directory, token[1:-1]))
+            if candidate in files:
+                found.add(candidate)
+                break
+        else:
+            unresolved.add(token)
+    return {'includes': sorted(found), 'unresolved': sorted(unresolved)}
+
+
+def reachable(root, graph):
+    seen = {root}
+    pending = [root]
+    while pending:
+        for target in graph[pending.pop()]['includes']:
+            if target not in seen:
+                pending.append(target)
+                seen.add(target)
+    return sorted(seen - {root})
+
+
+def attach_dependencies(result, source, drivers):
+    files = set(subprocess.check_output(['git', '--no-replace-objects', '-C', source,
+                'ls-tree', '-r', '--name-only', '-z', PIN, 'src']).decode().split('\0'))
+    (_, makefile), = source_blobs(source, ['src/burner/libretro/Makefile.common'])
+    dirs = include_dirs(makefile)
+    graph = {}
+    batch = {'src/burn/drv/' + path: text for path, text in drivers.items()}
+    while batch:
+        required = set()
+        for path, text in batch.items():
+            graph[path] = include_edges(path, text, files, dirs)
+            required.update(graph[path]['includes'])
+        missing = required - graph.keys()
+        batch = dict(source_blobs(source, missing)) if missing else {}
+    result['include_graph'] = graph
+    result['driver_includes'] = {path: reachable('src/burn/drv/' + path, graph)
+                                 for path in sorted(drivers)}
+    result['counts'].update(include_files=len(graph),
+                            include_edges=sum(len(v['includes']) for v in graph.values()),
+                            unresolved_includes=sum(len(v['unresolved']) for v in graph.values()))
+
+
+def attach_media_chains(result):
+    by_name = {row['name']: row for row in result['entries']}
+    for row in by_name.values():
+        for edge in ('romof', 'sampleof'):
+            chain = []
+            target = row[edge]
+            while target:
+                if target == row['name'] or target in chain:
+                    raise ValueError(f"{row['name']}: cyclic {edge} dependency at {target}")
+                chain.append(target)
+                # External sample sets have no further DAT edges.
+                target = by_name[target][edge] if target in by_name else None
+            row[edge + '_chain'] = chain
+    result['counts']['drivers_with_bios_dependency'] = sum(
+        row['kind'] != 'bios' and any(by_name[name]['kind'] == 'bios'
+                                      for name in row['romof_chain'])
+        for row in by_name.values())
+
+
+def attach_variants(result):
+    fields = 'hardware players inputs dips init exit frame redraw scan'.split()
+    groups = defaultdict(list)
+    for row in result['entries']:
+        if row['kind'] == 'bios' or 'registration' not in row:
+            continue
+        key = (row['sourcefile'], *(row['registration'][f] for f in fields))
+        groups[key].append(row)
+    variants = []
+    for key, rows in sorted(groups.items()):
+        coverage = Counter(row['rust_catalog'] for row in rows)
+        variants.append(dict(zip(['sourcefile', *fields], key, strict=True),
+                             drivers=sorted(row['name'] for row in rows), coverage=coverage))
+    result['variants'] = variants
+    result['counts']['registration_variants'] = len(variants)
+    result['counts']['variants_without_catalog'] = sum(not v['coverage']['catalogued']
+                                                       for v in variants)
+
+
 def hardware_labels(data):
     # Fixed byte columns: even a title containing a literal pipe is valid.
     lines = iter(data.splitlines())
@@ -126,6 +244,15 @@ def rust_entries(text, board):
             if not program:
                 raise ValueError(error)
             yield name[1], int(program[1], 0), int(program[2], 0)
+        elif board == 'pac':
+            chip = re.search(r'program: &\[\s*(small|large)\((0x\w+)\)', block)
+            if not chip:
+                raise ValueError(error)
+            size = re.search(rf'const fn {chip[1]}\(crc: u32\) -> Member \{{\s*'
+                             r'Member::new\((\d+), crc\)\s*\}', text)
+            if not size:
+                raise ValueError(error)
+            yield name[1], int(size[1]), int(chip[2], 0)
         else:
             lane = re.search(r'lanes: &\[\s*pair\((0x\w+),', block)
             size = re.search(r'\[Member::new\((0x\w+), high\),', text)
@@ -136,7 +263,8 @@ def rust_entries(text, board):
 
 def catalog_entries(path):
     if path is None:
-        for board, file in [('mvs', 'src/catalog/sets.rs'), ('cps1', 'src/cps/catalog.rs')]:
+        for board, file in [('mvs', 'src/catalog/sets.rs'), ('cps1', 'src/cps/catalog.rs'),
+                            ('pac', 'src/pac/sets.rs')]:
             yield from rust_entries((ROOT / file).read_text(encoding='utf-8'), board)
         return
     for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
@@ -215,7 +343,11 @@ def main():
     try:
         result = inventory(*upstream(args.source), catalog_entries(args.catalog))
         paths = {entry['sourcefile'] for entry in result['entries']}
-        attach_sources(result, driver_sources(args.source, paths))
+        drivers = dict(driver_sources(args.source, paths))
+        attach_sources(result, drivers.items())
+        attach_variants(result)
+        attach_media_chains(result)
+        attach_dependencies(result, args.source, drivers)
         result['catalog_source'] = 'tsv' if args.catalog else 'rust'
     except (OSError, ValueError, ET.ParseError, subprocess.CalledProcessError) as error:
         parser.error(str(error))
