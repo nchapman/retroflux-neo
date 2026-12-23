@@ -1,5 +1,123 @@
 # MVS performance across fourteen frozen routes
 
+## Ten-pair release campaign
+
+At `7b79e91`, Rust used **41.81% less elapsed time** (9,798.49 vs
+16,839.94 ms summed route medians, 1.72× throughput). The smallest
+saving was 30.28% on Metal Slug. All 14 routes beat FBNeo on both
+medians and improved on the previous Rust whole-route medians.
+
+Reproduce with the [commands below](#reproduce) using **`--trials 10`**
+instead of five. Same Apple M4 Max, Rust 1.99.0, FBNeo RTC revision
+`88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab`, verification clock and
+[14 suite locks](#measured-export-blake3-and-suite-lock-checksums).
+Each side ran 707,120 measured steps, alternating AB/BA five times per
+route with verification first and no pre-roll or attached profiler.
+Replay checked each final frame on video, audio, AV metadata and system
+RAM: 14 matched, 0 differing, 0 blocked across 70,712 steps. This is
+diagnostic coverage, not a claim about unmeasured games or other hosts.
+
+The frame median and tail percentiles are Lab's aggregate statistics
+across all measured frames. Route times are medians of the ten whole
+trials per side (average of the middle two elapsed times). Savings are
+`100 × (1 − Rust / FBNeo)` before rounding. The last column compares
+Rust elapsed time with the preceding five-pair campaign at `a2be254`;
+positive means slower. This cross-run comparison includes host variation.
+
+| Route | FBNeo µs/frame | Rust µs/frame | Saved | FBNeo ms/route | Rust ms/route | Saved | Δ Rust |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| blazstar | 219.58 | 134.88 | 38.58% | 1406.04 | 948.06 | 32.57% | -20.57% |
+| bstars2 | 233.75 | 130.25 | 44.28% | 1125.80 | 652.62 | 42.03% | -21.39% |
+| fatfursp | 276.33 | 121.58 | 56.00% | 1337.73 | 642.15 | 52.00% | -16.40% |
+| kof97 | 277.21 | 159.12 | 42.60% | 1675.12 | 1004.68 | 40.02% | -15.19% |
+| magdrop3 | 249.46 | 105.29 | 57.79% | 1074.06 | 599.69 | 44.17% | -17.12% |
+| mslug | 228.58 | 154.00 | 32.63% | 1172.88 | 817.70 | 30.28% | -14.33% |
+| neobombe | 225.88 | 106.33 | 52.92% | 1338.87 | 657.37 | 50.90% | -18.08% |
+| neodrift | 255.46 | 166.62 | 34.77% | 1436.28 | 990.02 | 31.07% | -26.76% |
+| pbobblen | 194.50 | 108.50 | 44.22% | 896.25 | 541.58 | 39.57% | -23.31% |
+| samsho2 | 271.75 | 120.38 | 55.70% | 1307.54 | 672.51 | 48.57% | -18.25% |
+| shocktro | 217.79 | 100.25 | 53.97% | 1091.28 | 551.04 | 49.51% | -20.27% |
+| sonicwi2 | 201.79 | 116.75 | 42.14% | 834.81 | 530.10 | 36.50% | -1.03% |
+| spinmast | 238.54 | 105.42 | 55.81% | 1025.53 | 506.06 | 50.65% | -16.47% |
+| wjammers | 228.42 | 129.25 | 43.41% | 1117.75 | 684.92 | 38.72% | -9.37% |
+
+### Tail latency and variation
+
+Each percentile cell is **FBNeo / Rust in µs**. The range is the minimum
+and maximum whole-route saving across adjacent reference/candidate pairs,
+not a confidence interval. The last column counts pairs saving at least
+25%. All 140 pairs favored Rust, but individual pairs missed 25% on five
+routes. The goal uses route medians, not the best or worst pair.
+
+| Route | p95 | p99 | Paired savings range | ≥25% |
+|---|---:|---:|---:|---:|
+| blazstar | 253.12 / 249.71 | 295.83 / 474.12 | 22.9–40.0% | 8/10 |
+| bstars2 | 251.25 / 168.25 | 280.38 / 457.00 | 41.8–42.6% | 10/10 |
+| fatfursp | 291.46 / 166.42 | 302.00 / 453.04 | 51.8–52.4% | 10/10 |
+| kof97 | 314.00 / 201.21 | 333.29 / 428.17 | 39.7–43.0% | 10/10 |
+| magdrop3 | 289.71 / 210.67 | 301.38 / 436.46 | 21.9–44.3% | 9/10 |
+| mslug | 273.67 / 195.96 | 286.38 / 464.21 | 29.5–33.9% | 10/10 |
+| neobombe | 285.46 / 365.79 | 731.08 / 574.96 | 13.3–61.2% | 9/10 |
+| neodrift | 318.38 / 277.79 | 358.83 / 508.71 | 9.6–32.8% | 8/10 |
+| pbobblen | 220.79 / 167.38 | 277.38 / 460.71 | 38.7–41.7% | 10/10 |
+| samsho2 | 301.04 / 204.92 | 345.79 / 464.92 | 19.3–49.7% | 9/10 |
+| shocktro | 259.54 / 204.58 | 279.54 / 447.38 | 31.4–50.9% | 10/10 |
+| sonicwi2 | 223.12 / 180.54 | 264.62 / 460.33 | 34.8–37.6% | 10/10 |
+| spinmast | 255.17 / 175.12 | 281.92 / 467.58 | 48.8–51.3% | 10/10 |
+| wjammers | 255.58 / 177.88 | 268.21 / 435.00 | 38.3–41.2% | 10/10 |
+
+Rust lost to FBNeo at p99 on 13 routes and at p95 on Neo Bomberman.
+Against the prior Rust campaign, p95 rose on Neo Bomberman and p99
+rose on Neo Bomberman and Neo Drift Out. These results do not establish
+a tail-latency advantage. The next investigation should isolate slow
+windows from host scheduling effects before assigning causes.
+
+Measured export BLAKE3:
+
+```text
+Rust   f5a96f688d600251b5817e1169f420f343560fce956ee188e48d9a62d98c0a8e
+FBNeo  aeaa3a1e5c001e6a4bf5ed88cf13884cc6e71e32bda442f06e866db457152750
+```
+
+### Profile evidence and implementation
+
+The starting [Lab profiles](mvs-profiling.md) on `f3223cf` used three
+timing passes, separate counting and four sampled repetitions per route.
+For example, on Neo Drift Out, 1,340 of 4,598 SDK-thread leaf samples
+were in 68000 execute, 854 in run_slice and 929 in draw_to. After grouping
+the decoder, the execute work is inlined into run_slice, so comparing
+the two symbol names individually would be misleading.
+
+- Group the checked 68000 decoder by the high nibble, inline through
+  dispatch, and keep uncommon memory regions out of aligned cartridge
+  and work-RAM word transfers. A 512 KiB P1 is zero-padded to 1 MiB.
+- Reuse the list of visible sprite strips when the width, bank count,
+  incoming latches and all control words match. Apply the outgoing
+  latches even on a hit. Keep palette, animation, tile words and the
+  vertical sampling calculation live at each raster boundary.
+- The new worker-only profile on Neo Drift Out attributed 218 of 948
+  samples to Z80 step and 137 to FM operator routing. Inline routing and
+  fold short read-only Z80 loops only when the CPU returns to identical
+  state apart from time and refresh. Advance both up to the earlier of
+  the next YM deadline and the requested synchronization point, keeping
+  partial iterations and timer overshoot on the normal path. Back off
+  after non-polling instructions to limit overhead on active sound drivers.
+
+```sh
+# From the private setup, on the starting revision for the SDK profiles:
+for id in neodrift-gameplay blazstar-gameplay mslug-mission1; do
+  out="target/profiles/g7-$id"
+  mise run profile -- --case "$id" --trials 3 --sample --repeat 4 --output "$out"
+  mise run lab -- profile opportunities --input "$out/capture.json"
+done
+# On the optimized revision to inspect the worker after the changes:
+mise run profile -- --case neodrift-gameplay --sample-sound --trials 1 --repeat 3
+```
+
+Worker sampling was added before optimizing the sound CPU. The initial
+worker sample counts above describe that intermediate build. Worker jobs
+overlap the main thread and cannot be added to SDK step times.
+
 ## Compare polling and arithmetic specialization
 
 At `a2be254`, Rust took less time than pinned FBNeo on **14/14 routes**
