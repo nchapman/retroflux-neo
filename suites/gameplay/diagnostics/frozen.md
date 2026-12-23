@@ -1,5 +1,7 @@
 # Frozen arcade gameplay
 
+**19 distinct games, 74,674 steps.** A fresh offline FBNeo self-replay of
+all 19 locks passed: five games each on MVS, CPS-1 and CPS-2, four on CPS-3.
 These are private, reviewed recordings, not project acceptance suites.
 For Metal Slug and Puzzle Bobble, see the [MVS review and checksums](../README.md).
 The table below tracks subsequent titles. Each row represents one parent,
@@ -38,8 +40,13 @@ A hit is not a round clear; the replay may continue after the event.
 | CPS-2 | `19xx-pilot-01` | 2,870 | Formation explodes with P1 at 3,000 points (1,400); score reaches 6,200 (1,715) before Continue (2,030). |
 | CPS-2 | `spf2t-pilot-01` | 3,960 | Ryu faces Morrigan (1,100); after a gem clear the right board warns of three counters (2,640). |
 | CPS-2 | `ddsom-pilot-01` | 4,620 | The Fighter faces a shield-bearing enemy (2,156) and is cornered at low health (3,432). |
+| CPS-2 | `sfa3-pilot-03` | 4,480 | Ryu versus Dan begins (3,500); Dan lands a three-hit combo (3,745) and Ryu falls (4,095). |
+| CPS-3 | `sfiii3-pilot-03` | 1,890 | Twelve hits Alex for 1,900 total (1,332), crosses sides and reaches 2,600 points (1,764). |
+| CPS-3 | `jojo-pilot-03` | 2,088 | P1 lands a kick (1,368) and activates Stand (1,620); the opponent answers with a three-hit combo (2,034). |
+| CPS-3 | `sfiii2-pilot-03` | 2,088 | Alex earns a 1,000-point Tech Bonus against Necro (1,008) and attacks from the right (1,710). |
 
-**Separate candidate result:** The Rust export matched `ffight` and `sf2` on all four channels through the final frame. Reference self-replay
+**Separate candidate result:** The Rust export matched `ffight` and `sf2`
+on all four channels through the final frame. Reference self-replay
 alone does not test the Rust emulator. For the two original MVS candidate
 runs see [Rust candidate replay](../README.md#rust-candidate-replay).
 
@@ -55,6 +62,14 @@ Alien vs. Predator and Red Earth each took three trials. Earlier recordings
 reproduced intro sequences or a test menu, not player-controlled combat.
 For the successful pilots we used `--prefer-new-views` and reminded the model
 to release Select and Start. These are player hints, not forced inputs.
+
+Street Fighter Alpha 3 reached the fight at the end of its second trial.
+The model added 980 steps holding right + L to that 3,500-step prefix. Dan
+landed the combo, not the player. Third Strike stayed at half credit on the
+40-step retry. The successful run used 18-step holds. JoJo’s Venture and
+Second Impact also reached combat with 18-step holds after earlier attempts
+stalled in the input test, title or demo. These are observations about the
+routes, not a requirement to change emulator timing.
 
 ## Lock SHA-256
 
@@ -76,6 +91,10 @@ content, options, milestones and expected observations.
 | `19xx` | `a6f9b51d2189c97531e61a11bac0bfd4c6bcfd1c88796d7b4fe3ce0042a96658` |
 | `spf2t` | `52e1406c22c6f50f4d21402ca4e27d704896fdb60a913487108df843fff17e31` |
 | `ddsom` | `c2186f155b895943ddc295bb4f2737bc1f5efbbf75e22adb2f6704625eec181a` |
+| `sfa3` | `0e89dbed8601412c5f1cfd0134acb89a0ba477356ef6aeaf5913c6f82e83d2b8` |
+| `sfiii3` | `14312d3c2409fe87b6c73fa0110c4e09d1ffbcf618f5903bcf975b2f6b45c3c6` |
+| `jojo` | `0e2e1caf271c03655716b31c53c94c3a5f2695fadeef358d6db49c9bc1e57db1` |
+| `sfiii2` | `4e6282bc88541cdce7cded848527451791bccc0b6b8b6f80f3829243eca6264b` |
 
 ## Offline replay
 

@@ -17,8 +17,8 @@ Don't wait for the whole collection before starting a board.
 
 Both CPS-2 and CPS-3 pairs [boot reproducibly in FBNeo](PLAN.md#cps-2-and-cps-3-reference-baselines),
 not yet in Rust. Use empty save directories for each cold run: these
-games persist configuration outside libretro save RAM. The first game in each pair has a
-frozen gameplay recording. Inspect and replay each pilot before expanding. Use distinct parent titles, not regional sets.
+games persist configuration outside libretro save RAM. All four reference games have frozen
+gameplay recordings. Inspect and replay each pilot before expanding. Use distinct parent titles, not regional sets.
 When only one title is available, record the gap rather than filling it
 with a game from unrelated hardware. Broaden coverage later by board
 variant, timing, peripherals and features the first two games miss.
@@ -34,8 +34,8 @@ not acceptance or Rust parity. A driver in the queue does not authorize play.
 | --- | --- | --- |
 | MVS | `mslug`, `pbobblen`, `blazstar`, `wjammers`, `samsho2` | Complete |
 | CPS-1 | `ffight`, `sf2`, `ghouls`, `strider`, `1941` | Complete |
-| CPS-2 | `avsp`, `19xx`, `spf2t`, `ddsom` | `sfa3` |
-| CPS-3 | `redearth` | `sfiii3`, `jojo`, `sfiii2`; `jojoba` blocked |
+| CPS-2 | `avsp`, `sfa3`, `19xx`, `spf2t`, `ddsom` | Complete |
+| CPS-3 | `redearth`, `sfiii3`, `jojo`, `sfiii2` | `jojoba` blocked |
 
 The available `jojoba` ZIP differs from the pinned parent in five members.
 Do not load it as the parent or count a regional clone in its place.
