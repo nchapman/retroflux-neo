@@ -340,7 +340,11 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   `cps3/cps3snd.cpp`. For character and palette DMA, register mapping,
   reset and interrupt timing, traced `cps3/cps3run.cpp` (David Haywood
   with Tomasz Slanina and ElSemi, FBA port by OopsWare, fixes by MetalliC).
-  Both parent entries in `cps3/d_cps3.cpp` specify 16-bit output.
+  For [video](../PLAN.md#cps-3-display-comparison), followed the
+  `cps3WriteWord` list strobe, `DrvCps3Draw`, the tilemap strip routine
+  and the three `cps3_drawgfxzoom_*` paths in the same driver. See
+  `cps3Scan` for the live and buffered regions. Both parent entries in
+  `cps3/d_cps3.cpp` specify 16-bit output.
   See `BurnSetRefreshRate` in `burn.cpp`, and `AudioBufferInit` and
   `HighCol16` in `burner/libretro/libretro.cpp`. Rust stores character
   bytes and palette words in guest order rather than the host's native

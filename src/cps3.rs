@@ -7,6 +7,9 @@
 mod characters;
 mod palette;
 mod pcm;
+mod video;
+
+pub use video::{Display, Frame};
 
 /// Refresh in hundredths of a hertz, truncated by BurnSetRefreshRate.
 pub const FPS_100: usize = 5959;
@@ -36,6 +39,7 @@ pub struct Devices<'a> {
     palette: palette::Palette,
     characters: characters::Characters,
     sound: pcm::Mixer,
+    video: video::Video,
 }
 
 impl<'a> Devices<'a> {
@@ -46,6 +50,7 @@ impl<'a> Devices<'a> {
             palette: palette::Palette::new(),
             characters: characters::Characters::new(),
             sound: pcm::Mixer::default(),
+            video: video::Video::default(),
         }
     }
 
@@ -53,6 +58,7 @@ impl<'a> Devices<'a> {
     pub fn reset(&mut self) {
         self.palette.reset();
         self.characters.reset();
+        self.video.reset();
     }
 
     /// Read a mapped word. Unimplemented registers return zero.
@@ -63,7 +69,7 @@ impl<'a> Devices<'a> {
             DMA_STATUS => self.palette.status(),
             WINDOW..=0x041f_fffe => self.characters.read((address - WINDOW) as usize),
             SOUND..=0x040e_02fe => self.sound.read(((address - SOUND) / 2) as usize),
-            _ => 0,
+            _ => self.video.read(address),
         }
     }
 
@@ -71,7 +77,8 @@ impl<'a> Devices<'a> {
     ///
     /// # Errors
     /// Refuses out-of-range palette transfers before modifying any colors.
-    /// A malformed character stream stops the list; earlier writes remain.
+    /// A malformed character or sprite transfer stops the list;
+    /// earlier writes remain.
     pub fn write_word(&mut self, address: u32, value: u16) -> Result<Option<Dma>, &'static str> {
         let address = address & 0xc7ff_fffe;
         match address {
@@ -92,7 +99,7 @@ impl<'a> Devices<'a> {
                     .map(|delay| delay.map(Dma::Yield));
             }
             SOUND..=0x040e_02fe => self.sound.write(((address - SOUND) / 2) as usize, value),
-            _ => (),
+            _ => self.video.write(address, value)?,
         }
         Ok(None)
     }
@@ -100,6 +107,14 @@ impl<'a> Devices<'a> {
     /// Called after running the requested DMA interval. True asserts IRQ10.
     pub fn complete_dma(&mut self) -> bool {
         self.palette.complete()
+    }
+
+    /// Render the normal-width display with the default buffered sprite list.
+    ///
+    /// # Errors
+    /// Rejects invalid video addresses and unsupported widescreen modes.
+    pub fn draw<'d>(&self, display: &'d mut Display) -> Result<&'d [u16], &'static str> {
+        display.draw(&self.video.frame(self.characters.bytes(), self.colors()))
     }
 
     /// Resolved RGB565 entries in logical palette order.

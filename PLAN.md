@@ -341,7 +341,7 @@ output here. No machine boot or gameplay claim for either title.
 Red Earth (`redearth`, Europe 961121) and Street Fighter III: Third Strike
 (`sfiii3`, Europe 990608) are distinct 384×224 parents. Both reach the
 same CPS-3 device handlers. **Not bootable:** the diagnostic tests word
-access, DMA and sound, not SH-2 execution, game loading, drawing or replay.
+access, DMA, drawing and sound, not SH-2 execution, game loading or replay.
 It is not in the default build or advertised by the core.
 
 Run `mise exec -- cargo test --release --locked --lib --features diagnostics cps3::`.
@@ -368,6 +368,44 @@ to `cps3VidWriteWord` / `cps3WriteWord` with RGB565 packing. Read
 `RamPal` in guest word order, `Cps3CurPal` in display order and
 `RamCRam` in guest byte order before computing the test checksums.
 These are component checks, not frozen routes or proof of gameplay.
+
+### CPS-3 display comparison
+
+The [standard-width renderer](src/cps3/video.rs) and list DMA are available
+with `diagnostics`, not through an adapter. Use the default buffered sprite
+DIP and all layers. The [generated fixture](src/cps3/video/tests.rs)
+checks eight RGB565 frames against isolated `DrvCps3Draw` calls at the
+[pinned revision](docs/reference.md). Write the same pattern to the
+reference video regions, using guest byte order for character data and
+`cps3VidWriteWord` for palette writes. Pulse `040c0082` from 9 to 8 to
+copy the listed objects and global offsets. Changing their live RAM
+without another pulse does not move objects. Map and scanline scroll,
+full-screen zoom and the unscaled score overlay update immediately.
+Test shadow pens, local and group flips, both score banks and the final
+zero-zoom read of the previous origin. Run:
+
+```sh
+mise exec -- cargo test --release --locked --lib --features diagnostics cps3::video::
+```
+
+**Renderer only.** For the two [private reference baselines](#cps-2-and-cps-3-reference-baselines)
+a separate host observed the video regions after each FBNeo step.
+Use `cps3Scan` in read mode for Sprite RAM, Sprite List, Video REG,
+the first eight Video REG_BUF words, Char ROM (score plane), Sprite ROM
+(character RAM), `ss_bank_base` and `ss_pal_base`. Convert each character
+longword to big-endian bytes. Supply the resolved `Cps3CurPal` entries,
+not the raw color RAM. Keep the Rust display across reset. Compare each
+384×224 image expanded to RGBA against the SDK capture, including the
+geometry and single-presentation header. Each phase had 5,120 steps;
+step one had no payload. Distinct counts below exclude that step.
+
+| Parent | Distinct images cold / reset | Zoom values per phase | Compared images | Differing pixels |
+| --- | ---: | ---: | ---: | ---: |
+| Red Earth | 3,171 / 3,173 | 84 | 10,238 | 0 |
+| Third Strike | 2,894 / 2,897 | 57 | 10,238 | 0 |
+
+This tests how the renderer interprets video memory, **not** whether Rust
+produces that memory from power-on. It is not a frozen gameplay route.
 
 ### Metal Slug pilot handoff
 

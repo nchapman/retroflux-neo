@@ -28,6 +28,10 @@ impl Characters {
         self.table = 0;
     }
 
+    pub fn bytes(&self) -> &[u8] {
+        &self.ram
+    }
+
     pub fn select(&mut self, value: u16) {
         self.bank = usize::from(value & 7) * BANK;
     }

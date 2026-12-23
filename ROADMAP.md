@@ -13,7 +13,7 @@ Don't wait for the whole collection before starting a board.
 | Neo Geo MVS | Metal Slug | Puzzle Bobble | Both frozen diagnostics match; acceptance open |
 | CPS-1 | Final Fight | Street Fighter II | [Both adapters](PLAN.md#cps-1-adapter-and-reset-probe) matched cold and reset probes; gameplay pending |
 | CPS-2 | Alien vs. Predator | Street Fighter Alpha 3 | [Dual-CPU hardware test](PLAN.md#cps-2-dual-cpu-board-diagnostic) matches; no Rust game boot yet |
-| CPS-3 | Red Earth | Street Fighter III: Third Strike | [PCM and video DMA probes](PLAN.md#cps-3-peripheral-probes); no boot yet |
+| CPS-3 | Red Earth | Street Fighter III: Third Strike | [Display comparison](PLAN.md#cps-3-display-comparison) and [device probes](PLAN.md#cps-3-peripheral-probes) match; no Rust game boot yet |
 
 Both CPS-2 and CPS-3 pairs [boot reproducibly in FBNeo](PLAN.md#cps-2-and-cps-3-reference-baselines),
 not yet in Rust. Use empty save directories for each cold run: these
