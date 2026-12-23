@@ -335,6 +335,21 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   overlapping window are nonzero. Compare the [separate register probe](../PLAN.md#cps-2-qsound-probe)
   against the unmodified device object. No upstream source or binary
   linked into the Rust candidate.
+- `src/cps3/sh2.rs`: partial Rust port of Juergen Buchmueller's
+  portable SH-2 core, Finalburn Alpha port by OopsWare, at
+  [the pinned revision](https://github.com/libretro/FBNeo/blob/88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab/src/cpu/sh2/sh2.cpp).
+  Retained the [full component notice and change declaration](../src/cps3/sh2.rs).
+  Non-commercial only; credit the author, retain notices, mark modifications
+  and contact the author about commercial use. Traced reset, `Sh2Run`,
+  instruction handlers, delay slots, `Sh2GetPC`, `CHECK_PENDING_IRQ`,
+  `sh2_exception`, external line handling, clock carry and stop requests.
+  No upstream instruction source or generated dispatch tables imported.
+  This is a Neo-local diagnostic, not a general processor in the SDK.
+- `src/cps3/board.rs`: [FBNeo terms](../LICENSE-FBNeo), same pin.
+  See `CPU_RUN_SYNCINT` in `burn.h`, `cps3Frame`, `cps3WriteWord`
+  and SH-2 mapping in `cps3/cps3run.cpp` for frame deadlines, interrupts,
+  palette DMA and mixed word/longword access. Only the
+  [generated test board](../PLAN.md#cps-3-sh-2-board-comparison) uses this bus.
 - `src/cps3.rs`, `src/cps3/`: [FBNeo terms](../LICENSE-FBNeo),
   same pinned revision. The CPS-3 sound device follows Philip Bennett's
   `cps3/cps3snd.cpp`. For character and palette DMA, register mapping,

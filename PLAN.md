@@ -336,12 +336,60 @@ bytes in each sample word. With no commands from the main CPU **both
 parent runs were silent**. Only the generated program tests audible
 output here. No machine boot or gameplay claim for either title.
 
+### CPS-3 SH-2 board comparison
+
+A [partial SH-2 interpreter](src/cps3/sh2.rs) executes ordinary generated
+instructions from vectors at zero. The [diagnostic board](src/cps3/board.rs)
+uses the existing sound, video, configuration and cabinet devices.
+**Not a game loader or an adapter.** Only a subset of integer, transfer,
+branch and exception instructions is implemented. The internal timers,
+DMAC and cache are not modeled. Unsupported opcodes stop the run.
+
+```sh
+mise exec -- cargo test --release --locked --lib --features diagnostics cps3::board::
+```
+
+The board runs four absolute deadlines within 419,533 cycles. IRQ10
+fires every third interleave across frame boundaries and on DMA
+completion. Palette DMA interrupts a slice, runs a further 2,500 cycles,
+clears busy and asserts IRQ10. A sync call still retires an instruction
+if the deadline has already passed. IRQ12 follows the fourth interleave.
+The CPU can carry a delay slot and a pending interrupt across frames.
+The [tests](src/cps3/board/tests.rs) include an initial countdown variant:
+its first DMA crosses the last deadline, finishing the frame at 421,795
+cycles. Both variants match again after the next interval.
+
+**Independent reference.** Use the [pinned](docs/reference.md) macOS
+arm64 library for CPU and sound with a private host compiling the same
+revision's `cps3run.cpp`. Select the Red Earth descriptor only for
+geometry; don't call a game initializer. Map the generated 64 KiB ROM
+as numeric longwords at zero, main RAM at 02000000, score RAM at
+05040000, the driver's default word handlers and the sound word ports.
+Use the test's 64 KiB sample pattern, zeroed configuration, all layers,
+RGB565, 59.59 Hz and 806 stereo pairs. Run `cps3Frame` 32 times, resetting
+the CPU from the test vectors and clearing volatile RAM, DMA and divider
+state before frames one and seventeen. Keep EEPROM and PCM across reset.
+
+Both programs matched on all 32 steps, each with 16 distinct images and
+32 audible frames. Each 700,068-byte record holds little-endian u32 PC,
+frame cycles and palette transfer count, 512 KiB main RAM, 384 × 224
+RGB565 words, signed stereo pairs and the entire 512-byte EEPROM.
+BLAKE3 of the 32 records in order:
+
+- Immediate transfer: `c4cfd6738105ab9d3c463efb5bd89c9d54c46afee47c55ea205b09722ba5c579`.
+- Late transfer: `8d1bd9fc9af007e02ccc37c2a75cad061473970ac67ef983a7f54c78eec26110`.
+
+Six further release runs per program on M4 Max took 1.48–1.64 ms/frame
+(range of means for `advance` alone, checking each record outside the
+timer). There was no prior SH-2 implementation to benchmark against.
+This measures a tight diagnostic loop, not gameplay performance or parity.
+
 ### CPS-3 peripheral probes
 
 Red Earth (`redearth`, Europe 961121) and Street Fighter III: Third Strike
 (`sfiii3`, Europe 990608) are distinct 384×224 parents. Both reach the
-same CPS-3 device handlers. **Not bootable:** the diagnostic tests word
-access, DMA, drawing and sound, not SH-2 execution, game loading or replay.
+same CPS-3 device handlers. The isolated tests below cover word access, DMA, drawing and sound,
+separately from the generated SH-2 board. Neither game boots in Rust yet.
 It is not in the default build or advertised by the core.
 
 Run `mise exec -- cargo test --release --locked --lib --features diagnostics cps3::`.

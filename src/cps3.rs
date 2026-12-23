@@ -1,15 +1,18 @@
-//! CPS-3 peripheral diagnostic, not a bootable machine.
+//! CPS-3 device and generated-program diagnostics, not a game loader.
 //!
 //! Word addresses are on the SH-2 bus. PCM and video DMA share the
 //! assembled graphics/sample region, but see different byte lanes.
 //! Reference: FBNeo 88e7f4a5, cps3run.cpp and cps3snd.cpp; see docs/reference.md.
 
+mod board;
 mod characters;
 mod io;
 mod palette;
 mod pcm;
+mod sh2;
 mod video;
 
+pub use board::{Board, Output};
 pub use io::Cabinet;
 pub use video::{Display, Frame};
 
