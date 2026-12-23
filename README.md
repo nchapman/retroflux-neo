@@ -1,14 +1,12 @@
 # Retroflux Neo — Arcade (FBNeo)
 
 Retroflux Neo targets the arcade hardware families supported by FBNeo.
-The first working board is **Neo Geo MVS**, one slot, Europe/Asia. The
-Rust export matched the pinned FBNeo verification build on two [frozen
-diagnostics](suites/gameplay/README.md#rust-candidate-replay): Metal Slug
-(5,120 steps) and Puzzle Bobble (4,608). These are not an acceptance suite.
-See the [plan](PLAN.md), [upstream notices](docs/reference.md) and
-[roadmap](ROADMAP.md).
-
-[Standard CPS-1](PLAN.md#cps-1-adapter-and-reset-probe) runs Final Fight and Street Fighter II through cold boot and reset. Gameplay validation is pending.
+The Rust export matches five [frozen gameplay routes](suites/gameplay/diagnostics/frozen.md#rust-candidate-results)
+each on **Neo Geo MVS** (one slot, Europe/Asia) and **standard CPS-1**.
+CPS-2 and CPS-3 have hardware diagnostics but no game boot. These results
+are not an acceptance suite. See the [plan](PLAN.md), [source and license
+notes](docs/reference.md), [driver inventory](docs/arcade-inventory.md)
+and [roadmap](ROADMAP.md).
 
 `src/arcade.rs` connects both boards to the [Retroflux SDK](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/CORE_SDK.md);
 `libretro/` exports the same implementation. Supply a supported parent ZIP

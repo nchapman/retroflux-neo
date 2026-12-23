@@ -203,3 +203,23 @@ fn busy_voice_ignores_retrigger_and_stop_mask_is_selective() {
     }
     assert_eq!(chip.status(), 0);
 }
+
+#[test]
+fn empty_sample_sockets_cannot_restore_an_active_voice() {
+    use retroflux_state::{Reader, Writer};
+    let mut sampled = Sound::new(Roms::default());
+    sampled.bus.oki = sample();
+    sampled.bus.write(0, 0xf002, 0x81);
+    sampled.bus.write(0, 0xf002, 0x10);
+    assert_eq!(sampled.status(), 1);
+    let mut state = vec![0; 65536];
+    sampled.save(&mut Writer::new(&mut state)).unwrap();
+    assert!(sampled.decode(&mut Reader::new(&state), 0, 0).is_ok());
+    let mut fm_only = Sound::new(Roms::default());
+    assert!(fm_only.decode(&mut Reader::new(&state), 0, 0).is_err());
+    fm_only.bus.write(0, 0xf002, 0x81);
+    fm_only.bus.write(0, 0xf002, 0x10);
+    assert_eq!(fm_only.bus.read(0, 0xf002), 0);
+    fm_only.finish(167700, 167700);
+    assert_eq!(fm_only.samples(), &[0; 805]);
+}

@@ -11,6 +11,7 @@ fn graphics() -> ProgramBus {
         audio: Default::default(),
         wiring: SETS[0].wiring,
         pixels: vec![15; 0x400000],
+        stars: Vec::new(),
         words: Vec::new(),
     }
 }
@@ -76,9 +77,9 @@ fn object() -> (Video, ProgramBus) {
 #[test]
 fn missing_object_window_blanks_the_list_instead_of_drawing_stale_objects() {
     let (mut v, p) = object();
-    v.draw(&p);
+    v.draw(&p, 1);
     set(&mut v.registers, 0, 0x9300);
-    v.draw(&p);
+    v.draw(&p, 1);
     assert_eq!(v.screen[0], 0);
 }
 
@@ -92,12 +93,12 @@ fn delayed_objects_cover_only_low_priority_pens_of_the_layer_below() {
     p.pixels[0x220000..0x220002].copy_from_slice(&[2, 3]);
     v.palette[PAGE + 2] = 0xff;
     v.palette[PAGE + 3] = 0xff00;
-    v.draw(&p);
+    v.draw(&p, 1);
     assert_eq!(&v.screen[..3], &[0xff, 0xff00, 0]);
     set(&mut v.ram, 0x10006, 0xff00);
-    v.draw(&p);
+    v.draw(&p, 1);
     assert_eq!(&v.screen[..3], &[0xff, 0xff0000, 0xff0000]);
-    v.draw(&p);
+    v.draw(&p, 1);
     assert_eq!(&v.screen[..3], &[0xff, 0xff00, 0]);
 }
 
@@ -118,8 +119,66 @@ fn middle_scroll_applies_wrapped_row_offsets_before_fetching_a_flipped_tile() {
     p.pixels[0x3000ff] = 2;
     v.palette[2 * PAGE + 1] = 0xff;
     v.palette[2 * PAGE + 2] = 0xff00;
-    v.draw(&p);
+    v.draw(&p, 1);
     assert_eq!(&v.screen[..2], &[0xff00, 0xff]);
     assert_eq!(v.screen[WIDTH], 0);
     assert_eq!(v.screen[WIDTH + 16], 0xff);
+}
+
+#[test]
+fn bank_priority_and_mirroring_depend_on_the_graphics_socket() {
+    assert_eq!(Layout::Dm620.map(0, 0x1000), Some(0x500000));
+    assert_eq!(Layout::Dm620.map(0, 0x2000), Some(0x200000));
+    assert_eq!(Layout::Dm620.map(3, 0x1000), Some(0x400000));
+    assert_eq!(Layout::Dm620.map(3, 0x1400), Some(0x400000));
+    assert_eq!(Layout::Dm620.map(2, 0x4001), Some(0x100));
+    assert_eq!(Layout::St24M1.map(1, 0x7000), Some(0x780000));
+    assert_eq!(Layout::St24M1.map(3, 0), Some(0x400000));
+    assert_eq!(Layout::St24M1.map(0, 0x2500), Some(0x250000));
+    assert_eq!(Layout::St24M1.map(2, 0x1fff), None);
+    assert_eq!(Layout::Yi24B.map(1, 0x4800), None);
+    assert_eq!(Layout::Yi24B.map(2, 0x2400), Some(0x240000));
+    assert_eq!(Layout::Yi24B.map(3, 0x400), Some(0x100000));
+}
+
+#[test]
+fn star_planes_scroll_wrap_and_cycle_through_reversed_palette_groups() {
+    let mut p = graphics();
+    p.wiring = SETS[3].wiring;
+    p.stars = vec![15; 8192];
+    p.stars[0] = 0;
+    p.stars[4096 + 2 * 256 + 16] = 0x81;
+    let mut v = Video::default();
+    set(&mut v.registers, 0x18, 448);
+    set(&mut v.registers, 0x1a, 240);
+    v.palette[4 * PAGE + 1] = 10;
+    v.palette[5 * PAGE + 79] = 20;
+    v.draw(&p, 224);
+    assert_eq!(&v.screen[..2], &[0, 0]);
+    set(&mut v.registers, 0x66, 0x10);
+    v.draw(&p, 224);
+    assert_eq!(&v.screen[..2], &[10, 20]);
+    v.draw(&p, 240);
+    assert_eq!(&v.screen[..2], &[0, 0]);
+}
+
+#[test]
+fn b05_uses_spaced_enable_bits_and_a_separate_palette_strobe_mask() {
+    let mut v = Video::default();
+    let mut p = graphics();
+    p.wiring = SETS[4].wiring;
+    let layout = p.wiring.display;
+    set(&mut v.ram, 0x10002, 0xf0f0);
+    v.write(layout, 0x73, 4);
+    v.write(layout, 0x0a, 0x91);
+    v.write(layout, 0x0b, 0);
+    set(&mut v.registers, 4, 0x9000);
+    set(&mut v.ram, tile_offset(4, 1, 16), 0x2400);
+    p.pixels[0x240000] = 1;
+    set(&mut v.registers, 0x68, 0x2004);
+    v.draw(&p, 1);
+    assert_eq!(v.screen[0], 0);
+    set(&mut v.registers, 0x68, 0x2008);
+    v.draw(&p, 1);
+    assert_eq!(v.screen[0], 0xff00);
 }

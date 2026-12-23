@@ -1,7 +1,9 @@
-//! MVS main processor diagnostics for the two reviewed parent sets.
+//! MVS main processor diagnostics for standard single-slot cartridges.
 //!
 //! Behavioral reference: FBNeo 88e7f4a5, NeoLoadCode, NeoUpdateVector,
-//! MapVectorTable and NeoMapActiveCartridge. See docs/reference.md for terms.
+//! NeoLoadADPCM, MapVectorTable, Bankswitch and NeoMapActiveCartridge.
+//! Team FB Neo © 2004–2025; Final Burn © 2001 Dave. See LICENSE-FBNeo
+//! (including MAME notices) and docs/reference.md for terms.
 
 mod board;
 mod calendar;
@@ -10,7 +12,7 @@ mod video;
 mod ym;
 
 use crate::catalog::{self, Placement};
-use crate::media::Archive;
+use crate::media::{Archive, Member};
 pub use board::{Boot, Boundary, Inputs};
 
 const BANK: usize = 0x100000;
@@ -34,6 +36,7 @@ pub struct ResetFetch {
 pub struct ProgramBus {
     set: &'static str,
     cart: Vec<u8>,
+    bank: u8,
     sound: Vec<u8>,
     samples: Vec<u8>,
     graphics: video::Graphics,
@@ -72,7 +75,7 @@ impl ProgramBus {
         Self::assemble(
             "self-test",
             Placement::Linear,
-            vec![0; BANK],
+            vec![vec![0; BANK]],
             bios,
             sound,
             vec![0; 256],
@@ -83,23 +86,20 @@ impl ProgramBus {
     /// Check all required streams and assemble the CPU-visible program regions.
     ///
     /// # Errors
-    /// Rejects unsupported, incomplete, ambiguous or corrupt pilot media.
+    /// Rejects unsupported, incomplete, ambiguous or corrupt media.
     pub fn load(parent: &[u8], firmware: &[u8]) -> Result<Self, String> {
         let mut game = Archive::open(parent).map_err(|e| format!("parent: {e}"))?;
         let set = catalog::identify(&game)?;
-        if game.len() != set.sprites.len() + set.samples.len() + 3 {
+        if game.len() != set.program.len() + set.sprites.len() + set.samples.len() + 2 {
             return Err(format!("{}: unexpected parent member count", set.id));
         }
         let sound = game.read(set.sound)?;
-        // Both boards share the V region between A and Delta-T. NeoLoadADPCM
-        // places chips at V1 strides, leaving the short final socket padded.
-        let stride = set.samples[0].size;
-        let mut samples = vec![0; set.samples.len() * stride];
-        for (slot, &member) in samples.chunks_exact_mut(stride).zip(set.samples) {
-            slot[..member.size].copy_from_slice(&game.read(member)?);
-        }
-        let cart = game
-            .read(set.program)
+        let samples = Self::read_samples(&mut game, set.samples)?;
+        let cart = set
+            .program
+            .iter()
+            .map(|&m| game.read(m))
+            .collect::<Result<Vec<_>, _>>()
             .map_err(|e| format!("{}: {e}", set.id))?;
         let mut board = Archive::open(firmware).map_err(|e| format!("neogeo.zip: {e}"))?;
         let bios = board.program(catalog::MVS_EUR, &[catalog::SM1], false)?;
@@ -125,24 +125,42 @@ impl ProgramBus {
         ))
     }
 
+    fn read_samples(game: &mut Archive<'_>, members: &[Member]) -> Result<Vec<u8>, String> {
+        // These cartridges share the V region between A and Delta-T. NeoLoadADPCM
+        // places chips at V1 strides, leaving the short final socket padded.
+        let stride = members[0].size;
+        let mut samples = vec![0; members.len() * stride];
+        for (slot, &member) in samples.chunks_exact_mut(stride).zip(members) {
+            slot[..member.size].copy_from_slice(&game.read(member)?);
+        }
+        Ok(samples)
+    }
+
     fn assemble(
         set: &'static str,
         placement: Placement,
-        mut cart: Vec<u8>,
+        program: Vec<Vec<u8>>,
         bios: Vec<u8>,
         sound: Vec<u8>,
         samples: Vec<u8>,
         graphics: video::Graphics,
     ) -> Self {
+        let mut sockets = program.into_iter();
+        let mut cart = sockets.next().expect("cartridge requires P1");
+        // SWAPP is wired on P1 only. Additional sockets follow in physical order.
         if matches!(placement, Placement::ExchangeHalves) {
             let half = cart.len() / 2;
             cart.rotate_left(half);
+        }
+        for chip in sockets {
+            cart.extend_from_slice(&chip);
         }
         // FBNeo rounds the allocation up before choosing the mapping. A 512 KiB
         // P1 has a zero-filled upper half, not a second copy of its first half.
         cart.resize(cart.len().next_multiple_of(BANK), 0);
         Self {
             set,
+            bank: 0,
             cart,
             sound,
             samples,
@@ -157,7 +175,7 @@ impl ProgramBus {
     /// # Errors
     /// Returns an error on an odd PC or a fetch outside the modeled ROMs.
     pub fn reset_fetch(&mut self) -> Result<ResetFetch, String> {
-        self.board_vectors = true;
+        self.reset_mapping();
         let stack = self.vector(0)?;
         let pc = self.vector(4)?;
         let word = self
@@ -190,8 +208,13 @@ impl ProgramBus {
             0..VECTOR_BYTES if self.board_vectors => (&self.bios, address as usize),
             0..=0x0fffff => (&self.cart, address as usize),
             0x200000..=0x2fffff => {
-                let bank = if self.cart.len() > BANK { BANK } else { 0 };
-                (&self.cart, bank + (address as usize - 0x200000))
+                // One-page boards mirror P1. Larger boards start at page 1.
+                let page = if self.cart.len() > BANK {
+                    1 + usize::from(self.bank)
+                } else {
+                    0
+                };
+                (&self.cart, page * BANK + (address as usize - 0x200000))
             }
             BIOS_BASE..=0xc7ffff => {
                 let offset = address - BIOS_BASE;
@@ -210,8 +233,24 @@ impl ProgramBus {
         ]))
     }
 
-    /// Write a vector-select strobe. Returns false for unmodeled registers.
-    pub fn write_byte(&mut self, address: u32, _value: u8) -> bool {
+    fn valid_bank(&self, bank: u8) -> bool {
+        bank == 0 || (bank < 8 && (1 + usize::from(bank)) * BANK < self.cart.len())
+    }
+
+    fn reset_mapping(&mut self) {
+        self.board_vectors = true;
+        self.bank = 0;
+    }
+
+    /// Write a vector or program-bank strobe. Returns false for unmodeled registers.
+    pub fn write_byte(&mut self, address: u32, value: u8) -> bool {
+        let address = address & 0xffffff;
+        if (0x2ffff0..=0x2fffff).contains(&address) && self.cart.len() > BANK {
+            // Only three bank lines. Absent sockets select the first bank.
+            let bank = value & 7;
+            self.bank = if self.valid_bank(bank) { bank } else { 0 };
+            return true;
+        }
         match address & 0xff001f {
             0x3a0003 => self.board_vectors = true,
             0x3a0013 => self.board_vectors = false,

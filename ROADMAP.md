@@ -50,12 +50,13 @@ unattended boot traces nor repeat runs of one title fill another slot.
 
 ## Work plan
 
-1. **Here — MVS pilots.** The [Rust export](suites/gameplay/README.md#rust-candidate-replay)
-   matches both routes through the final step on video, audio, AV and system
-   RAM. Both support [native ↔ export snapshots](suites/gameplay/README.md#mvs-lifecycle-probe).
-   Standard CPS-1 also runs through both hosts; the export matches both frozen routes.
-   Pinned MVS boot and [private pilot](suites/gameplay/README.md#frozen-private-diagnostic)
-   verified on the RTC build. Pulse caught the expected mismatch.
+1. **Integrate boards by subsystem.** The [Rust export](suites/gameplay/diagnostics/frozen.md#rust-candidate-results)
+   matches all ten reviewed MVS and CPS-1 routes. Keep those regressions
+   running while [parallel ports](docs/architecture.md#parallel-subsystem-ports)
+   connect CPS-2 and CPS-3 to their board buses, loaders and both hosts.
+   The [pinned arcade inventory](docs/arcade-inventory.md) counts 9,237
+   game drivers. Ten have Rust catalog entries; the 585 local sets below
+   are a separate sample, not the denominator.
 2. **Validate the board map.** The [pair ledger](docs/board-pairs.md)
    retains every original key and proposed pair. Beyond the four mandatory
    pairs, track 44 source-backed proposals and 19 provisional comparisons;

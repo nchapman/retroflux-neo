@@ -222,7 +222,8 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   FM/ADPCM and PSG advance lazily on separate update requests. Preserve
   the Q16 phase and four-sample history across output segments.
 - `src/mvs/`: main bus, video registers, scheduler and verification
-  calendar informed by `neo_run.cpp` (single-slot cartridge, 100% speed),
+  calendar informed by `neo_run.cpp` (single-slot cartridge, 100% speed;
+  `Bankswitch`, `NeoMapActiveCartridge`, `NeoFrame` and `neogeoReset`),
   `neo_palette.cpp`, `neo_upd4990a.cpp` and `d_neogeo.cpp`.
 - `src/mvs/video.rs` and `src/mvs/video/`: standard MVS layers,
   zoom, animation, DAC and slice timing informed by `neogeo.cpp`,
@@ -235,7 +236,7 @@ This is a local, noncommercial diagnostic, not distribution clearance.
 - `src/cps.rs`, `src/cps/`: CPS-1 parent listings and lane placement
   from `capcom/d_cps1.cpp` and `cps_config.cpp`; read/fetch aperture from
   `cps_mem.cpp`, `cps_run.cpp`, `burn/load.cpp` and `cpu/m68000_intf.cpp`.
-  Both parents use `DrvInit`, not the raster path. `CpsInit` in `cps.cpp`
+  The original pair uses `DrvInit`, not the raster path. `CpsInit` in `cps.cpp`
   truncates 10 MHz at 59.63 Hz to 167,700 cycles. `Cps1Frame` asserts a
   held IRQ2 and runs four slices with instruction overshoot carried forward.
   `cpu/m68k/m68kcpu.c` and `m68k_in.c` account for STOP and self-branches
@@ -243,13 +244,16 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   Port mirrors, cabinet bits and defaults follow `cps_rw.cpp` and the parent
   input/DIP lists. `burner/libretro/retro_memory.cpp` selects `CpsRamFF`.
   `src/arcade.rs` follows `retro_input.cpp` (Classic, including the
-  six-button layout) and `libretro.cpp` (`retro_reset`, `ForceFrameStep`).
+  six-button layout), `libretro.cpp` (`retro_reset`, `ForceFrameStep`,
+  `retro_get_system_av_info`) and `burn.cpp` (`BurnDrvGetFullSize`,
+  `BurnDrvGetAspect`).
   `DrvReset` in `cps_run.cpp` preserves RAM, sound devices and the Z80
   carry from `ps.cpp`, clearing the 68000 carry. The Rust snapshot format
   is local to the two adapters, not FBNeo scan data.
 - `src/cps/video.rs`: FBNeo's Capcom driver at the revision above, under
   the same [FBNeo terms](../LICENSE-FBNeo). Followed `CpsLoadTiles` in
-  `cps.cpp`, the S224B and STF29 ranges in `cps_config.cpp`, the palette
+  `cps.cpp`, `CpsLoadStars` and the star planes in `cps_draw.cpp`. Followed
+  S224B, STF29, DM620, ST24M1 and YI24B in `cps_config.cpp`, the palette
   strobe in `cps_rw.cpp`, `GetPalette` in `cps.h` and `cps_pal.cpp`.
   Traced layer and object order through `cps_draw.cpp`, `cps_obj.cpp`,
   `cps_scr.cpp`, `cpsr.cpp`, `cpsrd.cpp`, `cpst.cpp` and `ctv_do.h`.

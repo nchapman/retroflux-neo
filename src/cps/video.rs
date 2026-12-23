@@ -17,11 +17,14 @@ const PAGE: usize = 512;
 pub(super) enum Layout {
     S224B,
     Stf29,
+    Dm620,
+    St24M1,
+    Yi24B,
 }
 
 struct Controls {
     order: usize,
-    enable: u16,
+    enable: [u16; 3],
     priority: [usize; 4],
     palette: usize,
 }
@@ -31,13 +34,23 @@ impl Layout {
         match self {
             Self::S224B => Controls {
                 order: 0x6e,
-                enable: 2,
+                enable: [2, 4, 8],
                 priority: [0x66, 0x70, 0x68, 0x72],
                 palette: 0x6a,
             },
-            Self::Stf29 => Controls {
+            Self::Yi24B => Controls {
+                order: 0x68,
+                enable: [2, 8, 32],
+                priority: [0x6a, 0x6c, 0x6e, 0x70],
+                palette: 0x72,
+            },
+            Self::Stf29 | Self::Dm620 | Self::St24M1 => Controls {
                 order: 0x66,
-                enable: 8,
+                enable: if matches!(self, Self::Stf29) {
+                    [8, 16, 32]
+                } else {
+                    [2, 4, 8]
+                },
                 priority: [0x68, 0x6a, 0x6c, 0x6e],
                 palette: 0x70,
             },
@@ -48,48 +61,83 @@ impl Layout {
     // bank selects. On STF29 all three scroll planes live in the last bank.
     fn map(self, layer: usize, tile: u16) -> Option<usize> {
         let address = usize::from(tile) << [1, 0, 1, 3][layer];
-        let bank = match (self, layer, address) {
-            (Self::S224B, 0, 0..=0x43ff)
+        let mapped = match (self, layer, address) {
+            // DM620 selects the narrow banks first, then mirrors the wide bank.
+            (Self::Dm620, 3, 0x8000..=0xbfff) => 0x8000 + (address & 0x1fff),
+            (Self::Dm620, 0, 0x2000..=0x3fff) => 0xa000 + (address & 0x1fff),
+            (Self::Dm620, _, 0..=0x1ffff) => address & 0x7fff,
+            (Self::St24M1, 1, 0x7000..=0x7fff) | (Self::St24M1, 3, 0..=0x7fff) => 0x8000 + address,
+            (Self::St24M1, 0, 0..=0x4fff)
+            | (Self::St24M1, 2, 0x4000..=0x7fff)
+            | (Self::Yi24B, 0, 0..=0x1fff)
+            | (Self::Yi24B, 1, 0x4000..=0x47ff)
+            | (Self::Yi24B, 2, 0x4800..=0x7fff)
+            | (Self::Yi24B, 3, 0x2000..=0x3fff)
+            | (Self::S224B, 0, 0..=0x43ff)
             | (Self::S224B, 1, 0x4400..=0x4bff)
             | (Self::S224B, 2, 0x6000..=0x7fff)
             | (Self::S224B, 3, 0x4c00..=0x5fff)
-            | (Self::Stf29, 0, 0..=0x11fff) => 0,
+            | (Self::Stf29, 0, 0..=0x11fff) => address,
             (Self::Stf29, 1, 0x4000..=0x4fff)
             | (Self::Stf29, 2, 0x5000..=0x7fff)
-            | (Self::Stf29, 3, 0x2000..=0x3fff) => 0x10000,
+            | (Self::Stf29, 3, 0x2000..=0x3fff) => 0x10000 + address,
             _ => return None,
         };
-        Some((bank + address) * 128)
+        Some(mapped * 128)
     }
 }
 
 // Retain raw pen numbers: 15 is transparent; priority masks and palette
 // indices then need no inversion.
-pub(super) fn decode(archive: &mut Archive<'_>, chips: &[Member]) -> Result<Vec<u8>, String> {
-    let (groups, tail) = chips.as_chunks::<4>();
-    if !tail.is_empty() {
-        return Err("incomplete graphics bank".into());
-    }
-    let mut pixels = Vec::with_capacity(groups.len() * 0x400000);
-    for &[a, b, c, d] in groups {
-        let planes = [
-            archive.read(a)?,
-            archive.read(b)?,
-            archive.read(c)?,
-            archive.read(d)?,
-        ];
-        for offset in (0..a.size).step_by(2) {
-            for [low, high] in planes.as_chunks::<2>().0 {
-                pixels.extend(unpack([
-                    low[offset],
-                    low[offset + 1],
-                    high[offset],
-                    high[offset + 1],
-                ]));
+pub(super) fn decode(
+    archive: &mut Archive<'_>,
+    mut chips: &[Member],
+    layout: Layout,
+) -> Result<(Vec<u8>, Vec<u8>), String> {
+    let mut pixels = Vec::with_capacity(chips.iter().map(|m| m.size * 2).sum());
+    let mut stars = Vec::new();
+    while let Some(first) = chips.first() {
+        // One 64-bit fetch takes either eight bytes or four words. Width
+        // can change at each bank, even within one parent.
+        let width = if first.size < 0x80000 { 1 } else { 2 };
+        let (bank, rest) = chips
+            .split_at_checked(8 / width)
+            .ok_or("incomplete graphics bank")?;
+        if bank.iter().any(|m| m.size != first.size) || !first.size.is_multiple_of(2) {
+            return Err("inconsistent graphics bank".into());
+        }
+        let lanes = bank
+            .iter()
+            .map(|&m| archive.read(m))
+            .collect::<Result<Vec<_>, _>>()?;
+        if pixels.is_empty() && matches!(layout, Layout::St24M1) {
+            for lane in lanes.iter().step_by(4 / width).take(2) {
+                stars.extend(lane.iter().step_by(width).take(4096));
             }
         }
+        for offset in (0..first.size).step_by(width) {
+            for half in lanes.chunks_exact(4 / width) {
+                let planes = if width == 1 {
+                    [
+                        half[0][offset],
+                        half[1][offset],
+                        half[2][offset],
+                        half[3][offset],
+                    ]
+                } else {
+                    [
+                        half[0][offset],
+                        half[0][offset + 1],
+                        half[1][offset],
+                        half[1][offset + 1],
+                    ]
+                };
+                pixels.extend(unpack(planes));
+            }
+        }
+        chips = rest;
     }
-    Ok(pixels)
+    Ok((pixels, stars))
 }
 
 fn unpack(planes: [u8; 4]) -> [u8; 8] {
@@ -214,12 +262,38 @@ impl Video {
         update_palette(&mut self.palette, &self.palette_dma, pages);
     }
 
-    pub fn draw(&mut self, program: &ProgramBus) {
+    // The two star planes share an enable but have independent scroll and
+    // palette pages. Unlike tile pens, star colors index FBNeo's reversed
+    // palette directly. Star control reference: loic.petit, via cps_draw.cpp.
+    fn draw_stars(&mut self, stars: &[u8], frame: u64) {
+        for (plane, entries) in stars.as_chunks::<4096>().0.iter().enumerate() {
+            let sx = usize::from(word(&self.registers, 0x18 + plane * 4)) + 64;
+            let sy = usize::from(word(&self.registers, 0x1a + plane * 4)) + 16;
+            for (index, &value) in entries.iter().enumerate() {
+                if value == 15 {
+                    continue;
+                }
+                let x = ((index >> 8) * 32 + usize::from(value & 31)).wrapping_sub(sx) & 511;
+                let y = index.wrapping_sub(sy) & 255;
+                if x < WIDTH && y < HEIGHT {
+                    let period = if value & 128 == 0 { 15 } else { 14 };
+                    let color = usize::from(value >> 5) * 16 + ((frame >> 4) % period) as usize;
+                    self.screen[y * WIDTH + x] = self.palette[(4 + plane) * PAGE + (color ^ 15)];
+                }
+            }
+        }
+    }
+
+    pub fn draw(&mut self, program: &ProgramBus, frame: u64) {
         let layout = program.wiring.display;
         let controls = layout.controls();
         let order = word(&self.registers, controls.order);
         let layers: [usize; 4] =
             std::array::from_fn(|slot| usize::from(order >> (6 + 2 * slot) & 3));
+        self.screen.fill(self.palette[6 * PAGE - 1]);
+        if order & 0x30 != 0 && !program.stars.is_empty() {
+            self.draw_stars(&program.stars, frame);
+        }
         let renderer = Renderer {
             layout,
             pixels: &program.pixels,
@@ -230,7 +304,6 @@ impl Video {
                 .priority
                 .map(|offset| word(&self.registers, offset)),
         };
-        self.screen.fill(self.palette[6 * PAGE - 1]);
         let objects = region(&self.ram, word(&self.registers, 0), 0x800, 0x800);
         // An invalid table clears the slot without rotating the buffers.
         if objects.is_none() {
@@ -247,7 +320,7 @@ impl Video {
                     renderer.scroll(&mut self.screen, below, true);
                 }
                 previous = None;
-            } else if order & (controls.enable << (layer - 1)) != 0 {
+            } else if order & controls.enable[layer - 1] != 0 {
                 renderer.scroll(&mut self.screen, layer, false);
                 previous = Some(layer);
             } else {
@@ -290,7 +363,7 @@ fn flip(coord: usize, size: usize, reversed: bool) -> usize {
     if reversed { size - 1 - coord } else { coord }
 }
 
-// Both boards use the same column-major maps, scroll offsets, row table
+// Standard boards use the same column-major maps, scroll offsets, row table
 // and tile flips. Address decoding and priority are board-specific.
 struct Span {
     dest: std::ops::Range<usize>,

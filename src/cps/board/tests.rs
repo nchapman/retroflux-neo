@@ -20,6 +20,7 @@ fn with_audio(index: usize, audio: crate::cps::sound::Roms) -> Boot {
         set: set.id,
         wiring: set.wiring,
         pixels: Vec::new(),
+        stars: Vec::new(),
         audio,
         words,
     })
@@ -109,4 +110,103 @@ fn separate_rom_ram_graphics_and_output_lanes() {
     assert_eq!(bus.sound.command(), Some((123, 0x34)));
     assert_eq!(bus.sound.fade(), 0x33);
     assert_eq!(&bus.video.registers[0x80..0x82], &[0, 0x12]);
+}
+
+#[test]
+fn portrait_monitor_and_cabinet_connections_follow_the_parent() {
+    for (index, id_port, id, dip_c, player) in [
+        (2, 0x100, 0, 0xff, 0xcf),
+        (3, 0x100, 0, 0xff, 0x8f),
+        (4, 0x160, 5, 0x9f, 0xcf),
+    ] {
+        let mut board = machine(index);
+        assert_eq!(board.is_vertical(), index == 4);
+        assert_eq!(board.screen().len(), 384 * 224);
+        let bus = &mut board.bus;
+        bus.input.players = [0x70, 0];
+        assert_eq!(bus.read8(0, 0x800001), player);
+        assert_eq!(bus.read16(0, 0x800000 + id_port), id);
+        assert_eq!(bus.read8(0, 0x80001c), 0xff);
+        assert_eq!(bus.read8(0, 0x80001e), dip_c);
+    }
+}
+
+#[test]
+fn four_way_diagonals_use_independent_last_single_axes() {
+    let mut board = machine(2);
+    for (players, expected) in [
+        ([1, 8], [1, 8]),
+        ([0x19, 0x29], [0x18, 0x21]),
+        ([9, 9], [8, 1]),
+        ([0, 0], [0, 0]),
+        ([9, 9], [9, 9]),
+    ] {
+        board
+            .advance(Inputs {
+                players,
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(&board.system_ram()[2..4], &expected.map(|v: u8| !v));
+    }
+}
+
+#[test]
+fn direct_cabinet_opposites_round_trip_but_diagonal_history_is_invalid() {
+    use retroflux_state::{Reader, Writer};
+    let mut board = machine(2);
+    board
+        .advance(Inputs {
+            players: [3, 12],
+            ..Default::default()
+        })
+        .unwrap();
+    let mut state = vec![0; 320 * 1024];
+    let mut writer = Writer::new(&mut state);
+    board.save(&mut writer).unwrap();
+    let axis = writer.position() - 2;
+    let mut restored = machine(2);
+    restored
+        .restore(Reader::new(&state), state.len(), true)
+        .unwrap();
+    for invalid in [5, 15, 16] {
+        state[axis] = invalid;
+        assert!(
+            restored
+                .restore(Reader::new(&state), state.len(), true)
+                .is_err()
+        );
+    }
+    let diagonal = Inputs {
+        players: [9, 9],
+        ..Default::default()
+    };
+    board.advance(diagonal).unwrap();
+    restored.advance(diagonal).unwrap();
+    assert_eq!(board.system_ram(), restored.system_ram());
+}
+
+#[test]
+fn restored_four_way_gate_resumes_a_held_diagonal() {
+    use retroflux_state::{Reader, Writer};
+    let mut board = machine(2);
+    board
+        .advance(Inputs {
+            players: [2, 4],
+            ..Default::default()
+        })
+        .unwrap();
+    let mut state = vec![0; 320 * 1024];
+    board.save(&mut Writer::new(&mut state)).unwrap();
+    board.reset().unwrap();
+    board
+        .restore(Reader::new(&state), state.len(), true)
+        .unwrap();
+    board
+        .advance(Inputs {
+            players: [6, 6],
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(&board.system_ram()[2..4], &[!4, !2]);
 }

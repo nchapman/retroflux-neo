@@ -46,11 +46,6 @@ A hit is not a round clear; the replay may continue after the event.
 | CPS-3 | `sfiii2-pilot-03` | 2,088 | Alex earns a 1,000-point Tech Bonus against Necro (1,008) and attacks from the right (1,710). |
 | CPS-3 | `sfiii-pilot-01` | 2,088 | Dudley is down as Ken fires a projectile (1,116), then knocks out Ken with a punch at 3,700 points (1,962). |
 
-**Separate candidate result:** The Rust export matched `ffight` and `sf2`
-on all four channels through the final frame. Reference self-replay
-alone does not test the Rust emulator. For the two original MVS candidate
-runs see [Rust candidate replay](../README.md#rust-candidate-replay).
-
 The first Strider and 1941 attempts stayed in attract mode. The successful
 1941 run used 24-step holds. For Strider and Blazing Star, the approved model
 continued its own inspected recording with `--prefix-input` in a fresh trial:
@@ -71,6 +66,42 @@ landed the combo, not the player. Third Strike stayed at half credit on the
 Second Impact also reached combat with 18-step holds after earlier attempts
 stalled in the input test, title or demo. These are observations about the
 routes, not a requirement to change emulator timing.
+
+## Rust candidate results
+
+Lab candidate `de6712ea9e4b41837fe0d195752635f0af49cc41f1b047049b00ee829e90dfcc`
+against the pinned reference: **10 matched, 0 differing, 10 blocked**.
+Every MVS and CPS-1 route matched video, audio, AV and system RAM from
+power-on through its final step. Every CPS-2 and CPS-3 route stopped at
+frame 0 (`candidate worker: failed to fill whole buffer`); neither board
+has a game loader connected to the export. These are diagnostics, not
+project acceptance cases.
+
+For the candidate run, replace the second `"$ORACLE"` below with the Rust
+export and omit the reference-only candidate options. On MVS use the
+[verification clock and firmware](../README.md#rust-candidate-replay).
+For example, reproduce the first block with `TRIAL=19xx-pilot-01`:
+
+```sh
+mise run lab -- suite run ".retroflux/trials/$TRIAL/lock.json" --reference "$ORACLE" --candidate "$CORE"
+```
+
+On the ten matches, `suite transitions --replay-memory system` also passed
+reset and 60-step midpoint continuation. MVS added `--host-owned-saves`:
+full-context restore, save ownership and battery persistence passed on all
+five. CPS-1 skipped battery checks because it exposes no save RAM.
+
+### Adapter and lifecycle comparison
+
+A separate private probe compared the SDK and Rust export to an uninterrupted
+native witness on all ten working routes. Cold reload and bidirectional
+snapshot exchange passed at step 0, step 1, each quarter and the penultimate
+step (60 pairs). MVS additionally restored 64 KiB of backup RAM from disk
+at each checkpoint. Both hosts rejected a damaged snapshot on each route.
+After reset, the adapters exchanged states again and replayed the complete
+input stream. Video, PCM, AV, system RAM and applicable backup RAM matched
+for 45,088 steps before reset and another 45,088 after reset. This measures
+adapter consistency, not post-reset agreement with FBNeo.
 
 ## Lock SHA-256
 

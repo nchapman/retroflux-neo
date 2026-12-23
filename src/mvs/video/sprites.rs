@@ -1,6 +1,6 @@
 //! Single active MVS cartridge, normal XRGB8888 layer settings. Behavioral sources:
-//! FBNeo 88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab, d_neogeo.cpp (mslug,
-//! pbobblen), neogeo.cpp (C lanes and planes), neo_run.cpp (slot sizing,
+//! FBNeo 88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab, d_neogeo.cpp,
+//! neogeo.cpp (C lanes and planes), neo_run.cpp (slot sizing,
 //! NeoInitZoomROM), neo_sprite.cpp and generated neo_sprite_func.h dispatch
 //! into neo_sprite_render.h (libretro USE_SPEEDHACKS).
 //! Team FB Neo © 2004–2025; Final Burn © 2001 Dave. Retain LICENSE-FBNeo
@@ -92,7 +92,7 @@ impl Sprites {
         assert!(vram.len() >= 65536 && palette.len() >= 4096);
         assert!(lines.start >= 16 && lines.end <= 240);
         let mut strip = Strip::default();
-        // Neither parent enables the optional 96-bank scanline limit.
+        // None of the supported parents enable the optional 96-bank scanline limit.
         for bank in 0..381 {
             strip.advance(vram, bank, width);
             if strip.size == 0 || strip.x + strip.pixels as i32 <= 0 || strip.x >= width as i32 {
@@ -251,19 +251,21 @@ mod tests {
     }
 
     #[test]
-    fn animation_modes_high_tile_bit_and_last_visible_bank() {
-        let mut chips = vec![vec![0; 0x400000]; 4];
+    fn animation_modes_high_tile_bits_and_last_visible_bank() {
+        // Four pairs of 4 MiB C chips: both upper tile bits select C7/C8.
+        let mut chips = vec![vec![0; 0x400000]; 8];
         chips[2][64 * 2] = 1;
-        chips[3][64 * 6] = 1;
+        chips[7][64 * 6] = 1;
         let sprites = Sprites::new(chips);
         let mut vram = vec![0; 65536];
         for i in 0..382 {
             bank(&mut vram, i, 0, 16, 1, 255);
-            vram[i * 64 + 1] = 0x14;
+            vram[i * 64 + 1] = 0x34;
         }
-        vram[380 * 64 + 1] = 0x011c;
+        vram[380 * 64 + 1] = 0x013c;
         vram[379 * 64] = 4;
         vram[0x8400 + 379] = 128;
+        vram[378 * 64 + 1] = 0x14;
         vram[0x8400 + 378] = 256;
         let mut target = vec![0; 320 * 224];
         sprites.draw(&mut target, 320, 16..17, &vram, 14, &palette());

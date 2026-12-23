@@ -1,6 +1,6 @@
 //! CPS-1 non-raster main board. See docs/reference.md for the FBNeo sources.
 
-use super::{ProgramBus, sound::Sound, video::Video};
+use super::{ProgramBus, catalog::Harness, sound::Sound, video::Video};
 use crate::m68k::{Bus, M68k};
 
 // CpsInit truncates once per frame rather than accumulating fractional cycles.
@@ -39,6 +39,7 @@ pub struct Boot {
     cpu: M68k,
     bus: MainBus,
     start: u64,
+    last_axis: [u8; 2],
 }
 
 impl Boot {
@@ -54,7 +55,17 @@ impl Boot {
         };
         let mut cpu = M68k::default();
         cpu.reset(&mut bus);
-        Self { cpu, bus, start: 0 }
+        Self {
+            cpu,
+            bus,
+            start: 0,
+            last_axis: [0; 2],
+        }
+    }
+
+    /// True for a portrait monitor. The screen buffer itself is unrotated.
+    pub fn is_vertical(&self) -> bool {
+        self.bus.program.wiring.vertical
     }
 
     pub(crate) fn set(&self) -> &'static str {
@@ -70,6 +81,9 @@ impl Boot {
         w.bytes(&self.bus.ram)?;
         self.bus.video.save(w)?;
         self.bus.sound.save(w)?;
+        if matches!(self.bus.program.wiring.harness, Harness::TwoFourWay) {
+            w.write(&self.last_axis)?;
+        }
         Ok(())
     }
 
@@ -91,6 +105,14 @@ impl Boot {
         let ram = r.bytes(self.bus.ram.len())?;
         let video = Video::load(&mut r)?;
         let sound = self.bus.sound.decode(&mut r, start, cpu.ticks)?;
+        let mut last_axis = [0; 2];
+        if matches!(self.bus.program.wiring.harness, Harness::TwoFourWay) {
+            last_axis = r.read::<[u8; 2]>()?;
+            // Direct board callers can drive both contacts on one axis.
+            if last_axis.iter().any(|&d| !matches!(d, 0..=3 | 4 | 8 | 12)) {
+                return Err("invalid CPS-1 stick history".into());
+            }
+        }
         if r.bytes(size - r.position())?.iter().any(|&v| v != 0) {
             return Err("nonzero CPS-1 snapshot padding".into());
         }
@@ -99,6 +121,7 @@ impl Boot {
         // All fallible operations precede installation. The next interval
         // supplies fresh input and asserts vblank before dispatch.
         self.start = start;
+        self.last_axis = last_axis;
         self.cpu = cpu;
         self.bus.ram.copy_from_slice(ram);
         self.bus.video = video;
@@ -107,7 +130,7 @@ impl Boot {
     }
 
     pub(crate) fn kick_harness(&self) -> bool {
-        self.bus.program.wiring.kick_harness
+        matches!(self.bus.program.wiring.harness, Harness::Six)
     }
 
     /// CPS-1 driver reset, not another power-on. Keep work RAM, sound
@@ -147,9 +170,20 @@ impl Boot {
     ///
     /// # Errors
     /// Returns an error on clock exhaustion or a stalled processor.
-    pub fn advance(&mut self, input: Inputs) -> Result<Boundary, String> {
+    pub fn advance(&mut self, mut input: Inputs) -> Result<Boundary, String> {
         if self.start > i64::MAX as u64 {
             return Err("CPS-1 clock exhausted".into());
+        }
+        // Default four-way gate: remove the last single axis from diagonals
+        // without updating history until a non-diagonal input arrives.
+        if matches!(self.bus.program.wiring.harness, Harness::TwoFourWay) {
+            for (player, last) in input.players.iter_mut().zip(&mut self.last_axis) {
+                if *player & 3 != 0 && *player & 12 != 0 {
+                    *player ^= *last;
+                } else {
+                    *last = *player & 15;
+                }
+            }
         }
         self.bus.input = input;
         self.bus.vblank = true;
@@ -163,7 +197,9 @@ impl Boot {
                 }
             }
         }
-        self.bus.video.draw(&self.bus.program);
+        self.bus
+            .video
+            .draw(&self.bus.program, self.start / FRAME + 1);
         self.start += FRAME;
         self.bus.sound.finish(self.cpu.ticks, self.start);
         Ok(Boundary {
@@ -191,11 +227,19 @@ impl MainBus {
         let wiring = self.program.wiring;
         let input = self.input;
         match port {
-            0 | 1 => !(input.players[(port ^ 1) as usize] & 0x7f),
+            0 | 1 => {
+                let mask = match wiring.harness {
+                    Harness::Two | Harness::TwoFourWay => 0x3f,
+                    Harness::Three | Harness::Six => 0x7f,
+                };
+                !(input.players[(port ^ 1) as usize] & mask)
+            }
             0x018 => !(input.buttons & 0x33),
             0x01c => !wiring.dip_b,
-            0x01e => !0x60,
-            0x177 if wiring.kick_harness => !(input.kicks[0] & 7 | (input.kicks[1] & 7) << 4),
+            0x01e => !wiring.dip_c,
+            0x177 if matches!(wiring.harness, Harness::Six) => {
+                !(input.kicks[0] & 7 | (input.kicks[1] & 7) << 4)
+            }
             p if p & !1 == wiring.id_port => wiring.board_id.to_be_bytes()[p as usize & 1],
             _ => 0xff,
         }

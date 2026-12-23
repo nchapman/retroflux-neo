@@ -40,17 +40,18 @@ pub struct ResetFetch {
     pub word: u16,
 }
 
-/// The two reviewed boards map the same ROM for data and instruction fetches.
+/// Standard boards map the same ROM for data and instruction fetches.
 pub struct ProgramBus {
     set: &'static str,
     wiring: catalog::Wiring,
     words: Vec<u16>,
     pixels: Vec<u8>,
+    stars: Vec<u8>,
     audio: sound::Roms,
 }
 
 impl ProgramBus {
-    /// Validate a self-contained `ffight` or `sf2` parent ZIP by size and CRC.
+    /// Validate a self-contained CPS-1 parent ZIP by size and CRC.
     /// Keep the programs, samples and decoded tiles resident. Listed PLDs may be omitted.
     ///
     /// # Errors
@@ -78,7 +79,7 @@ impl ProgramBus {
 
     fn assemble(archive: &mut Archive<'_>, set: &Set) -> Result<Self, String> {
         let mut expected = set.lanes.len() * 2
-            + usize::from(set.little_endian.is_some())
+            + usize::from(set.tail.is_some())
             + set.tiles.len()
             + 1
             + set.samples.len();
@@ -108,15 +109,21 @@ impl ProgramBus {
                     .map(|(h, l)| u16::from_be_bytes([h, l])),
             );
         }
-        if let Some(member) = set.little_endian {
+        if let Some((member, order)) = set.tail {
             let data = archive.read(member)?;
             let (pairs, _) = data.as_chunks::<2>();
-            words.extend(pairs.iter().copied().map(u16::from_le_bytes));
+            let decode = match order {
+                catalog::WordOrder::Little => u16::from_le_bytes,
+                catalog::WordOrder::Big => u16::from_be_bytes,
+            };
+            words.extend(pairs.iter().copied().map(decode));
         }
+        let (pixels, stars) = video::decode(archive, set.tiles, set.wiring.display)?;
         Ok(Self {
             set: set.id,
             wiring: set.wiring,
-            pixels: video::decode(archive, set.tiles)?,
+            pixels,
+            stars,
             audio: sound::Roms {
                 program: archive.read(set.sound)?,
                 samples,

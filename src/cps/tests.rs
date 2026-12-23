@@ -31,9 +31,9 @@ fn generated(parent: &Set) -> Set {
         id: parent.id,
         wiring: parent.wiring,
         lanes: &LANES[..parent.lanes.len()],
-        little_endian: parent
-            .little_endian
-            .map(|m| Member::new(m.size, 0x33c0b213)),
+        tail: parent
+            .tail
+            .map(|(m, order)| (Member::new(m.size, 0x33c0b213), order)),
         tiles: &[],
         sound: SOUND,
         samples: &[],
@@ -48,7 +48,7 @@ fn fixture(set: &Set, ancillary: &[&[u8]]) -> Vec<u8> {
         zip.start_file(format!("extra{i}"), options).unwrap();
         zip.write_all(bytes).unwrap();
     }
-    if set.little_endian.is_some() {
+    if set.tail.is_some() {
         zip.start_file("tail", options).unwrap();
         zip.write_all(&[0x71, 0x4e].repeat(0x40000)).unwrap();
     }
@@ -68,9 +68,15 @@ fn fixture(set: &Set, ancillary: &[&[u8]]) -> Vec<u8> {
 
 #[test]
 fn parent_manifests_have_distinct_members_and_fill_the_rom_window() {
-    for (set, required, optional) in [(&SETS[0], 12, 7), (&SETS[1], 23, 8)] {
+    for (set, required, optional) in [
+        (&SETS[0], 12, 7),
+        (&SETS[1], 23, 8),
+        (&SETS[2], 26, 7),
+        (&SETS[3], 16, 7),
+        (&SETS[4], 12, 7),
+    ] {
         let mut members: Vec<_> = set.lanes.iter().flatten().copied().collect();
-        members.extend(set.little_endian);
+        members.extend(set.tail.map(|(member, _)| member));
         assert_eq!(members.iter().map(|m| m.size).sum::<usize>(), 0x100000);
         members.extend_from_slice(set.tiles);
         members.push(set.sound);
@@ -86,10 +92,13 @@ fn parent_manifests_have_distinct_members_and_fill_the_rom_window() {
 }
 
 #[test]
-fn both_parents_fetch_from_rom_in_cpu_byte_order() {
+fn all_parents_fetch_from_rom_in_cpu_byte_order() {
     for (parent, id, word, fourth, last) in [
         (&SETS[0], "ffight", 0x4e71, 0x4e71, 0x4e71),
         (&SETS[1], "sf2", 0x5566, 0x7788, 0x8877),
+        (&SETS[2], "ghouls", 0x714e, 0x714e, 0x714e),
+        (&SETS[3], "strider", 0x4e71, 0x4e71, 0x4e71),
+        (&SETS[4], "1941", 0x4e71, 0x4e71, 0x4e71),
     ] {
         let set = generated(parent);
         let bytes = fixture(&set, &[b"pld", b"tiles"]);
@@ -180,10 +189,48 @@ fn reset_rejects_odd_and_unmapped_fetches() {
         let bus = ProgramBus {
             set: "fixture",
             pixels: Vec::new(),
+            stars: Vec::new(),
             audio: Default::default(),
             wiring: SETS[0].wiring,
             words: vec![0, 0, high, low],
         };
         assert!(bus.reset_fetch().is_err());
     }
+}
+
+#[test]
+fn graphics_banks_change_bus_width_and_share_raw_lanes_with_stars() {
+    const TILES: &[Member] = &[
+        Member::new(0x80000, 0x60a29683),
+        Member::new(0x80000, 0xac7163ea),
+        Member::new(0x80000, 0x9dcc93a4),
+        Member::new(0x80000, 0xc7c48710),
+        Member::new(2, 0x57586539),
+        Member::new(2, 0x9ca2b277),
+        Member::new(2, 0xf95fd9d0),
+        Member::new(2, 0x2619ef23),
+        Member::new(2, 0xa402777a),
+        Member::new(2, 0x08b73876),
+        Member::new(2, 0x5eed9ff0),
+        Member::new(2, 0x75c0cc33),
+    ];
+    let set = Set {
+        tiles: TILES,
+        ..generated(&SETS[3])
+    };
+    let mut data = vec![b"tiles".to_vec()];
+    data.extend((0..4).map(|i| [0x80 >> i, i + 1].repeat(0x40000)));
+    data.extend((0..8).map(|i| vec![0x80 >> i, 0xff]));
+    let bytes = fixture(&set, &data.iter().map(Vec::as_slice).collect::<Vec<_>>());
+    let mut archive = Archive::open(&bytes).unwrap();
+    assert!(video::decode(&mut archive, &TILES[4..11], set.wiring.display).is_err());
+    let bus = ProgramBus::load_from(&bytes, &[set]).unwrap();
+    assert_eq!(&bus.pixels[..8], &[1, 4, 0, 0, 0, 0, 8, 2]);
+    assert_eq!(
+        &bus.pixels[0x400000..0x400010],
+        &[1, 2, 4, 8, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 4, 8]
+    );
+    assert_eq!(&bus.pixels[0x400010..], &[15; 16]);
+    assert_eq!(&bus.stars[..4096], &[0x80; 4096]);
+    assert_eq!(&bus.stars[4096..], &[0x20; 4096]);
 }

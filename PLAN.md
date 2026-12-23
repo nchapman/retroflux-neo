@@ -37,8 +37,10 @@ The [first CPU comparisons](docs/cpu-traces.md) show that the guest CPUs
 cannot be dropped in unchanged. The diagnostic now uses an arcade-specific
 68000 fork with its own tests. It clocks 264 lines at 768 cycles per line,
 models work and backup RAM, input wires, palette and video ports, IRQs,
-the watchdog deadline and the ticking verification calendar. It stops on
-watchdog expiry rather than pretending to reset. It renders the standard fixed and sprite layers in XRGB8888
+the watchdog deadline and the ticking verification calendar. Watchdog
+expiry restarts the devices without clearing work RAM or consuming a hidden
+frame. A host reset clears work RAM and advances one hidden interval.
+It renders the standard fixed and sprite layers in XRGB8888
 and synthesizes YM2610 audio. The 4 MHz Z80 runs M1, including bank changes,
 NMI, timers, ADPCM end flags and IRQ delivery.
 
@@ -69,6 +71,21 @@ instruction, then reloading from its completion, resolved both.
 Separately, [Lab compared the export](suites/gameplay/README.md#rust-candidate-replay)
 including delivery and AV metadata. Use the verification option only for
 the patched build; regular loads sample host UTC at startup.
+
+### Additional parent layouts
+
+The [frozen diagnostics](suites/gameplay/diagnostics/frozen.md#rust-candidate-results)
+exercise standard MVS program banking, multi-socket assembly, and the
+extended CPS-1 graphics layouts. MVS saves the active bank in former
+zero padding. The first Blazing Star run stopped at step 262 on watchdog
+expiry; replay now continues through step 6,384. The board test covers
+the strict eight-frame threshold and distinguishes host reset from an
+internal restart.
+
+Standard CPS-1 supports mixed byte and word graphics banks, star planes,
+FM-only sound and the four-way cabinet gate. The latter saves its prior
+axis with the board. For vertical displays the raw capture remains 384 × 224
+with 3:4 aspect; this checks the libretro payload, not frontend rotation.
 
 ### CPS-1 main board
 

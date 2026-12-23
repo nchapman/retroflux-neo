@@ -159,15 +159,17 @@ impl Emulator for Core {
     }
 
     fn av_info(&self) -> AvInfo {
-        let (width, fps, pairs) = match &self.board {
-            Board::Mvs(board) => (board.screen().0, 59.18, 811.0),
-            Board::Cps(_) => (384, 59.63, 805.0),
+        // BurnDrvGetFullSize returns the unrotated raster. BurnDrvGetAspect
+        // describes the monitor, even when the host cannot apply rotation.
+        let (width, fps, pairs, vertical) = match &self.board {
+            Board::Mvs(board) => (board.screen().0, 59.18, 811.0, false),
+            Board::Cps(board) => (384, 59.63, 805.0, board.is_vertical()),
         };
         AvInfo {
             geometry: Geometry {
                 width: width as u32,
                 height: 224,
-                aspect_ratio: Some(4.0 / 3.0),
+                aspect_ratio: Some(if vertical { 3.0 / 4.0 } else { 4.0 / 3.0 }),
             },
             frames_per_second: fps,
             sample_rate_hz: fps * pairs,
@@ -198,7 +200,10 @@ impl Emulator for Core {
                     input.buttons |= pressed(3) << (port * 2);
                 }
                 frame.copy_save_ram_into(board.backup())?;
-                board.advance(input)?;
+                if board.advance(input)?.watchdog_reset {
+                    // NeoFrame has already sampled this interval's inputs.
+                    *sticks = Default::default();
+                }
                 frame.copy_save_ram_from(board.backup())?;
                 frame.write_audio_pairs(board.audio())?;
 
@@ -326,6 +331,18 @@ mod tests {
         core.skip_image = false;
         core.unserialize(&checkpoint).unwrap();
         assert!(core.skip_image);
+    }
+
+    #[test]
+    fn portrait_monitor_changes_aspect_not_the_native_raster() {
+        let landscape = Core::from_cps(cps::test_board(0)).av_info();
+        let portrait = Core::from_cps(cps::test_board(4)).av_info();
+        assert_eq!(landscape.geometry.aspect_ratio, Some(4.0 / 3.0));
+        assert_eq!(portrait.geometry.aspect_ratio, Some(3.0 / 4.0));
+        assert_eq!(
+            (portrait.geometry.width, portrait.geometry.height),
+            (384, 224)
+        );
     }
 
     #[test]

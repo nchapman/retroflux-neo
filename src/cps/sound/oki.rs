@@ -50,9 +50,17 @@ impl Oki {
     pub fn load(
         &mut self,
         r: &mut retroflux_state::Reader<'_>,
+        mounted: &Self,
     ) -> Result<(), retroflux_sdk::CoreError> {
         self.load_registers(r)?;
         let pending = usize::from(r.read::<u16>()?);
+        // The detached decoder has no ROM until commit. Never allow state
+        // to start a voice (or inject an interpolation tail) on FM-only boards.
+        if mounted.rom.is_empty()
+            && (self.status != 0 || self.previous != 0 || self.current != 0 || pending != 1024)
+        {
+            return Err("OKI state requires sample ROM".into());
+        }
         if pending > 1024
             || !pending.is_multiple_of(8)
             || self.status > 15
@@ -88,6 +96,9 @@ impl Oki {
     }
 
     pub fn write(&mut self, value: u8) {
+        if self.rom.is_empty() {
+            return;
+        }
         if let Some(mut offset) = self.pending.take() {
             let channels = value >> 4;
             for (i, voice) in self.voices.iter_mut().enumerate() {

@@ -1,12 +1,18 @@
 use super::*;
-use crate::{catalog::Placement, mvs::tests::fixture};
+use crate::{
+    catalog::Placement,
+    mvs::tests::{banked, fixture},
+};
 
 fn main_bus() -> MainBus {
     MainBus::new(fixture(Placement::Linear))
 }
 
 fn program(words: &[u16]) -> Boot {
-    let mut bus = fixture(Placement::Linear);
+    boot_with_program(fixture(Placement::Linear), words)
+}
+
+fn boot_with_program(mut bus: ProgramBus, words: &[u16]) -> Boot {
     for (slot, op) in bus.bios[0x80..]
         .as_chunks_mut::<2>()
         .0
@@ -198,6 +204,27 @@ fn display_status_rolls_over_and_irq_lines_require_device_acknowledge() {
 }
 
 #[test]
+fn watchdog_restart_retains_work_and_backup_ram_and_runs_one_interval() {
+    let mut boot = program(&[
+        0x5279, 0x0010, 0,      // ADDQ.W #1,work
+        0x60fe, // no watchdog strobes
+    ]);
+    boot.bus.backup[3] = 0x42;
+    boot.bus.watchdog = 8 * FRAME;
+    boot.bus.writable = true;
+    boot.advance(Inputs::default()).unwrap();
+    assert!(boot.bus.writable); // exactly eight frames is not an expiry
+    let end = boot.advance(Inputs::default()).unwrap();
+    assert!(!boot.bus.writable);
+    assert_eq!(&boot.system_ram()[..2], &[2, 0]);
+    assert_eq!(boot.bus.backup[3], 0x42);
+    assert!((2 * FRAME..2 * FRAME + 16).contains(&end.cycles));
+    assert!(boot.bus.watchdog < FRAME + 16);
+    boot.reset();
+    assert_eq!(&boot.system_ram()[..2], &[0, 0]);
+}
+
+#[test]
 fn watchdog_counts_only_the_time_after_the_last_kick() {
     let mut boot = program(&[
         0x13fc, 0, 0x0030, 1,      // MOVE.B #0,watchdog
@@ -205,4 +232,63 @@ fn watchdog_counts_only_the_time_after_the_last_kick() {
     ]);
     boot.advance(Inputs::default()).unwrap();
     assert!(boot.bus.watchdog <= 30);
+}
+
+#[test]
+fn program_bank_writes_use_either_lane_and_remap_on_slot_select_and_reset() {
+    let mut boot = Boot::verification(banked());
+    let bus = &mut boot.bus;
+    bus.write8(0, 0x2fffef, 1);
+    assert_eq!(bus.read16(0, 0x200000), 0x6666);
+    bus.write8(0, 0x2ffff0, 0xf9);
+    assert_eq!(bus.read16(0, 0x2ffffe), 0xaaaa);
+    assert_eq!(bus.read16(0, 0x080000), 0x7777);
+    bus.write8(0, 0x2fffff, 7); // absent bank falls back to the first
+    assert_eq!(bus.read16(0, 0x200000), 0x6666);
+    bus.write16(0, 0x2ffffe, 0x0201);
+    assert_eq!(bus.read8(0, 0x200000), 0xaa);
+    bus.write8(0, 0x380021, 0xff);
+    assert_eq!(bus.read16(0, 0x200000), 0x6666);
+    bus.write8(0, 0x2fffff, 1);
+    boot.reset();
+    assert_eq!(boot.bus.read16(0, 0x200000), 0x6666);
+}
+
+#[test]
+fn snapshot_restores_the_executing_program_bank_and_rejects_absent_pages() {
+    fn machine() -> Boot {
+        let mut media = banked();
+        // MOVE.W #1,$2ffff0; JMP $200000. Only the selected page loops.
+        let words = [0x33fc_u16, 1, 0x002f, 0xfff0, 0x4ef9, 0x0020, 0];
+        media.cart[0x200000..0x200002].copy_from_slice(&0x60fe_u16.to_le_bytes());
+        boot_with_program(media, &words)
+    }
+
+    let mut boot = machine();
+    assert_eq!(boot.advance(Inputs::default()).unwrap().pc, 0x200000);
+    let mut bytes = vec![0; 240 * 1024];
+    let mut writer = Writer::new(&mut bytes);
+    boot.save(&mut writer).unwrap();
+    let latch = writer.position() - 1;
+    assert_eq!(bytes[latch], 1);
+    let mut fresh = machine();
+    for invalid in [2, 9, 255] {
+        bytes[latch] = invalid;
+        assert!(
+            fresh
+                .restore(Reader::new(&bytes), bytes.len(), true)
+                .is_err()
+        );
+        assert_eq!(fresh.bus.read16(0, 0x200000), 0x6666);
+        assert_eq!(fresh.start, 0);
+    }
+    bytes[latch] = 1;
+    fresh
+        .restore(Reader::new(&bytes), bytes.len(), true)
+        .unwrap();
+    assert_eq!(fresh.bus.read16(0, 0x200000), 0x60fe);
+    assert_eq!(
+        fresh.advance(Inputs::default()),
+        boot.advance(Inputs::default())
+    );
 }

@@ -29,6 +29,8 @@ pub struct Inputs {
 /// Main processor diagnostics, not an audio/video frame or a save state.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Boundary {
+    /// A watchdog restart occurred after input sampling this frame.
+    pub watchdog_reset: bool,
     /// Absolute CPU cycles, including instruction overshoot.
     pub cycles: u64,
     /// Next program counter.
@@ -71,7 +73,11 @@ impl Boot {
         w.bytes(&self.bus.ram)?;
         self.bus.calendar.save(w)?;
         self.bus.video.save(w)?;
-        self.bus.sound.save(w)
+        self.bus.sound.save(w)?;
+        // Use one byte of trailing padding. A non-switchable window always
+        // encodes zero, preserving the original fixed-size snapshots.
+        w.write(&self.bus.program.bank)?;
+        Ok(())
     }
 
     pub(crate) fn restore(
@@ -104,6 +110,10 @@ impl Boot {
         let calendar = Calendar::load(&mut r, cpu.ticks)?;
         let video = Video::load(&mut r, self.bus.program.graphics.width, start)?;
         let sound = Sound::load(&mut r, start / 3)?;
+        let bank = r.read::<u8>()?;
+        if !self.bus.program.valid_bank(bank) || (start == 0 && bank != 0) {
+            return Err("invalid MVS program bank".into());
+        }
         if r.bytes(size - r.position())?.iter().any(|&v| v != 0) {
             return Err("nonzero MVS snapshot padding".into());
         }
@@ -114,6 +124,7 @@ impl Boot {
         self.start = start;
         self.cpu = cpu;
         self.bus.program.board_vectors = vectors;
+        self.bus.program.bank = bank;
         self.bus.writable = writable;
         self.bus.watchdog = watchdog;
         self.bus.reply_reads = reply_reads;
@@ -130,7 +141,7 @@ impl Boot {
 impl Boot {
     /// Start at the actual BIOS vectors, not a host-supplied register snapshot.
     pub fn verification(mut program: ProgramBus) -> Self {
-        program.board_vectors = true;
+        program.reset_mapping();
         let mut bus = MainBus::new(program);
         let mut cpu = M68k::default();
         cpu.reset(&mut bus);
@@ -146,9 +157,14 @@ impl Boot {
     }
 
     pub(crate) fn reset(&mut self) {
-        self.bus.program.board_vectors = true;
-        self.bus.writable = false;
+        // Only the host reset branch in NeoFrame clears work RAM.
         self.bus.ram.fill(0);
+        self.reset_devices();
+    }
+
+    fn reset_devices(&mut self) {
+        self.bus.program.reset_mapping();
+        self.bus.writable = false;
         self.bus.video.reset();
         self.bus.sound.reset(self.start / 3, self.cpu.ticks);
         self.bus.command = None;
@@ -179,10 +195,11 @@ impl Boot {
     /// Run a full 264-line interval, carrying excess cycles across boundaries.
     ///
     /// # Errors
-    /// Stops on an unsupported watchdog reset or a stalled processor.
+    /// Stops on a stalled processor.
     pub fn advance(&mut self, input: Inputs) -> Result<Boundary, String> {
-        if self.bus.watchdog > 8 * FRAME {
-            return Err("MVS watchdog expired before next frame".into());
+        let watchdog_reset = self.bus.watchdog > 8 * FRAME;
+        if watchdog_reset {
+            self.reset_devices();
         }
         self.bus.input = input;
         self.run_to(self.start + 16 * LINE)?;
@@ -204,6 +221,7 @@ impl Boot {
         let (sound_cycles, sound_pc) = self.bus.sound.position();
         self.bus.calendar.advance(self.cpu.ticks);
         Ok(Boundary {
+            watchdog_reset,
             cycles: self.cpu.ticks,
             pc: self.cpu.pc(),
             stack: self.cpu.stack(),
@@ -335,6 +353,9 @@ impl Bus for MainBus {
         let offset = (addr as usize & 0xffff) ^ 1;
         match addr {
             0x100000..=0x1fffff => self.ram[offset] = value,
+            0x2ffff0..=0x2fffff => {
+                self.program.write_byte(addr, value);
+            }
             0xd00000..=0xdfffff if self.writable => self.backup[offset] = value,
             0x300000..=0x30ffff if addr & 1 != 0 => self.kick = Some(at),
             0x320000..=0x32ffff if addr & 1 == 0 => {
@@ -342,6 +363,7 @@ impl Bus for MainBus {
                 self.sound.command(at, value);
             }
             0x380000..=0x38ffff if addr & 0xff == 0x21 => {
+                self.program.bank = 0;
                 self.sound.remap(at);
                 self.video.remap();
             }
@@ -359,6 +381,8 @@ impl Bus for MainBus {
         let addr = addr & 0xffffff;
         if (0x3c0000..=0x3dffff).contains(&addr) {
             self.video.write(at, addr, value);
+        } else if (0x2ffff0..=0x2fffff).contains(&addr) {
+            self.program.write_byte(addr, value as u8);
         } else {
             let [hi, lo] = value.to_be_bytes();
             self.write8(at, addr, hi);

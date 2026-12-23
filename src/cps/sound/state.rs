@@ -91,7 +91,7 @@ impl Sound {
             bus.command = Some((at, r.read()?));
         }
         bus.timers.load(r, next.cpu.ticks)?;
-        bus.oki.load(r)?;
+        bus.oki.load(r, &self.bus.oki)?;
         bus.fm.load(r, sound_start)?;
         Ok(next)
     }

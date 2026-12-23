@@ -56,6 +56,13 @@ fn crc_check_covers_discarded_streams_not_just_the_program() {
 }
 
 #[test]
+fn archive_limit_applies_to_container_bytes_before_indexing() {
+    let bytes = vec![0; MAX_ARCHIVE + 1];
+    let error = Archive::open(&bytes).err().unwrap();
+    assert!(error.contains("64 MiB"));
+}
+
+#[test]
 fn rejects_invalid_oversized_and_duplicate_directories() {
     assert!(Archive::open(&[]).is_err());
     assert!(Archive::open(&fixture(&[b"abc".as_slice(); MAX_ENTRIES + 1])).is_err());

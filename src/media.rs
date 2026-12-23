@@ -3,8 +3,9 @@
 use std::io::{Cursor, Read};
 use zip::{ZipArchive, unstable::read::ZipIterable};
 
-// Limits for the first two parent sets and their shared firmware, not all boards.
-pub(crate) const MAX_ARCHIVE: usize = 32 * 1024 * 1024;
+// Allow a stored ZIP of the largest standard cartridges in the catalog
+// (over 43 MiB). Extracted data is bounded separately by each socket size.
+const MAX_ARCHIVE: usize = 64 * 1024 * 1024;
 const MAX_ENTRIES: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,7 +28,7 @@ pub(crate) struct Archive<'a> {
 impl<'a> Archive<'a> {
     pub fn open(bytes: &'a [u8]) -> Result<Self, String> {
         if bytes.len() > MAX_ARCHIVE {
-            return Err("archive exceeds the MVS pilot size limit".into());
+            return Err("ROM archive exceeds 64 MiB".into());
         }
         // Check the count before building an index from the central directory.
         let reader = Cursor::new(bytes);
