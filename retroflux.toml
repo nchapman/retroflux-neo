@@ -16,6 +16,11 @@ content = "mvs"
 presets = "suites/gameplay/presets/mvs.json"
 player = "model"
 
+[modes.cps1]
+content = "cps1"
+presets = "suites/gameplay/presets/cps1.json"
+player = "model"
+
 [transitions]
 replay_memory = ["system"]
 

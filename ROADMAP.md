@@ -11,11 +11,11 @@ Don't wait for the whole collection before starting a board.
 | Hardware | First game | Second game | Reference status |
 | --- | --- | --- | --- |
 | Neo Geo MVS | Metal Slug | Puzzle Bobble | Both frozen diagnostics match; acceptance open |
-| CPS-1 | Final Fight | Street Fighter II | [Cold video and work RAM](PLAN.md#cps-1-main-board) matched for 5,120 steps each |
+| CPS-1 | Final Fight | Street Fighter II | [Both adapters](PLAN.md#cps-1-adapter-and-reset-probe) matched cold and reset probes; gameplay pending |
 | CPS-2 | Alien vs. Predator | Street Fighter Alpha 3 | Archive metadata checked |
 | CPS-3 | Red Earth | Street Fighter III: Third Strike | Archive metadata checked |
 
-The next three pairs matched the pinned arcade DAT by size and CRC in the
+The CPS-2 and CPS-3 pairs matched the pinned arcade DAT by size and CRC in the
 ZIP directories, not by boot or replay. Before recording, confirm the
 driver, parent, BIOS and control layout. Inspect and replay the first game
 before starting the second. Use distinct parent titles, not regional sets.
@@ -28,7 +28,7 @@ variant, timing, peripherals and features the first two games miss.
 1. **Here — MVS pilots.** The [Rust export](suites/gameplay/README.md#rust-candidate-replay)
    matches both routes through the final step on video, audio, AV and system
    RAM. Both support [native ↔ export snapshots](suites/gameplay/README.md#mvs-lifecycle-probe).
-   The other arcade boards are not ready.
+   Standard CPS-1 also runs through both hosts, without a gameplay lock yet.
    Pinned MVS boot and [private pilot](suites/gameplay/README.md#frozen-private-diagnostic)
    verified on the RTC build. Pulse caught the expected mismatch.
 2. **Validate the board map.** The [pair ledger](docs/board-pairs.md)

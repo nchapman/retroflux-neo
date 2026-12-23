@@ -42,23 +42,42 @@ fn timer_period_changes_only_apply_on_reload_and_flags_clear_independently() {
         bus.write(0, 0xf000, reg);
         bus.write(0, 0xf001, v);
     }
-    bus.timers.advance(71);
+    bus.timers.advance(0, false);
+    bus.timers.advance(71, false);
     assert!(!bus.irq());
-    bus.timers.advance(75);
+    bus.timers.advance(75, false);
     assert_eq!(bus.read(75, 0xf001), 1);
     bus.write(76, 0xf000, 0x14);
     bus.write(76, 0xf001, 0x1f);
-    bus.timers.advance(218);
+    bus.timers.advance(76, false);
+    bus.timers.advance(218, false);
     assert!(!bus.irq());
-    bus.timers.advance(219);
+    bus.timers.advance(219, false);
     assert!(bus.irq());
-    bus.timers.advance(1145);
+    bus.timers.advance(1145, false);
     assert_eq!(bus.read(1145, 0xf001), 3);
     bus.write(1146, 0xf001, 0x20);
     assert_eq!(bus.read(1146, 0xf001), 1);
     bus.write(1147, 0xf001, 0x10);
-    bus.timers.advance(4000);
+    bus.timers.advance(4000, false);
     assert!(!bus.irq());
+}
+
+#[test]
+fn timer_segment_collects_both_expiries_in_its_last_t_state() {
+    let mut sound = Sound::new(Roms::default());
+    // B starts at zero; start A 1072 cycles later. The NOP ending
+    // at 1144 crosses A (1143.52) and leaves B (1144.28) inside the
+    // final T-state accounted for by BurnTimerUpdate.
+    for (reg, v) in [(0x10, 255), (0x11, 3), (0x12, 255), (0x14, 14)] {
+        sound.bus.write(0, 0xf000, reg);
+        sound.bus.write(0, 0xf001, v);
+    }
+    sound.sync(2680);
+    sound.bus.write(1072, 0xf001, 15);
+    sound.sync(2860);
+    assert_eq!(sound.cycles(), 1144);
+    assert_eq!(sound.bus.read(1144, 0xf001), 3);
 }
 
 #[test]
@@ -71,14 +90,14 @@ fn crossing_instruction_retires_before_timer_irq_and_starts_the_next_period() {
         ..Default::default()
     });
     for (reg, v) in [(0x10, 255), (0x11, 3), (0x14, 5)] {
-        sound.bus.write(1, 0xf000, reg);
-        sound.bus.write(1, 0xf001, v);
+        sound.bus.write(2, 0xf000, reg);
+        sound.bus.write(2, 0xf001, v);
     }
     sound.sync(180);
     assert!(!sound.bus.irq());
     sound.sync(185);
     assert_eq!(sound.cycles(), 76);
-    assert_eq!(sound.bus.timers.deadlines[0], Some(148));
+    assert_eq!(sound.bus.timers.deadlines[0].map(|d| d.cycle), Some(147));
     assert_eq!(sound.bus.ram[0], 0);
     sound.sync(300);
     assert_eq!(sound.bus.ram[0], 0x55);
@@ -92,10 +111,10 @@ fn running_without_irq_enable_does_not_set_status_but_disabling_does_not_ack() {
         ..Timers::default()
     };
     timers.write(0, 1);
-    timers.advance(72);
+    timers.advance(72, false);
     assert_eq!(timers.status, 0);
     timers.write(76, 5);
-    timers.advance(144);
+    timers.advance(144, false);
     timers.write(145, 0);
     assert_eq!(timers.status, 1);
     timers.write(146, 0x10);

@@ -16,6 +16,33 @@ pub(super) struct Modulation {
 }
 
 impl Modulation {
+    registers!(
+        held, speed, shape, amplitude, pitch, divider, phase, noise, fraction, shift, am
+    );
+
+    pub fn save(&self, w: &mut retroflux_state::Writer<'_>) -> retroflux_state::Result<()> {
+        self.save_registers(w)
+    }
+
+    pub fn load(
+        &mut self,
+        r: &mut retroflux_state::Reader<'_>,
+    ) -> Result<(), retroflux_sdk::CoreError> {
+        self.load_registers(r)?;
+        if self.shape > 3
+            || self.amplitude > 127
+            || self.pitch > 127
+            || self.divider >= 1 << 18
+            || self.phase >= 4096
+            || self.fraction >= 65536
+            || self.shift >= 1 << 17
+            || !(0..=253).contains(&self.am)
+        {
+            return Err("invalid OPM modulation".into());
+        }
+        Ok(())
+    }
+
     pub fn write(&mut self, reg: u8, value: u8) {
         match reg {
             1 => {

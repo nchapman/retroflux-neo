@@ -57,6 +57,72 @@ impl Boot {
         Self { cpu, bus, start: 0 }
     }
 
+    pub(crate) fn set(&self) -> &'static str {
+        self.bus.program.set
+    }
+
+    pub(crate) fn save(
+        &self,
+        w: &mut retroflux_state::Writer<'_>,
+    ) -> Result<(), retroflux_sdk::CoreError> {
+        w.write(&self.start)?;
+        w.write(&self.cpu)?;
+        w.bytes(&self.bus.ram)?;
+        self.bus.video.save(w)?;
+        self.bus.sound.save(w)?;
+        Ok(())
+    }
+
+    pub(crate) fn restore(
+        &mut self,
+        mut r: retroflux_state::Reader<'_>,
+        size: usize,
+        already_presenting: bool,
+    ) -> Result<(), retroflux_sdk::CoreError> {
+        let start = r.read::<u64>()?;
+        let cpu = r.read::<M68k>()?;
+        if !start.is_multiple_of(FRAME)
+            || start > i64::MAX as u64 - FRAME
+            || !(start..=start + 512).contains(&cpu.ticks)
+            || (start == 0 && (already_presenting || cpu.ticks != 0))
+        {
+            return Err("invalid CPS-1 frame boundary".into());
+        }
+        let ram = r.bytes(self.bus.ram.len())?;
+        let video = Video::load(&mut r)?;
+        let sound = self.bus.sound.decode(&mut r, start, cpu.ticks)?;
+        if r.bytes(size - r.position())?.iter().any(|&v| v != 0) {
+            return Err("nonzero CPS-1 snapshot padding".into());
+        }
+        r.finish()?;
+
+        // All fallible operations precede installation. The next interval
+        // supplies fresh input and asserts vblank before dispatch.
+        self.start = start;
+        self.cpu = cpu;
+        self.bus.ram.copy_from_slice(ram);
+        self.bus.video = video;
+        self.bus.sound.install(sound);
+        Ok(())
+    }
+
+    pub(crate) fn kick_harness(&self) -> bool {
+        self.bus.program.wiring.kick_harness
+    }
+
+    /// CPS-1 driver reset, not another power-on. Keep work RAM, sound
+    /// devices and sound CPU overshoot. Only the main CPU loses its carry.
+    ///
+    /// # Errors
+    /// Returns the same errors as [Self::advance] for the hidden interval.
+    pub fn reset(&mut self) -> Result<(), String> {
+        self.cpu.ticks = self.start;
+        self.cpu.reset(&mut self.bus);
+        self.bus.sound.reset_cpu();
+        self.advance(Inputs::default())?;
+        Ok(())
+    }
+
     /// CpsRamFF in the same low-byte-first order exposed by the oracle.
     pub fn system_ram(&self) -> &[u8] {
         &self.bus.ram
@@ -189,5 +255,7 @@ impl Bus for MainBus {
     }
 }
 
+#[cfg(test)]
+pub(crate) use tests::machine as test_board;
 #[cfg(test)]
 mod tests;

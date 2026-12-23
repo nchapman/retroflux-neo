@@ -11,6 +11,7 @@ use operator::Operator;
 mod measurements;
 mod modulation;
 mod operator;
+mod state;
 #[cfg(test)]
 mod tests;
 

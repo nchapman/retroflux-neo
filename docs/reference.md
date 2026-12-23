@@ -242,6 +242,11 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   against the current slice, not the one-cycle MVS dispatch budget.
   Port mirrors, cabinet bits and defaults follow `cps_rw.cpp` and the parent
   input/DIP lists. `burner/libretro/retro_memory.cpp` selects `CpsRamFF`.
+  `src/arcade.rs` follows `retro_input.cpp` (Classic, including the
+  six-button layout) and `libretro.cpp` (`retro_reset`, `ForceFrameStep`).
+  `DrvReset` in `cps_run.cpp` preserves RAM, sound devices and the Z80
+  carry from `ps.cpp`, clearing the 68000 carry. The Rust snapshot format
+  is local to the two adapters, not FBNeo scan data.
 - `src/cps/video.rs`: FBNeo's Capcom driver at the revision above, under
   the same [FBNeo terms](../LICENSE-FBNeo). Followed `CpsLoadTiles` in
   `cps.cpp`, the S224B and STF29 ranges in `cps_config.cpp`, the palette
@@ -259,7 +264,9 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   under the FBNeo terms above. YM2151 synthesis and CSM follow
   `ym2151.c`, `ym2151.h` (© 1997–2002 Jarek Burczynski, optimization
   ideas by Tatsuyuki Satoh), `burn_ym2151.cpp` and `BurnSynchroniseStream`
-  in `burn.cpp`. No upstream DSP code imported. `src/yamaha.rs` factors
+  in `burn.cpp`. `BurnTimerUpdate` schedules up to the rounded-up cycle
+  but collects all expiries through its last tick, including a second
+  fractional deadline. No upstream DSP code imported. `src/yamaha.rs` factors
   out the Rust YM2610 sine, routing, rate, detune and interpolation math.
 - `src/cps/sound/opm/measurements.rs`: device calibration, not game data.
   An isolated observer build at the same revision swept key codes and

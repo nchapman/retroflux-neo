@@ -8,6 +8,8 @@ mod catalog;
 mod sound;
 mod video;
 
+#[cfg(test)]
+pub(crate) use board::test_board;
 pub use board::{Boot, Boundary, Inputs};
 
 use crate::media::Archive;
@@ -43,6 +45,11 @@ impl ProgramBus {
     /// Rejects unsupported, incomplete, ambiguous, mixed or corrupt archives.
     pub fn load(parent: &[u8]) -> Result<Self, String> {
         Self::load_from(parent, SETS)
+    }
+
+    pub(crate) fn recognizes(game: &[u8]) -> Result<bool, String> {
+        let archive = Archive::open(game)?;
+        Ok(SETS.iter().any(|s| archive.contains(s.lanes[0][0])))
     }
 
     fn load_from(parent: &[u8], sets: &[Set]) -> Result<Self, String> {

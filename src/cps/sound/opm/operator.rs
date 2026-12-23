@@ -47,6 +47,45 @@ impl Default for Operator {
 }
 
 impl Operator {
+    // The phase step is derived from the channel and slot settings.
+    registers!(
+        phase, tuning, coarse, keys, envelope, total, modulation, sustain, shift, rates
+    );
+    pub fn save(&self, w: &mut retroflux_state::Writer<'_>) -> retroflux_state::Result<()> {
+        self.save_registers(w)?;
+        w.write(&(self.stage as u8))
+    }
+
+    pub fn load(
+        &mut self,
+        r: &mut retroflux_state::Reader<'_>,
+    ) -> Result<(), retroflux_sdk::CoreError> {
+        self.load_registers(r)?;
+        self.stage = match r.read::<u8>()? {
+            0 => Stage::Attack,
+            1 => Stage::Decay,
+            2 => Stage::Sustain,
+            3 => Stage::Release,
+            4 => Stage::Off,
+            _ => return Err("invalid OPM stage".into()),
+        };
+        if self.tuning > 127
+            || self.coarse > 3
+            || self.keys > 3
+            || !(0..=1023).contains(&self.envelope)
+            || !(0..=1016).contains(&self.total)
+            || self.total % 8 != 0
+            || (!(0..=448).contains(&self.sustain) && self.sustain != 992)
+            || self.sustain % 32 != 0
+            || !(2..=5).contains(&self.shift)
+            || self.rates.iter().any(|&v| v > 62 || v % 2 != 0)
+            || self.rates[3] % 4 != 2
+        {
+            return Err("invalid OPM operator".into());
+        }
+        Ok(())
+    }
+
     pub fn write(&mut self, reg: u8, v: u8) {
         let rate = (v & 31) * 2;
         match reg & 0xe0 {

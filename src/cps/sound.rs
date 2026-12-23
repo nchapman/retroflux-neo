@@ -4,6 +4,7 @@
 use crate::z80::{Bus, Z80};
 mod oki;
 mod opm;
+mod state;
 
 #[cfg(test)]
 mod tests;
@@ -53,6 +54,10 @@ impl Sound {
         }
     }
 
+    pub fn reset_cpu(&mut self) {
+        self.cpu.reset();
+    }
+
     pub fn command(&self) -> Option<(u64, u8)> {
         self.bus.command
     }
@@ -86,9 +91,14 @@ impl Sound {
     fn sync(&mut self, main: u64) {
         // 67,080 sound cycles per 167,700 main cycles. Carry overshoot
         // across latches and frame boundaries; deliver timers after dispatch.
-        while self.cpu.ticks < main * 2 / 5 {
+        let target = main * 2 / 5;
+        while self.cpu.ticks < target {
             self.cpu.step(&mut self.bus);
-            if self.bus.timers.advance(self.cpu.ticks) {
+            if self
+                .bus
+                .timers
+                .advance(self.cpu.ticks, self.cpu.ticks >= target)
+            {
                 self.bus.fm.timer_a();
             }
         }
@@ -155,7 +165,14 @@ struct Timers {
     b: u8,
     control: u8,
     status: u8,
-    deadlines: [Option<u64>; 2],
+    deadlines: [Option<Deadline>; 2],
+    rescheduled: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Deadline {
+    cycle: u64,
+    fractional: bool,
 }
 
 impl Timers {
@@ -170,8 +187,10 @@ impl Timers {
                 for i in 0..2 {
                     if value & (1 << i) == 0 {
                         self.deadlines[i] = None;
+                        self.rescheduled = true;
                     } else if self.deadlines[i].is_none() {
-                        self.deadlines[i] = Some(at + self.period(i));
+                        self.deadlines[i] = Some(self.deadline(i, at));
+                        self.rescheduled = true;
                     }
                 }
             }
@@ -179,23 +198,39 @@ impl Timers {
         }
     }
 
-    fn period(&self, i: usize) -> u64 {
+    fn deadline(&self, i: usize, at: u64) -> Deadline {
         let clocks = if i == 0 {
             (1024 - u64::from(self.a)) * 64
         } else {
             (256 - u64::from(self.b)) * 1024
         };
-        // BurnTimer first truncates to 2.048 GHz ticks, then rounds up to
-        // the Z80 cycle containing the event (512 ticks per T-state).
-        (clocks * 2_048_000_000 / 3_579_540).div_ceil(512)
+        let ticks = clocks * 2_048_000_000 / 3_579_540;
+        Deadline {
+            cycle: at + ticks / 512,
+            fractional: ticks % 512 != 0,
+        }
     }
 
     // A CSM pulse is independent of the IRQ enable bits.
-    fn advance(&mut self, at: u64) -> bool {
+    fn advance(&mut self, at: u64, target_reached: bool) -> bool {
+        // BurnTimerUpdate rounds up when scheduling the next segment,
+        // but accounts through tick (at+1)*512-1 when retiring it. Thus
+        // another timer can expire in the same T-state as the first.
+        let stopped = std::mem::take(&mut self.rescheduled);
+        if !stopped
+            && !target_reached
+            && !self
+                .deadlines
+                .iter()
+                .flatten()
+                .any(|d| at >= d.cycle + u64::from(d.fractional))
+        {
+            return false;
+        }
         let mut csm = false;
         for i in 0..2 {
-            if self.deadlines[i].is_some_and(|end| end <= at) {
-                self.deadlines[i] = Some(at + self.period(i));
+            if self.deadlines[i].is_some_and(|end| end.cycle <= at) {
+                self.deadlines[i] = Some(self.deadline(i, at));
                 self.status |= (self.control >> 2) & (1 << i);
                 csm |= i == 0 && self.control & 128 != 0;
             }

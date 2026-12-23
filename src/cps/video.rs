@@ -137,6 +137,45 @@ fn rgb(value: u16) -> u32 {
 }
 
 impl Video {
+    pub fn save(&self, w: &mut retroflux_state::Writer<'_>) -> retroflux_state::Result<()> {
+        w.bytes(&self.ram)?;
+        w.bytes(&self.registers)?;
+        w.bytes(&self.palette_dma)?;
+        for color in &self.palette {
+            w.write(color)?;
+        }
+        w.write(&(self.objects.len() as u16))?;
+        for object in &self.objects {
+            w.write(object)?;
+        }
+        Ok(())
+    }
+
+    pub fn load(r: &mut retroflux_state::Reader<'_>) -> Result<Self, retroflux_sdk::CoreError> {
+        let mut video = Self::default();
+        r.bytes_into(&mut video.ram)?;
+        r.bytes_into(&mut video.registers)?;
+        r.bytes_into(&mut video.palette_dma)?;
+        for color in &mut video.palette {
+            *color = r.read()?;
+            if *color > 0xffffff {
+                return Err("invalid CPS-1 palette".into());
+            }
+        }
+        let count = r.read::<u16>()?;
+        if count > 256 {
+            return Err("invalid CPS-1 object count".into());
+        }
+        for _ in 0..count {
+            let object = r.read::<[u16; 4]>()?;
+            if object[3] >= 0xff00 || object[0] | object[3] == 0 {
+                return Err("invalid CPS-1 object".into());
+            }
+            video.objects.push(object);
+        }
+        Ok(video)
+    }
+
     pub fn write(&mut self, layout: Layout, offset: usize, value: u8) {
         self.registers[offset ^ 1] = value;
         if offset != 0x0b {

@@ -35,6 +35,54 @@ impl Oki {
         }
     }
 
+    registers!(status, phase, previous, current);
+    pub fn save(&self, w: &mut retroflux_state::Writer<'_>) -> retroflux_state::Result<()> {
+        self.save_registers(w)?;
+        w.write(&(self.pending.unwrap_or(1024) as u16))?;
+        for v in &self.voices {
+            w.write(&[v.position as u32, v.end as u32])?;
+            w.write(&[v.level, v.volume])?;
+            w.write(&(v.index as u8))?;
+        }
+        Ok(())
+    }
+
+    pub fn load(
+        &mut self,
+        r: &mut retroflux_state::Reader<'_>,
+    ) -> Result<(), retroflux_sdk::CoreError> {
+        self.load_registers(r)?;
+        let pending = usize::from(r.read::<u16>()?);
+        if pending > 1024
+            || !pending.is_multiple_of(8)
+            || self.status > 15
+            || !(0..4096 + (7576 << 12) / 48000).contains(&self.phase)
+            || self.previous.unsigned_abs() > 131072
+            || self.current.unsigned_abs() > 131072
+        {
+            return Err("invalid OKI mixer".into());
+        }
+        self.pending = (pending != 1024).then_some(pending);
+        for v in &mut self.voices {
+            [v.position, v.end] = r.read::<[u32; 2]>()?.map(|x| x as usize);
+            [v.level, v.volume] = r.read()?;
+            v.index = usize::from(r.read::<u8>()?);
+            if v.position > 0x1fffffe
+                || v.end > 0x1fffffe
+                || !(-2048..=2047).contains(&v.level)
+                || !(0..=256).contains(&v.volume)
+                || v.index >= 49
+            {
+                return Err("invalid OKI voice".into());
+            }
+        }
+        Ok(())
+    }
+
+    pub fn swap_rom(&mut self, other: &mut Self) {
+        std::mem::swap(&mut self.rom, &mut other.rom);
+    }
+
     pub fn status(&self) -> u8 {
         self.status
     }

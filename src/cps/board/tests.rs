@@ -1,7 +1,7 @@
 use super::*;
 use crate::cps::catalog::SETS;
 
-fn machine(index: usize) -> Boot {
+pub(crate) fn machine(index: usize) -> Boot {
     with_audio(index, Default::default())
 }
 
@@ -41,6 +41,13 @@ fn frame_end_runs_the_sound_program_and_drains_the_sample_block() {
     assert!((67084..=67087).contains(&boundary.sound_cycles));
     assert_eq!((boundary.sound_pc, boundary.sample_status), (11, 0));
     assert_eq!(board.adpcm().len(), 805);
+    assert!(
+        board
+            .audio()
+            .iter()
+            .zip(board.adpcm())
+            .all(|(pair, &x)| *pair == [x, x])
+    );
     assert_eq!(&board.adpcm()[7..10], &[14, 36, 58]);
     assert!(board.adpcm()[26..].iter().all(|&v| v == 0));
     board.advance(Inputs::default()).unwrap();

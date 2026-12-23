@@ -1,8 +1,9 @@
-//! MVS adapter for both hosts. FBNeo 88e7f4a5: retro_input.cpp (Classic),
+//! MVS and standard CPS-1 adapter for both hosts. FBNeo 88e7f4a5: retro_input.cpp (Classic),
 //! joyprocess.h (SOCD 3), libretro.cpp (AV, startup reallocation), neo_run.cpp.
 
 mod snapshot;
 
+use crate::cps;
 use crate::mvs::{Boot, Inputs, ProgramBus};
 use retroflux_sdk::{
     AvInfo, Content, Control, CoreError, CoreInfo, CoreOption, Device, Emulator, Firmware,
@@ -12,11 +13,14 @@ use std::time::SystemTime;
 
 const BIOS: &str = "neogeo.zip";
 const CLOCK: &str = "retroflux_neo_clock";
-const FPS: f64 = 59.18;
+enum Board {
+    Mvs(Box<Boot>),
+    Cps(Box<cps::Boot>),
+}
 
 /// Native arcade emulator and the implementation behind the libretro export.
 pub struct Core {
-    board: Boot,
+    board: Board,
     sticks: [Stick; 2],
     cartridge: bool,
     skip_image: bool,
@@ -25,9 +29,26 @@ pub struct Core {
 }
 
 impl Core {
+    fn cps(game: &[u8]) -> Result<Self, CoreError> {
+        let program = cps::ProgramBus::load(game)?;
+        program.reset_fetch()?;
+        Ok(Self::from_cps(cps::Boot::new(program)))
+    }
+
+    fn from_cps(board: cps::Boot) -> Self {
+        Self {
+            board: Board::Cps(Box::new(board)),
+            sticks: Default::default(),
+            cartridge: false,
+            skip_image: true,
+            verification: false,
+            reset_error: None,
+        }
+    }
+
     fn check_reset(&self) -> Result<(), CoreError> {
         if let Some(error) = &self.reset_error {
-            return Err(format!("MVS reset failed: {error}").into());
+            return Err(format!("board reset failed: {error}").into());
         }
         Ok(())
     }
@@ -43,7 +64,7 @@ impl Core {
             )?;
         }
         Ok(Self {
-            board,
+            board: Board::Mvs(Box::new(board)),
             sticks: Default::default(),
             cartridge,
             skip_image: cartridge,
@@ -100,7 +121,7 @@ impl Emulator for Core {
     fn load(content: Content<'_>) -> Result<Self, CoreError> {
         match content {
             Content::None => Self::start(ProgramBus::self_test(), false, false),
-            Content::Bytes(_) => Err("MVS requires the pinned neogeo.zip firmware".into()),
+            Content::Bytes(game) => Self::cps(game),
         }
     }
 
@@ -111,6 +132,7 @@ impl Emulator for Core {
     ) -> Result<Self, CoreError> {
         let program = match content {
             Content::None => ProgramBus::self_test(),
+            Content::Bytes(game) if cps::ProgramBus::recognizes(game)? => return Self::cps(game),
             Content::Bytes(game) => {
                 ProgramBus::load(game, firmware.get(BIOS).ok_or("MVS requires neogeo.zip")?)?
             }
@@ -122,43 +144,77 @@ impl Emulator for Core {
         )
     }
 
+    fn save_ram_bytes(&self) -> usize {
+        match self.board {
+            Board::Mvs(_) => Self::SAVE_RAM_BYTES,
+            Board::Cps(_) => 0,
+        }
+    }
+
+    fn state_bytes(&self) -> usize {
+        match self.board {
+            Board::Mvs(_) => Self::STATE_BYTES,
+            Board::Cps(_) => snapshot::CPS_SIZE,
+        }
+    }
+
     fn av_info(&self) -> AvInfo {
+        let (width, fps, pairs) = match &self.board {
+            Board::Mvs(board) => (board.screen().0, 59.18, 811.0),
+            Board::Cps(_) => (384, 59.63, 805.0),
+        };
         AvInfo {
             geometry: Geometry {
-                width: self.board.screen().0 as u32,
+                width: width as u32,
                 height: 224,
                 aspect_ratio: Some(4.0 / 3.0),
             },
-            frames_per_second: FPS,
-            sample_rate_hz: FPS * 811.0,
+            frames_per_second: fps,
+            sample_rate_hz: fps * pairs,
         }
     }
 
     fn system_ram(&self) -> &[u8] {
-        self.board.system_ram()
+        match &self.board {
+            Board::Mvs(board) => board.system_ram(),
+            Board::Cps(board) => board.system_ram(),
+        }
     }
 
     fn run_frame(&mut self, frame: &mut FrameContext<'_>) -> Result<Step, CoreError> {
         self.check_reset()?;
-        let mut input = Inputs::default();
-        for (port, stick) in self.sticks.iter_mut().enumerate() {
-            let pressed = |id| u8::from(frame.input(port as u32, pad(id)) != 0);
-            let mut raw = 0;
-            for (bit, id) in [4, 5, 6, 7, 0, 8, 1, 9].into_iter().enumerate() {
-                raw |= pressed(id) << bit;
+        let sticks = &mut self.sticks;
+        let (width, pixels) = match &mut self.board {
+            Board::Mvs(board) => {
+                let mut input = Inputs::default();
+                for (port, stick) in sticks.iter_mut().enumerate() {
+                    let pressed = |id| u8::from(frame.input(port as u32, pad(id)) != 0);
+                    let mut raw = 0;
+                    for (bit, id) in [4, 5, 6, 7, 0, 8, 1, 9].into_iter().enumerate() {
+                        raw |= pressed(id) << bit;
+                    }
+                    input.players[port] = stick.filter(raw);
+                    input.coins |= pressed(2) << port;
+                    input.buttons |= pressed(3) << (port * 2);
+                }
+                frame.copy_save_ram_into(board.backup())?;
+                board.advance(input)?;
+                frame.copy_save_ram_from(board.backup())?;
+                frame.write_audio_pairs(board.audio())?;
+
+                board.screen()
             }
-            input.players[port] = stick.filter(raw);
-            input.coins |= pressed(2) << port;
-            input.buttons |= pressed(3) << (port * 2);
-        }
-        frame.copy_save_ram_into(self.board.backup())?;
-        self.board.advance(input)?;
-        frame.copy_save_ram_from(self.board.backup())?;
-        frame.write_audio_pairs(self.board.audio())?;
-        // FBNeo reallocates its video buffer after the host queries AV at
-        // load and reset. The next run emits audio but not an image.
+            Board::Cps(board) => {
+                let input = cabinet(sticks, board.kick_harness(), |port, id| {
+                    frame.input(port, pad(id)) != 0
+                });
+                board.advance(input)?;
+                frame.write_audio_pairs(board.audio())?;
+                (384, board.screen())
+            }
+        };
+        // Reallocation suppresses one image but not the matching PCM block.
         if !std::mem::take(&mut self.skip_image) {
-            let (width, pixels) = self.board.screen();
             frame.present_xrgb8888(pixels, width as u32, 224, width)?;
         }
         Ok(Step::Continue)
@@ -166,12 +222,35 @@ impl Emulator for Core {
 
     fn reset(&mut self) {
         self.sticks = Default::default();
-        self.board.reset();
         // FBNeo 88e7f4a5 retro_reset calls ForceFrameStep with drawing disabled
         // and no host callbacks. The SDK reset hook cannot return an error.
-        self.reset_error = self.board.advance(Inputs::default()).err();
-        self.skip_image = self.cartridge;
+        self.reset_error = match &mut self.board {
+            Board::Mvs(board) => {
+                board.reset();
+                board.advance(Inputs::default()).err()
+            }
+            Board::Cps(board) => board.reset().err(),
+        };
+        self.skip_image = self.cartridge || matches!(self.board, Board::Cps(_));
     }
+}
+
+fn cabinet(sticks: &mut [Stick; 2], harness: bool, read: impl Fn(u32, u32) -> bool) -> cps::Inputs {
+    let mut input = cps::Inputs::default();
+    for (i, stick) in sticks.iter_mut().enumerate() {
+        let pressed = |id| u8::from(read(i as u32, id));
+        let directions = pressed(7) | pressed(6) << 1 | pressed(5) << 2 | pressed(4) << 3;
+        let row = |a, b, c| pressed(a) | pressed(b) << 1 | pressed(c) << 2;
+        let fire = if harness {
+            input.kicks[i] = if pressed(13) != 0 { 7 } else { row(0, 8, 11) };
+            if pressed(12) != 0 { 7 } else { row(1, 9, 10) }
+        } else {
+            row(0, 8, 1)
+        };
+        input.players[i] = stick.filter(directions) | fire << 4;
+        input.buttons |= (pressed(2) | pressed(3) << 4) << i;
+    }
+    input
 }
 
 const fn pad(id: u32) -> Control {
@@ -182,21 +261,21 @@ const fn pad(id: u32) -> Control {
     }
 }
 
-const fn descriptors() -> [InputDescriptor; 20] {
+const fn descriptors() -> [InputDescriptor; 28] {
     let names = [
-        "A", "C", "Coin", "Start", "Up", "Down", "Left", "Right", "B", "D",
+        "B", "Y", "Coin", "Start", "Up", "Down", "Left", "Right", "A", "X", "L", "R", "L2", "R2",
     ];
     let mut result = [InputDescriptor {
         port: 0,
         control: pad(0),
         description: "",
-    }; 20];
+    }; 28];
     let mut i = 0;
     while i < result.len() {
         result[i] = InputDescriptor {
-            port: (i / 10) as u32,
-            control: pad((i % 10) as u32),
-            description: names[i % 10],
+            port: (i / names.len()) as u32,
+            control: pad((i % names.len()) as u32),
+            description: names[i % names.len()],
         };
         i += 1;
     }
@@ -235,7 +314,10 @@ mod tests {
     #[test]
     fn cartridge_reset_rearms_the_skipped_presentation_and_preserves_it_in_state() {
         let mut core = Core::start(ProgramBus::self_test(), true, true).unwrap();
-        core.board.advance(Inputs::default()).unwrap();
+        let Board::Mvs(board) = &mut core.board else {
+            unreachable!()
+        };
+        board.advance(Inputs::default()).unwrap();
         core.skip_image = false;
         core.reset();
         assert!(core.skip_image);
@@ -244,6 +326,25 @@ mod tests {
         core.skip_image = false;
         core.unserialize(&checkpoint).unwrap();
         assert!(core.skip_image);
+    }
+
+    #[test]
+    fn classic_three_button_and_kick_harness_wiring_are_distinct() {
+        let read = |port, id| match port {
+            0 => matches!(id, 0 | 2 | 4 | 7 | 9 | 11),
+            _ => matches!(id, 1 | 3 | 5 | 6 | 8 | 10),
+        };
+        let plain = cabinet(&mut Default::default(), false, read);
+        assert_eq!(plain.players, [0x19, 0x66]);
+        assert_eq!(plain.buttons, 0x21);
+        assert_eq!(plain.kicks, [0, 0]);
+        let six = cabinet(&mut Default::default(), true, read);
+        assert_eq!(six.players, [0x29, 0x56]);
+        assert_eq!(six.kicks, [5, 2]);
+        assert_eq!(six.buttons, 0x21);
+        let triples = cabinet(&mut Default::default(), true, |p, id| id == 12 + p);
+        assert_eq!(triples.players, [0x70, 0]);
+        assert_eq!(triples.kicks, [0, 7]);
     }
 
     #[test]

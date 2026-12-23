@@ -78,7 +78,7 @@ parents, including present optional PLDs. Both private archives passed:
 `00000000/0000040e` for Street Fighter II. Do not apply the MVS stack
 check to these boards.
 
-With the `diagnostics` feature, pass the loaded program to `cps::Boot::new`.
+For a board-only comparison, pass the loaded program to `cps::Boot::new`.
 For each cold boot, compare `system_ram()` after each `advance` with
 FBNeo's system memory after the corresponding step. Use the pinned
 verification build, default DIPs, no firmware, fresh save and system
@@ -99,7 +99,7 @@ alpha. The oracle reports 4:3, 59.63 Hz and 805 stereo pairs per frame
 pinned core on all 5,120 steps of each parent (3,396 non-silent frames
 in Final Fight, 4,152 in Street Fighter II). Both channels were identical
 on these boots; synthetic tests exercise separate panning. This does
-**not** establish adapter or gameplay parity. Each parent ran in a
+**not** establish gameplay parity. Each parent ran in a
 fresh process without a player; neither counts as a route.
 
 A separate observer-only relink captured the sound CPU clock, PC,
@@ -110,6 +110,40 @@ non-silent OKI frames in Final Fight and 3,964 in Street Fighter II.
 Use default linear sample interpolation. Each 805-sample mono block
 must equal both reference channels before FM. This diagnostic relink
 is **not** the pinned oracle for gameplay or mixed audio.
+
+### CPS-1 adapter and reset probe
+
+Use the [pinned oracle](retroflux.toml), default DIPs and the five
+[reference settings](suites/gameplay/presets/cps1.json) for both. Each
+parent is self-contained: no firmware, RTC or battery storage.
+
+| Parent | SHA-256 of private archive | Classic pad (P1 and P2) |
+| --- | --- | --- |
+| `ffight` | `a7cc8894488ee126851ee1f45eccb99e6da96f63b5bbd31689adaf08f7a37eab` | B attack, A jump, Y special |
+| `sf2` | `4abbfccd30caf163f18064bf8c27b2780f370d67d34ee802999dcbb7e6436a30` | Y/X/L punches, B/A/R kicks (weak to strong); L2/R2 triple punch/kick |
+
+Use D-pad, Select for coin and Start for each player. The SDK descriptors
+are static; they name pad positions, not the buttons on every cabinet.
+The Lab preset deliberately contains only Final Fight. With fresh approval,
+use an isolated `cps1/` containing only its parent, then inspect and watch
+the approved model's pilot before preparing Street Fighter II. Neither has
+a reviewed gameplay recording yet.
+
+On both parents the pinned FBNeo build vs native, and Rust export vs
+native, matched each step on video, audio, AV and system RAM for 5,120
+untouched steps, warm reset and 5,120 further steps. Compare RAM immediately
+after reset, too. Reset consumes one hidden interval, not a new power-on.
+Final Fight previously diverged on audio at step 2,441 after reset: two
+YM2151 deadlines fell in the same terminal Z80 T-state. The timer test
+covers this without game data.
+
+In a separate probe, cold-reload both Rust hosts at steps 0, 1, 131,
+2,370, 2,440, 3,000 and 4,133 and exchange 327,680-byte snapshots.
+Compare with an uninterrupted machine through step 5,120 and exchange
+again immediately after reset. Both parents matched, including another
+5,120 steps of native/export continuation. Corrupt states were rejected;
+the native state remained unchanged, and the libretro host retired its
+session. Do not load FBNeo snapshots into Rust.
 
 ### Metal Slug pilot handoff
 
@@ -145,6 +179,6 @@ is **not** the pinned oracle for gameplay or mixed audio.
   disk-backed SRAM. Reset matched FBNeo and both Rust adapters through a
   second full replay. Invalid snapshots are rejected. Never compare opaque
   states between emulators. See [timing results](suites/gameplay/README.md#mvs-gameplay-timing).
-- **Next test:** expose CPS-1 through both adapters. Reuse the frozen MVS inputs for
+- **Next test:** review the CPS-1 model pilot after approval. Reuse the frozen MVS inputs for
   regression checks. The model did not defeat an enemy and
   advance past the bridge crate; that coverage remains open.

@@ -2,7 +2,7 @@
 [paths]
 reference = "/absolute/path/to/trusted/fbneo_rtc.dylib"
 candidate = "target/release/libretroflux_neo_libretro.dylib"
-# Parent of an isolated mvs/ containing only mslug.zip (not the BIOS).
+# Parent of isolated mvs/ (mslug.zip) or cps1/ (ffight.zip); no BIOS here.
 content = "/absolute/path/to/private/content"
 
 [paths.firmware]

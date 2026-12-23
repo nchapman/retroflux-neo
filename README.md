@@ -8,9 +8,11 @@ diagnostics](suites/gameplay/README.md#rust-candidate-replay): Metal Slug
 See the [plan](PLAN.md), [upstream notices](docs/reference.md) and
 [roadmap](ROADMAP.md).
 
-`src/arcade.rs` connects the board to the [Retroflux SDK](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/CORE_SDK.md);
+[Standard CPS-1](PLAN.md#cps-1-adapter-and-reset-probe) runs Final Fight and Street Fighter II through cold boot and reset. Gameplay validation is pending.
+
+`src/arcade.rs` connects both boards to the [Retroflux SDK](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/CORE_SDK.md);
 `libretro/` exports the same implementation. Supply a supported parent ZIP
-and the [pinned](suites/gameplay/presets/mvs.json) `neogeo.zip` via the
+and, for MVS only, the [pinned](suites/gameplay/presets/mvs.json) `neogeo.zip` via the
 host's system directory. No content runs a generated two-CPU board test,
 not a game. The separate moving-bar fixture remains a microbenchmark.
 

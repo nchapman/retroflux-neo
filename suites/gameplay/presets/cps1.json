@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "reference_options": [
+    "fbneo-cpu-speed-adjust=100%",
+    "fbneo-force-60hz=disabled",
+    "fbneo-fixed-frameskip=0",
+    "fbneo-samplerate=48000",
+    "fbneo-allow-patched-romsets=disabled"
+  ],
+  "cases": [
+    {
+      "id": "ffight-round1",
+      "content": "roms/ffight.zip",
+      "recording": "recordings/ffight-round1.rfr",
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "goal": "Play Final Fight as P1. Select inserts a coin; release it and use Start when credited. Confirm a character with B. Once the stage begins, approach an enemy, hit them with B, then advance right. B attacks. Use up or down to line up with enemies. Do not add credits after starting.",
+      "decisions": 128,
+      "hold": 40,
+      "choices": ["idle", "select", "start", "right", "right+b", "b", "up", "down"]
+    }
+  ]
+}
