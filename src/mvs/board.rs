@@ -380,7 +380,12 @@ impl MainBus {
         }
     }
 
+    #[inline(never)]
     fn fetch_other(&mut self, at: u64, addr: u32) -> u16 {
+        if (0xc00080..0xc80000).contains(&addr) && addr & 1 == 0 {
+            let i = (addr as usize - 0xc00000) >> 1;
+            return u16::from_le_bytes(self.program.bios.as_chunks::<2>().0[i]);
+        }
         if (0x202000..=0x2fffff).contains(&addr)
             && self.gambling()
             && let Some(word) = self.program.read_word(addr)
@@ -388,6 +393,55 @@ impl MainBus {
             return word;
         }
         self.read16(at, addr)
+    }
+
+    #[inline(never)]
+    fn read_other(&mut self, at: u64, addr: u32) -> u16 {
+        if (0x200000..=0x2fffff).contains(&addr) && self.gambling() {
+            return match addr {
+                0x200000..=0x201fff => {
+                    u16::from_be_bytes([self.read8(at, addr), self.read8(at, addr + 1)])
+                }
+                0x280000 => u16::from(!self.input.coins),
+                0x2c0000 => 3,
+                _ => 0xffff,
+            };
+        }
+        if let Some(word) = self.program.read_word(addr) {
+            return word;
+        }
+        if (0x3c0000..=0x3dffff).contains(&addr) {
+            return self.video.read(at, addr);
+        }
+        let addr = match addr {
+            0x300000..=0x31ffff | 0x340000..=0x35ffff | 0x380000..=0x39ffff => addr & !1,
+            _ => addr,
+        };
+        u16::from_be_bytes([self.read8(at, addr), self.read8(at, addr + 1)])
+    }
+
+    #[inline(never)]
+    fn write_other(&mut self, at: u64, addr: u32, value: u16) {
+        if (0x3c0000..=0x3dffff).contains(&addr) {
+            self.video_write(at, addr, value);
+        } else if (0xd00000..=0xdfffff).contains(&addr) {
+            if self.writable {
+                let offset = addr as usize & 0xffff;
+                for (slot, byte) in self.backup[offset..].iter_mut().zip(value.to_le_bytes()) {
+                    *slot = byte;
+                }
+            }
+        } else if (0x400000..=0x7fffff).contains(&addr) {
+            let [hi, lo] = value.to_be_bytes();
+            self.video.paint(addr as usize & !1, hi);
+            self.video.paint(addr as usize | 1, lo);
+        } else if (0x2ffff0..=0x2fffff).contains(&addr) {
+            self.program.write_byte(addr, value as u8);
+        } else {
+            let [hi, lo] = value.to_be_bytes();
+            self.write8(at, addr, hi);
+            self.write8(at, addr + 1, lo);
+        }
     }
 
     fn gambling(&self) -> bool {
@@ -490,35 +544,19 @@ impl Bus for MainBus {
         }
     }
 
+    #[inline(always)]
     fn read16(&mut self, at: u64, addr: u32) -> u16 {
         #[cfg(feature = "profile")]
         crate::profile::count(|w| w.bus[4] += 1);
         let addr = addr & 0xffffff;
         if (0x100000..=0x1fffff).contains(&addr) && addr & 1 == 0 {
             let i = addr as usize & 0xffff;
-            return u16::from_le_bytes([self.ram[i], self.ram[i + 1]]);
+            return u16::from_le_bytes(self.ram.as_chunks::<2>().0[i >> 1]);
         }
-        if (0x200000..=0x2fffff).contains(&addr) && self.gambling() {
-            return match addr {
-                0x200000..=0x201fff => {
-                    u16::from_be_bytes([self.read8(at, addr), self.read8(at, addr + 1)])
-                }
-                0x280000 => u16::from(!self.input.coins),
-                0x2c0000 => 3,
-                _ => 0xffff,
-            };
+        if (super::VECTOR_BYTES..0x100000).contains(&addr) && addr & 1 == 0 && !self.program.empty {
+            return u16::from_le_bytes(self.program.cart.as_chunks::<2>().0[addr as usize >> 1]);
         }
-        if let Some(word) = self.program.read_word(addr) {
-            return word;
-        }
-        if (0x3c0000..=0x3dffff).contains(&addr) {
-            return self.video.read(at, addr);
-        }
-        let addr = match addr {
-            0x300000..=0x31ffff | 0x340000..=0x35ffff | 0x380000..=0x39ffff => addr & !1,
-            _ => addr,
-        };
-        u16::from_be_bytes([self.read8(at, addr), self.read8(at, addr + 1)])
+        self.read_other(at, addr)
     }
 
     // NeoMapActiveCartridge installs only MAP_READ on the gambling
@@ -544,15 +582,8 @@ impl Bus for MainBus {
         let addr = addr & 0xffffff;
         // Most prefetches are aligned and outside either vector overlay.
         // Keep the data-port decoder off that path, including on refill.
-        if addr & 1 == 0 {
-            let i = addr as usize;
-            if (super::VECTOR_BYTES..0x100000).contains(&addr) && !self.program.empty {
-                return u16::from_le_bytes([self.program.cart[i], self.program.cart[i + 1]]);
-            }
-            if (0xc00080..0xc80000).contains(&addr) {
-                let j = i - 0xc00000;
-                return u16::from_le_bytes([self.program.bios[j], self.program.bios[j + 1]]);
-            }
+        if (super::VECTOR_BYTES..0x100000).contains(&addr) && addr & 1 == 0 && !self.program.empty {
+            return u16::from_le_bytes(self.program.cart.as_chunks::<2>().0[addr as usize >> 1]);
         }
         self.fetch_other(at, addr)
     }
@@ -662,6 +693,7 @@ impl Bus for MainBus {
         }
     }
 
+    #[inline(always)]
     fn write16(&mut self, at: u64, addr: u32, value: u16) {
         #[cfg(feature = "profile")]
         crate::profile::count(|w| w.bus[7] += 1);
@@ -669,25 +701,8 @@ impl Bus for MainBus {
         if (0x100000..=0x1fffff).contains(&addr) && addr & 1 == 0 {
             let i = addr as usize & 0xffff;
             self.ram[i..i + 2].copy_from_slice(&value.to_le_bytes());
-        } else if (0x3c0000..=0x3dffff).contains(&addr) {
-            self.video_write(at, addr, value);
-        } else if (0xd00000..=0xdfffff).contains(&addr) {
-            if self.writable {
-                let offset = addr as usize & 0xffff;
-                for (slot, byte) in self.backup[offset..].iter_mut().zip(value.to_le_bytes()) {
-                    *slot = byte;
-                }
-            }
-        } else if (0x400000..=0x7fffff).contains(&addr) {
-            let [hi, lo] = value.to_be_bytes();
-            self.video.paint(addr as usize & !1, hi);
-            self.video.paint(addr as usize | 1, lo);
-        } else if (0x2ffff0..=0x2fffff).contains(&addr) {
-            self.program.write_byte(addr, value as u8);
         } else {
-            let [hi, lo] = value.to_be_bytes();
-            self.write8(at, addr, hi);
-            self.write8(at, addr + 1, lo);
+            self.write_other(at, addr, value);
         }
     }
 

@@ -14,11 +14,12 @@ enum Binary {
 use Binary::*;
 
 impl M68k {
-    // Keep the large opcode map out of step's interrupt path.
-    // Inlining it slowed both the ADDQ loop and the mixed EA benchmark on ARM64.
-    #[inline(never)]
+    // Group by the high nibble and inline through dispatch so the hot loop
+    // can keep CPU state live between the common instruction families.
+    #[inline(always)]
     #[decoder(
         16,
+        group = 4,
         profile(feature = "profile", "m68k.family", MAIN_MAP, crate::profile::main_map)
     )]
     pub(super) fn execute(&mut self, bus: &mut impl Bus, op: u16) -> Exec {
@@ -62,46 +63,89 @@ impl M68k {
                     self.binary(bus, op, x, Size::decode(width), high, Or)
                 }
             }
-            AddSub("1 add:bool 01 x:r3 high:bool width:b2 mode:b3 ...") => {
-                let kind = if add { Add } else { Sub };
-                if width == 3 {
-                    self.address_arithmetic(bus, op, x, high, kind)
-                } else if high && mode < 2 {
-                    let extend = if add { AddX } else { SubX };
-                    self.pair(bus, op, x, Size::decode(width), Arithmetic(extend))
-                } else {
-                    self.binary(bus, op, x, Size::decode(width), high, Arithmetic(kind))
-                }
+            Subtract("1001 x:r3 high:bool width:b2 ......") => {
+                self.add_sub(bus, op, x, high, width, false)
+            }
+            Addition("1101 x:r3 high:bool width:b2 ......") => {
+                self.add_sub(bus, op, x, high, width, true)
             }
             LineA("1010 ............") => Err(Fault::LineA),
             CompareOrEor("1011 x:r3 high:bool width:b2 mode:b3 ...") => {
-                if width == 3 {
-                    self.address_arithmetic(bus, op, x, high, Compare)
-                } else if high && mode == 1 {
-                    self.pair(bus, op, x, Size::decode(width), Arithmetic(Compare))
-                } else {
-                    let kind = if high { Xor } else { Arithmetic(Compare) };
-                    self.binary(bus, op, x, Size::decode(width), high, kind)
-                }
+                self.compare_or_eor(bus, op, x, high, width, mode)
             }
             AndMulAbcdExg("1100 x:r3 high:bool width:b2 y:r6") => {
-                if width == 3 {
-                    let src = self.source(bus, op, Word);
-                    self.multiply(x, src, high);
-                    Ok(())
-                } else if high && y < 16 {
-                    match width {
-                        0 => return self.pair(bus, op, x, Byte, Decimal { add: true }),
-                        1 => self.r.swap(x + (y & 8), y), // Dn,Dm or An,Am
-                        _ => self.r.swap(x, y),           // Dn,Am
-                    }
-                    Ok(())
-                } else {
-                    self.binary(bus, op, x, Size::decode(width), high, And)
-                }
+                self.and_mul_abcd_exg(bus, op, x, high, width, y)
             }
             ShiftRotate("1110 ............") => self.shift(bus, op),
             LineF("1111 ............") => self.line_f(bus, op),
+        }
+    }
+
+    #[inline(always)]
+    fn compare_or_eor(
+        &mut self,
+        bus: &mut impl Bus,
+        op: u16,
+        x: usize,
+        high: bool,
+        width: u8,
+        mode: u8,
+    ) -> Exec {
+        if width == 3 {
+            self.address_arithmetic(bus, op, x, high, Compare)
+        } else if high && mode == 1 {
+            self.pair(bus, op, x, Size::decode(width), Arithmetic(Compare))
+        } else {
+            let kind = if high { Xor } else { Arithmetic(Compare) };
+            self.binary(bus, op, x, Size::decode(width), high, kind)
+        }
+    }
+
+    #[inline(always)]
+    fn and_mul_abcd_exg(
+        &mut self,
+        bus: &mut impl Bus,
+        op: u16,
+        x: usize,
+        high: bool,
+        width: u8,
+        y: usize,
+    ) -> Exec {
+        if width == 3 {
+            let src = self.source(bus, op, Word);
+            self.multiply(x, src, high);
+            Ok(())
+        } else if high && y < 16 {
+            match width {
+                0 => return self.pair(bus, op, x, Byte, Decimal { add: true }),
+                1 => self.r.swap(x + (y & 8), y), // Dn,Dm or An,Am
+                _ => self.r.swap(x, y),           // Dn,Am
+            }
+            Ok(())
+        } else {
+            self.binary(bus, op, x, Size::decode(width), high, And)
+        }
+    }
+
+    #[inline(always)]
+    fn add_sub(
+        &mut self,
+        bus: &mut impl Bus,
+        op: u16,
+        x: usize,
+        high: bool,
+        width: u8,
+        add: bool,
+    ) -> Exec {
+        let mode = (op >> 3) & 7;
+        let kind = if add { Add } else { Sub };
+        if width == 3 {
+            self.address_arithmetic(bus, op, x, high, kind)
+        } else if high && mode < 2 {
+            let extend = if add { AddX } else { SubX };
+            self.pair(bus, op, x, Size::decode(width), Arithmetic(extend))
+        } else {
+            self.binary(bus, op, x, Size::decode(width), high, Arithmetic(kind))
         }
     }
 

@@ -28,5 +28,11 @@ pub mod mvs;
 pub mod profile;
 mod z80;
 
+/// Sampling gate for the single-session profiling example. Frame completion
+/// joins all outstanding work before the example switches this off.
+#[cfg(feature = "sample-sound")]
+#[doc(hidden)]
+pub static SAMPLE_SOUND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub use adapter::Core;
 pub use fixture::{Fixture, REVERSE};

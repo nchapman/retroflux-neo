@@ -44,6 +44,7 @@ impl Wave {
 
 // Address the YM2610 operators by physical
 // register order (M1, M2, C1, C2 indices), with phase offsets in sine-table units.
+#[inline(always)]
 pub(super) fn route(
     algorithm: u8,
     feedback: u8,

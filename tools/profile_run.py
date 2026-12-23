@@ -39,7 +39,9 @@ def arguments(argv):
     parser.add_argument('--trials', type=int, default=3, help='timing trials per build (default: 3)')
     parser.add_argument('--timeout', type=int, default=600, help='seconds per timing or counting process')
     parser.add_argument('--timing-only', action='store_true', help='omit guest work counters')
-    parser.add_argument('--sample', action='store_true', help='sample one --case with sample or perf')
+    stack = parser.add_mutually_exclusive_group()
+    stack.add_argument('--sample', action='store_true', help='sample the SDK thread for one --case')
+    stack.add_argument('--sample-sound', action='store_true', help='sample active sound worker jobs for one --case')
     parser.add_argument('--repeat', type=int, default=12, help='sample window repetitions (default: 12)')
     parser.add_argument('--compare', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--base', help='execute a trusted Git revision in alternating paired trials')
@@ -47,8 +49,8 @@ def arguments(argv):
     args = parser.parse_args(argv)
     if (args.compare or args.base is not None) and not args.base:
         parser.error('profile:compare requires --base REV')
-    if args.sample and (not args.case or args.timing_only):
-        parser.error('--sample needs --case and cannot be used with --timing-only')
+    if (args.sample or args.sample_sound) and (not args.case or args.timing_only):
+        parser.error('sampling needs --case and cannot be used with --timing-only')
     if not (2 if args.base else 1) <= args.trials <= 64:
         parser.error('use 1–64 trials, at least two for a comparison')
     if args.first < 1 or (args.frames is not None and args.frames < 1) or args.timeout < 1:
@@ -125,7 +127,9 @@ def build(source, target, kind):
     env = os.environ.copy()
     if kind == 'instrument':
         command.extend(['--features', 'profile'])
-    elif kind == 'sample':
+    elif kind in ('sample', 'sample-sound'):
+        if kind == 'sample-sound':
+            command.extend(['--features', 'sample-sound'])
         env.update(CARGO_PROFILE_RELEASE_DEBUG='1', CARGO_PROFILE_RELEASE_STRIP='none')
     subprocess.run(command, cwd=source, env=env, check=True)
     return target / 'release/examples/mvs_profile'
@@ -252,8 +256,9 @@ def capture(args, tmp):
         counter = build(ROOT, targets / 'instrument', 'instrument')
         for batch in batches:
             measure(args, counter, mode, batch, current)
-    if args.sample:
-        sampler = build(ROOT, targets / 'sample', 'sample')
+    if args.sample or args.sample_sound:
+        kind = 'sample-sound' if args.sample_sound else 'sample'
+        sampler = build(ROOT, targets / kind, kind)
         result, = current.values()
         result['stacks'] = sample(sampler, compact(batches[0]), args.first, args.frames, args.repeat,
                                   cwd=ROOT)

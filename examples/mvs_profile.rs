@@ -167,6 +167,7 @@ fn advance(machine: &mut Machine, counts: &mut Counts, frames: &[Frame]) -> Resu
     Ok(())
 }
 // The Python stack filter uses this exact boundary. Never include pre-roll here.
+#[cfg(not(feature = "sample-sound"))]
 #[inline(never)]
 fn profile_window(machine: &mut Machine, counts: &mut Counts, frames: &[Frame]) -> Result<()> {
     advance(machine, counts, frames)?;
@@ -187,7 +188,17 @@ fn measure(data: &Inputs, bios: &[u8], args: &Args, window: Range<usize>) -> Res
         advance(&mut machine, &mut counts, &data.frames[..window.start])?;
         let frames = &data.frames[window.clone()];
         match args.mode {
+            #[cfg(not(feature = "sample-sound"))]
             Mode::Sample => profile_window(&mut machine, &mut counts, frames)?,
+            #[cfg(feature = "sample-sound")]
+            Mode::Sample => {
+                use native_retroflux_neo::SAMPLE_SOUND;
+                use std::sync::atomic::Ordering;
+                SAMPLE_SOUND.store(true, Ordering::Release);
+                let result = advance(&mut machine, &mut counts, frames);
+                SAMPLE_SOUND.store(false, Ordering::Release);
+                result?;
+            }
             Mode::Time => {
                 pass.ns.reserve_exact(frames.len());
                 for mut input in frames.iter().copied() {

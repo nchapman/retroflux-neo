@@ -21,8 +21,13 @@ mise run lab -- profile explain --input "$map" --case neobombe-pilot-02/neobombe
 Open `index.html` locally or read `report.md`. For a sampled comparison
 choose disjoint windows of one recording. Recapture both; zooming in the
 report doesn't narrow stack samples. macOS `sample` or Linux `perf` must
-be able to attach. The stack filter retains the SDK thread inside
-`profile_window`, including waits, **not** the parallel worker's stacks.
+be able to attach. By default `--sample` retains the SDK thread inside
+`profile_window`, including waits. Use `--sample-sound` instead for a separate
+capture of active MVS sound worker jobs. This build moves the stack marker
+to the worker only during measured frames. It excludes queue waits and
+pre-roll, includes speculation even if later discarded and omits sound work
+done serially on the SDK thread. Do not add the two profiles' self times:
+the threads overlap. No worker samples is an error, not an empty workload.
 
 ```sh
 for first in 131 11; do
@@ -47,9 +52,11 @@ mise run lab -- profile report --input target/profiles/drift-131/capture.json \
   transcript, state and persistent bytes. Different digests stop comparison.
 - A separate `profile` build drains counters once per step, including idle
   buckets. `m68k.dispatch` counts fetched opcodes including illegal ones;
-  `m68k.folded_cycles` records polling work skipped. `z80.dispatch` counts
-  steps including repeated HALTs. Decoder distributions count actual row
-  selections: `m68k.family`, `m68k.control`, `m68k.ea`, `z80.base`, `z80.ed`
+  `m68k.folded_cycles` and `z80.folded_cycles` record skipped polling
+  cycles in the respective CPU's clock units. `z80.dispatch` counts executed
+  steps, including HALT fetches but not folded iterations. The grouped
+  68000 map now splits the old AddSub counter into Addition and Subtract.
+  Decoder distributions count actual row selections: `m68k.family`, `m68k.control`, `m68k.ea`, `z80.base`, `z80.ed`
   and `z80.cb`. Nested and prefixed maps have different denominators.
   `bus.access` counts main bus method calls, including fallback subcalls,
   not physical transfers. Scheduler slices and interrupts are separate.

@@ -17,6 +17,46 @@ pub(super) const BANKS: usize = 381;
 pub(super) struct State {
     pub(super) banks: usize,
     strip: Strip,
+    // Derived geometry only; tile words and palettes remain live per slice.
+    layout: Layout,
+}
+
+#[derive(Default)]
+struct Layout {
+    controls: Vec<u16>,
+    width: usize,
+    banks: usize,
+    input: Strip,
+    output: Strip,
+    visible: Vec<(usize, Strip)>,
+}
+
+impl Layout {
+    fn resolve(&mut self, vram: &[u16], width: usize, banks: usize, strip: &mut Strip) {
+        let controls = &vram[0x8000..0x8400 + banks];
+        if self.width == width
+            && self.banks == banks
+            && self.input == *strip
+            && self.controls == controls
+        {
+            *strip = self.output;
+            return;
+        }
+        self.controls.clear();
+        self.controls.extend_from_slice(controls);
+        self.width = width;
+        self.banks = banks;
+        self.input = *strip;
+        self.visible.clear();
+        for bank in 0..banks {
+            strip.advance(vram, bank, width);
+            let pixels = i32::from(strip.x_zoom) + 1;
+            if strip.size != 0 && strip.x > -pixels && strip.x < width as i32 {
+                self.visible.push((bank, *strip));
+            }
+        }
+        self.output = *strip;
+    }
 }
 
 impl Default for State {
@@ -24,6 +64,7 @@ impl Default for State {
         Self {
             banks: BANKS,
             strip: Strip::default(),
+            layout: Layout::default(),
         }
     }
 }
@@ -158,13 +199,11 @@ impl Sprites {
         assert!(vram.len() >= 65536 && palette.len() >= 4096);
         assert!(lines.start >= 16 && lines.end <= 240);
         let palettes = palette.as_chunks::<16>().0;
-        let strip = &mut state.strip;
-        for bank in 0..state.banks {
-            strip.advance(vram, bank, width);
+        state
+            .layout
+            .resolve(vram, width, state.banks, &mut state.strip);
+        for &(bank, strip) in &state.layout.visible {
             let pixels = usize::from(strip.x_zoom) + 1;
-            if strip.size == 0 || strip.x <= -(pixels as i32) || strip.x >= width as i32 {
-                continue;
-            }
             let columns = &self.columns[pixels - 1][..pixels];
             let rows = &self.rows[usize::from(strip.y_zoom)];
             let first = (lines.start + 512 - usize::from(strip.y)) & 511;
@@ -262,7 +301,7 @@ fn plot_row(
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 struct Strip {
     x: i32,
     y: u16,
@@ -446,6 +485,72 @@ mod tests {
                 assert_eq!(line, expected);
             }
         }
+    }
+
+    #[test]
+    fn repeated_slices_use_live_tiles_palette_and_changed_control_words() {
+        let sprites = Sprites::new(vec![vec![0xff; 64]; 2]);
+        let mut state = State {
+            banks: 1,
+            ..State::default()
+        };
+        let mut vram = vec![0; 65536];
+        let mut frame = vec![0; 320 * 224];
+        let mut colors = palette();
+        bank(&mut vram, 0, 0, 16, 1, 0xfff);
+        for line in 16..22 {
+            match line {
+                18 => vram[1] = 0x100,
+                19 => colors[31] = 123,
+                20 => vram[0x8400] = 16 << 7,
+                21 => vram[0x8200] = 64, // inherit X and advance again
+                _ => {}
+            }
+            sprites.draw(&mut frame, &mut state, line..line + 1, &vram, 0, &colors);
+        }
+        for (line, (x, color)) in [
+            (0, 0x800f),
+            (0, 0x800f),
+            (0, 0x801f),
+            (0, 123),
+            (16, 123),
+            (32, 123),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut expected = [0; 320];
+            expected[x..x + 16].fill(color);
+            assert_eq!(&frame[line * 320..(line + 1) * 320], &expected);
+        }
+    }
+
+    #[test]
+    fn empty_anchors_still_seed_chains_and_the_next_slice() {
+        let sprites = Sprites::new(vec![vec![0xff; 64]; 2]);
+        let mut vram = vec![0; 65536];
+        bank(&mut vram, 0, 40, 16, 1, 0xfff);
+        bank(&mut vram, 2, 80, 19, 0, 0x77);
+        vram[0x8203] = 64;
+        let mut state = State {
+            banks: 4,
+            ..State::default()
+        };
+        let mut frame = vec![0; 320 * 224];
+        sprites.draw(&mut frame, &mut state, 16..17, &vram, 0, &palette());
+        assert_eq!(state.strip.x, 96);
+        assert_eq!(
+            (state.strip.y, state.strip.size, state.strip.y_zoom),
+            (19, 0, 0x77)
+        );
+        assert_eq!(frame.iter().filter(|&&p| p != 0).count(), 16);
+        bank(&mut vram, 3, 100, 21, 0, 0x66);
+        sprites.draw(&mut frame, &mut state, 17..18, &vram, 0, &palette());
+        assert_eq!(
+            (state.strip.x, state.strip.y, state.strip.y_zoom),
+            (100, 21, 0x66)
+        );
+        assert_eq!(state.strip.x_zoom, 15);
     }
 
     #[test]

@@ -120,7 +120,8 @@ class SelectionTest(DriverTest):
                 profile.workloads(args, CONFIG)
 
     def test_invalid_cli(self):
-        for argv in [['--sample'], ['--compare'], ['--frames', '0'], ['--repeat', '0'],
+        for argv in [['--sample-sound'], ['--case', CASE, '--sample', '--sample-sound'],
+                     ['--sample'], ['--compare'], ['--frames', '0'], ['--repeat', '0'],
                      ['--base', 'HEAD', '--trials', '1'], ['--first', '0'],
                      ['--case', CASE, '--sample', '--timing-only']]:
             with self.subTest(argv=argv), patch('sys.stderr'), self.assertRaises(SystemExit):
@@ -181,7 +182,9 @@ class PassTest(DriverTest):
                 self.assertIn('--locked', cmd)
                 self.assertEqual(cmd[cmd.index('--example') + 1], 'mvs_profile')
                 target = cmd[cmd.index('--target-dir') + 1]
-                if target.name == 'instrument':
+                if target.name == 'sample-sound':
+                    self.assertEqual(cmd[-2:], ['--features', 'sample-sound'])
+                elif target.name == 'instrument':
                     self.assertEqual(cmd[-2:], ['--features', 'profile'])
                 else:
                     self.assertNotIn('--features', cmd)
@@ -252,6 +255,12 @@ class PassTest(DriverTest):
             after, _ = self.capture(['--case', CASE, '--sample', '--repeat', '8'])
         self.assertEqual(self.calls[-1], ('instrument', 'instrument'))
         self.assertEqual(sample.call_args.args[-3:], (1, None, 8))
+        self.assertEqual(after['cases'][0]['stacks'], sample.return_value)
+
+    def test_sound_sampling_uses_worker_marker_build_only_for_sampling(self):
+        with patch.object(profile, 'sample', return_value=[{'frames': ['sound::profile_window'], 'count': 2}]) as sample:
+            after, _ = self.capture(['--case', CASE, '--sample-sound'])
+        self.assertEqual(sample.call_args.args[0].parents[2].name, 'sample-sound')
         self.assertEqual(after['cases'][0]['stacks'], sample.return_value)
 
     def test_large_capture_preserves_idle_buckets(self):

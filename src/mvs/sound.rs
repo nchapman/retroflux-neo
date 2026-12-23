@@ -172,8 +172,40 @@ impl Sound {
             return;
         }
         while self.cpu.ticks < target {
-            self.cpu.step(&mut self.bus);
-            self.bus.ym.advance(self.cpu.ticks);
+            let start = self.cpu.clone();
+            let mut stable = true;
+            for _ in 0..16 {
+                stable = self.cpu.poll_step(&mut self.bus);
+                self.bus.ym.advance(self.cpu.ticks);
+                if self.cpu.ticks >= target {
+                    return;
+                }
+                if !stable {
+                    break;
+                }
+                if self.cpu.pc() == start.pc() && !self.bus.irq() {
+                    // Reads of M1 ROM and RAM are stable until the next
+                    // main-CPU access. Never skip a YM timer boundary.
+                    let budget = (target - self.cpu.ticks).min(self.bus.ym.until_timer());
+                    let skipped = self.cpu.repeat_poll(start, budget);
+                    if skipped != 0 {
+                        #[cfg(feature = "profile")]
+                        crate::profile::sound(|w| w.folded_cycles += skipped);
+                        self.bus.ym.advance(self.cpu.ticks);
+                    }
+                    break;
+                }
+            }
+            if !stable {
+                // Avoid repeated probes in code doing useful work.
+                for _ in 0..64 {
+                    self.cpu.step(&mut self.bus);
+                    self.bus.ym.advance(self.cpu.ticks);
+                    if self.cpu.ticks >= target {
+                        return;
+                    }
+                }
+            }
         }
     }
 
@@ -487,6 +519,36 @@ mod tests {
         // The last OUT crosses the sync target. Its reply survives ZetReset.
         sound.reset(FRAME, 3 * (FRAME + 16));
         assert_eq!(sound.reply(3 * FRAME), 0xff);
+    }
+
+    #[test]
+    fn polling_matches_single_steps_through_refresh_wrap_and_timer_irq() {
+        let mut rom = vec![0; 0x80];
+        // EI; LD A,($f800); OR A; JR Z,loop. IRQ writes RAM and resumes.
+        rom[..7].copy_from_slice(&[0xfb, 0x3a, 0, 0xf8, 0xb7, 0x28, 0xf9]);
+        rom[7] = 0x76;
+        rom[0x38..0x3e].copy_from_slice(&[0x3e, 1, 0x32, 0, 0xf8, 0xc9]);
+        let mut fast = Sound::new(rom, vec![]);
+        for (reg, value) in [(0x24, 230), (0x25, 0), (0x27, 5)] {
+            fast.bus.output(0, 4, reg);
+            fast.bus.output(0, 5, value);
+        }
+        let mut slow = fast.clone();
+        #[cfg(feature = "profile")]
+        crate::profile::take_sound();
+        for target in [4111, 7460, 7488, 7500, 7800, 14003] {
+            fast.sync(target * 3);
+            while slow.cpu.ticks < target {
+                slow.cpu.step(&mut slow.bus);
+                slow.bus.ym.advance(slow.cpu.ticks);
+            }
+            assert_eq!(fast.cpu, slow.cpu);
+            assert_eq!(fast.bus.ram, slow.bus.ram);
+            assert_eq!(fast.bus.irq(), slow.bus.irq());
+        }
+        assert_eq!(fast.bus.ram[0], 1);
+        #[cfg(feature = "profile")]
+        assert!(crate::profile::take_sound().folded_cycles > 6000);
     }
 
     #[test]

@@ -1,6 +1,32 @@
 use super::*;
 
 #[test]
+fn half_megabyte_p1_has_zero_padding_for_data_and_prefetch() {
+    let mut bus = main_bus();
+    assert_eq!(bus.read16(0, 0x7fffe), 0x5555);
+    for addr in [0x80000, 0xffffe] {
+        assert_eq!(bus.read16(0, addr), 0);
+        assert_eq!(bus.fetch16(0, addr), 0);
+    }
+}
+
+#[test]
+fn word_reads_respect_vectors_empty_sockets_and_the_last_cartridge_word() {
+    let mut bus = MainBus::new(banked());
+    for empty in [false, true] {
+        bus.program.empty = empty;
+        for vectors in [false, true] {
+            bus.program.board_vectors = vectors;
+            for addr in [0x7e, 0x80, 0x3fe, 0x400, 0x0ffffe, 0xff000080] {
+                let word = bus.program.read_word(addr).unwrap();
+                assert_eq!(bus.read16(0, addr), word);
+                assert_eq!(bus.fetch16(0, addr), word);
+            }
+        }
+    }
+}
+
+#[test]
 fn direct_long_reads_follow_the_starting_rom_even_across_pages() {
     let mut bus = MainBus::new(banked());
     assert_eq!(bus.read32(0, 0x0ffffe), 0x7777_6666);

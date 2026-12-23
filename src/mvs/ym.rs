@@ -282,6 +282,14 @@ impl Ym {
         }
     }
 
+    pub(super) fn until_timer(&self) -> u64 {
+        self.remaining
+            .into_iter()
+            .filter(|&n| n != 0)
+            .min()
+            .unwrap_or(u64::MAX)
+    }
+
     pub(super) fn irq(&self) -> bool {
         self.status != 0
     }

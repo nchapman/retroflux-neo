@@ -81,6 +81,7 @@ pub(crate) struct Work {
 #[derive(Default)]
 pub(crate) struct SoundWork {
     pub dispatch: u64,
+    pub folded_cycles: u64,
     zbase: Rows<{ Z80::ZBASE.len() }>,
     zed: Rows<{ Z80::ZED.len() }>,
     zcb: Rows<{ Z80::ZCB.len() }>,
@@ -110,6 +111,7 @@ pub(crate) fn take_sound() -> SoundWork {
 pub(crate) fn commit_sound(job: SoundWork) {
     sound(|w| {
         w.dispatch += job.dispatch;
+        w.folded_cycles += job.folded_cycles;
         for (dst, n) in w.zbase.0.iter_mut().zip(job.zbase.0) {
             *dst += n;
         }
@@ -160,6 +162,7 @@ pub fn take_mvs() -> impl Iterator<Item = (&'static str, u64)> {
         ("sound.discarded", w.discarded_sound),
         ("sound.discarded_steps", w.discarded_steps),
         ("z80.dispatch", s.dispatch),
+        ("z80.folded_cycles", s.folded_cycles),
         ("z80.interrupts", s.interrupts),
         ("ym.writes", s.writes),
         ("ym.timer_overflows", s.timers),

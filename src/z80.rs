@@ -381,8 +381,10 @@ impl Z80 {
 
     /// One Z80Execute(1) boundary. Even if entry exhausts the budget, execute
     /// the first handler instruction. The caller carries overshoot via `ticks`.
-    pub(crate) fn step(&mut self, bus: &mut impl Bus) {
-        if self.pending_nmi || (self.iff1 && !self.after_ei && bus.irq()) {
+    /// Return the base opcode, or None if interrupt entry preceded it.
+    pub(crate) fn step(&mut self, bus: &mut impl Bus) -> Option<u8> {
+        let interrupt = self.pending_nmi || (self.iff1 && !self.after_ei && bus.irq());
+        if interrupt {
             self.interrupt(bus);
             #[cfg(feature = "profile")]
             crate::profile::sound(|w| w.interrupts += 1);
@@ -399,6 +401,34 @@ impl Z80 {
         #[cfg(feature = "profile")]
         crate::profile::sound(|w| w.dispatch += 1);
         self.base(bus, op, Index::Hl);
+        (!interrupt).then_some(op)
+    }
+
+    /// The caller must separately prove ordinary memory reads are stable.
+    pub(crate) fn poll_step(&mut self, bus: &mut impl Bus) -> bool {
+        let Some(op) = self.step(bus) else {
+            return false;
+        };
+        // Conservative subset: NOP, relative jumps, LD A,(nn), LD r,r
+        // (not stores), HALT, ALU r, DI and EI. No prefixes or port I/O.
+        matches!(op, 0 | 0x18 | 0x20 | 0x28 | 0x30 | 0x38 | 0x3a
+            | 0x40..=0x6f | 0x76 | 0x78..=0xbf | 0xf3 | 0xfb)
+    }
+
+    /// After a read-only loop on stable memory, only time and refresh may
+    /// differ. Each accepted instruction has exactly one M1 fetch.
+    pub(crate) fn repeat_poll(&mut self, mut before: Self, budget: u64) -> u64 {
+        let cycles = self.ticks - before.ticks;
+        let refresh = self.r.wrapping_sub(before.r);
+        before.ticks = self.ticks;
+        before.r = self.r;
+        if cycles == 0 || before != *self {
+            return 0;
+        }
+        let copies = budget / cycles;
+        self.r = (self.r & 0x80) | (self.r.wrapping_add(refresh.wrapping_mul(copies as u8)) & 0x7f);
+        self.ticks += copies * cycles;
+        copies * cycles
     }
 
     // Only the four holes in the base map reach here. Keep the unprefixed

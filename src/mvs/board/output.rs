@@ -92,6 +92,15 @@ struct Output {
     thread: Option<JoinHandle<()>>,
 }
 
+// This is the only profile_window symbol in the worker sampling build.
+// Keep a frame on the stack through finish, excluding queue waits and pre-roll.
+#[cfg(feature = "sample-sound")]
+#[inline(never)]
+fn profile_window(sound: &mut Sound, end: u64) {
+    sound.finish(end);
+    std::hint::black_box(sound);
+}
+
 impl Output {
     fn new() -> Option<Self> {
         let (send, work) = sync_channel::<(Box<Sound>, u64)>(1);
@@ -100,6 +109,13 @@ impl Output {
             .name("mvs-sound".into())
             .spawn(move || {
                 while let Ok((mut sound, end)) = work.recv() {
+                    #[cfg(feature = "sample-sound")]
+                    if crate::SAMPLE_SOUND.load(std::sync::atomic::Ordering::Acquire) {
+                        profile_window(&mut sound, end);
+                    } else {
+                        sound.finish(end);
+                    }
+                    #[cfg(not(feature = "sample-sound"))]
                     sound.finish(end);
                     let job = Completed {
                         board: sound,

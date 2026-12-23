@@ -213,6 +213,7 @@ impl M68k {
         }
     }
 
+    #[inline(always)]
     fn dispatch(&mut self, bus: &mut impl Bus, end: u64) {
         let pc = self.pc;
         #[cfg(feature = "diagnostics")]
