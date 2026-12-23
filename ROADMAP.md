@@ -33,10 +33,13 @@ not acceptance or Rust parity. A driver in the queue does not authorize play.
 
 | System | Frozen diagnostics | Queue in play order |
 | --- | --- | --- |
-| MVS | `mslug`, `pbobblen` | `blazstar`, `wjammers`, `samsho2` |
-| CPS-1 | `ffight`, `sf2` | `ghouls`, `strider`, `1941` |
+| MVS | `mslug`, `pbobblen`, `blazstar`, `wjammers`, `samsho2` | Complete |
+| CPS-1 | `ffight`, `sf2`, `ghouls`, `strider`, `1941` | Complete |
 | CPS-2 | None | `avsp`, `sfa3`, `19xx`, `spf2t`, `ddsom` |
-| CPS-3 | None | `redearth`, `sfiii3`, `jojo`, `jojoba`, `sfiii2` |
+| CPS-3 | None | `redearth`, `sfiii3`, `jojo`, `sfiii2`; `jojoba` blocked |
+
+The available `jojoba` ZIP differs from the pinned parent in five members.
+Do not load it as the parent or count a regional clone in its place.
 
 See the [reviewed recordings and lock digests](suites/gameplay/diagnostics/frozen.md).
 Inspect and watch the first pilot before batching. For each game, record an observed gameplay event

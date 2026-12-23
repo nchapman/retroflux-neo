@@ -27,10 +27,24 @@ A hit is not a round clear; the replay may continue after the event.
 | --- | --- | ---: | --- |
 | CPS-1 | `ffight-pilot-01` | 5,120 | Guy advances past the barrels (2,480), hits Bred at the phone booth (2,882) and scores again beyond it (4,904). |
 | CPS-1 | `sf2-pilot-01` | 4,320 | Blanka kicks Ryu (3,024); Ryu punches Blanka for 500 points (4,044). |
+| CPS-1 | `ghouls-pilot-01` | 3,456 | Arthur has 400 points at the skull cart (2,592) and reaches the tree without his armor (3,294). |
+| MVS | `wjammers-pilot-01` | 4,928 | Korea has the disc (4,200); Italy takes a 3–0 lead on the beach court (4,704). |
+| MVS | `samsho2-pilot-01` | 4,928 | Haohmaru faces Charlotte (2,184); he reaches 500 points with 31 on the timer (4,928). |
+| CPS-1 | `1941-pilot-02` | 2,304 | P1 bombs the ships (1,584) and reaches the falls with 11,000 points (2,016). |
+| CPS-1 | `strider-pilot-03` | 3,920 | Hiryu strikes a rooftop guard (2,640), respawns (3,200) and hits another soldier (3,920). |
+| MVS | `blazstar-pilot-02` | 6,384 | P1 holds fire facing the red formation (5,656), explodes (5,936) and respawns (6,008). No points scored. |
 
 **Separate candidate result:** The Rust export matched `ffight` and `sf2` on all four channels through the final frame. Reference self-replay
 alone does not test the Rust emulator. For the two original MVS candidate
 runs see [Rust candidate replay](../README.md#rust-candidate-replay).
+
+The first Strider and 1941 attempts stayed in attract mode. The successful
+1941 run used 24-step holds. For Strider and Blazing Star, the approved model
+continued its own inspected recording with `--prefix-input` in a fresh trial:
+2,480 + 1,440 and 4,816 + 1,568 steps respectively. Each combined recording
+was inspected and replayed from power-on. The model held right + B throughout
+the Strider extension and B throughout the Blazing Star extension. These are
+useful combat and respawn checks, not evidence of varied tactics.
 
 ## Lock SHA-256
 
@@ -41,6 +55,12 @@ content, options, milestones and expected observations.
 | --- | --- |
 | `ffight` | `f95711eac78c0e2bcc5d9e8f109339df3cf40e47dbe5e9635c79dee6941418ae` |
 | `sf2` | `74bcbc9db35c708154fad45e521515862be3ca63afb9d14314de23a227273cc2` |
+| `ghouls` | `f57cff4da008429b2ab110b9a11e47aefa6e927bcfe410e3372514b791d5463f` |
+| `wjammers` | `bfa8563e495aa8916ba5383832605ab7c54c328148f30a075d84e98308136186` |
+| `samsho2` | `d69c5a6e36da699bd5b2f54bcf58ad789c8b4d809e9411f7c9ebf4c8e8c67f6c` |
+| `1941` | `e0ba3d831d3e72a12f6810dfb9eb079228bc9151dcb48c1b55a12a4ee18dedf1` |
+| `strider` | `0c70bb7f54e30973c63634060474477d4fadfcd068a6d4d504538cddc415ddb4` |
+| `blazstar` | `f2fc02c5d8a057fbad63cfa9f307749d8851736de5aa8786fdb4a942f0820267` |
 
 ## Offline replay
 
