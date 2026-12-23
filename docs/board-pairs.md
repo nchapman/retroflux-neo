@@ -2,7 +2,7 @@
 
 **Source review, not support.** The inventory matched 585 game set names plus one BIOS (not a game). Its 231 keys comprise 81 multi-set buckets (435 sets) and 150 singletons. These are hardware-flag or driver-file heuristics, not 231 boards. The tables preserve the original proposals even where the review rejects them. Other unselected parents in multi-set buckets remain depth candidates, not automatic members of the chosen profile.
 
-**Decision:** 4 mandatory pairs, 41 further source-backed family proposals, 23 provisional comparisons, 6 parent gaps and 7 split holds. Plus 150 singleton holds. Only the first two categories are recommended starting points. No count here measures boot, recording, acceptance or parity.
+**Decision:** 4 mandatory pairs, 44 further source-backed family proposals, 19 provisional comparisons, 6 parent gaps and 8 split holds. Plus 150 singleton holds. Only the first two categories are recommended starting points. No count here measures boot, recording, acceptance or parity.
 
 **Trace:** Team FB Neo and contributors, [libretro/FBNeo `88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab`](https://github.com/libretro/FBNeo/tree/88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab/src/burn/drv) (FBNeo license and file-specific notices). Read the `BurnDriver` layout in `src/burn/burnint.h`; look up each short name in the cited driver under `src/burn/drv` (append `.cpp`). Compare parent field and `BDF_CLONE`, hardware and system labels, then follow init, frame, draw and scan callbacks. DAT matches alone do not establish any of these. Addresses below are hexadecimal.
 
@@ -23,7 +23,7 @@ Within a cell, names are in first → second order. A single callback applies to
 | 2 | `CAPCOM_CPS1_QSOUND` | `dino` → `punisher` | **F** keep | `capcom/d_cps1` · `TwelveMhzInit` → `Cps1Frame` | CPS-1 sound variant, not a new CPU family. Both take the 12 MHz wrapper and QSound path. |
 | 3 | `CAPCOM_CPS2` | `avsp` → `sfa3` | **M** keep | `capcom/d_cps2` · `Cps2Init` → `Cps2Frame` | Alien vs. Predator / Street Fighter Alpha 3. Follow `Cps2Frame` into `CpsRunRasterFrame`, not the plain CPS-1 schedule. |
 | 4 | `CAPCOM_CPS3` | `redearth` → `sfiii3` | **M** keep | `cps3/d_cps3` · `redearthInit` / `sfiii3Init` → `cps3Frame` | Red Earth / Street Fighter III: Third Strike. Distinct setup, shared SH-2, DMA and IRQ schedule. |
-| 5 | `CAVE_68K_ONLY` | `ddonpach` → `guwange` | **P** keep | `cave/d_dodonpachi` / `cave/d_guwange` · `DrvInit` → `DrvFrame` | Separate implementations. Both map sprites at `400000` and use YMZ280B, but work RAM starts at `100000` vs `200000`. Exclude `donpachi` (two MSM6295s) from that sound profile. |
+| 5 | `CAVE_68K_ONLY` | `ddonpach` → `guwange` | **P** keep | `cave/d_dodonpachi` / `cave/d_guwange` · `DrvInit` → `DrvFrame` | Separate drivers, different vblank and sprite modes. Keep provisional; see [Cave timing](#cave-timing). |
 | 6 | `CAVE_68K_Z80` | `agallet` → `metmqstr` | **F** `agallet` → `sailormn` | `cave/d_sailormn` · `agalletInit` / `sailormnInit` → `DrvFrame` | Both call `gameInit` with Z80, YM2151 and two MSM6295s. `metmqstr` has its own driver; CPU mix alone is insufficient. |
 | 7 | `CAVE_CV1000` | `akatana` → `ddpdfk` | **F** keep | `cave/d_cv1k` · `DrvInit` → `DrvFrame` | SH-3 and YMZ770 in common setup. Keep CA021 and CA019 identifiers distinct; check memory sizing. |
 | 8 | `IGS_PGM` | `espgal` → `ket` | **F** keep | `pgm/d_pgm` · `espgalInit` / `ketsuiInit` → `pgmFrame` | Both PGM-based wrappers call `pgmInit`. Compare per-set setup before reusing the PGM frame and scan paths; check firmware independently. |
@@ -44,9 +44,9 @@ Within a cell, names are in first → second order. A single callback applies to
 | 23 | `SETA2` | `grdians` → `penbros` | **F** keep | `pst90s/d_seta2` · `grdiansInit` / `penbrosInit` → `grdiansFrame` | 68000 and X1-010; compare bank and peripheral addresses in each init. |
 | 24 | `SETA_SSV` | `dynagear` → `stmblade` | **P** keep | `pst90s/d_ssv` · `DynagearInit` / `StmbladeInit` → `DrvFrame` | `DrvCommonInit` selects `SurvartsV60Map` vs `StmbladeV60Map` and different ES5506 banks. |
 | 25 | `SNK_NEOGEO` | `mslug` → `pbobblen` | **M** keep | `neogeo/d_neogeo` · `NeoInit` → `NeoFrame` | Metal Slug / Puzzle Bobble. Same MVS callbacks; only `mslug` sets `HARDWARE_SNK_SWAPP`. Widths 304 vs 320. |
-| 26 | `TAITO_TAITOB` | `hitice` → `rambo3` | **P** keep | `taito/d_taitob` · `HiticeInit` / `Rambo3Init` → `DrvFrame` | `CommonInit` takes different callbacks and sound options. `Rambo3Init` adds trackball handling. |
+| 26 | `TAITO_TAITOB` | `hitice` → `rambo3` | **F** `rambo3` → `spacedx` | `taito/d_taitob` · `Rambo3Init` / `PbobbleInit` → `DrvFrame` | `CommonInit` selects YM2610 and the same sprite buffering. Keep `hitice` as a separate sound and framebuffer variant. See [Taito profiles](#taito-profiles). |
 | 27 | `TAITO_TAITOF2` | `deadconx` → `dondokod` | **F** `growl` → `ninjak` | `taito/d_taitof2` · `GrowlInit` / `NinjakInit` → `TaitoF2Frame` | Both call `TaitoF2Init` and use `TaitoF2PriDraw`; prior choices use `FootchmpDraw` and `TaitoF2PriRozDraw`. |
-| 28 | `TAITO_TAITOX` | `superman` → `twinhawk` | **P** keep | `taito/d_taitox` · `SupermanInit` / `TwinhawkInit` → `TaitoXFrame` | `TaitoXInit(0)` vs `(1)`; check sound and I/O differences. |
+| 28 | `TAITO_TAITOX` | `superman` → `twinhawk` | **S** hold | `taito/d_taitox` · `SupermanInit` / `TwinhawkInit` → `TaitoXFrame` | Distinct processors, clocks, IRQ levels and sound paths. No second parent per profile. See [Taito profiles](#taito-profiles). |
 | 29 | `TAITO_TAITOZ` | `aquajack` → `chasehq` | **F** keep | `taito/d_taitoz` · `AquajackInit` / `ChasehqInit` → `TaitoZFrame` | Both initialize TC0150ROD and TC0100SCN. Different priority setup and draw callbacks; check cabinet controls. |
 
 ### Driver keys: Atari through Midway
@@ -113,8 +113,59 @@ Within a cell, names are in first → second order. A single callback applies to
 | 77 | `taito/d_taitosj` | `elevator` → `junglek` | **F** keep | `elevatorInit` / `junglekInit` → `DrvFrame` | Both call `CommonInit(0, 0, 0)`. Check per-set controls and scrolling. |
 | 78 | `taito/d_tnzs` | `arknoid2` → `tnzs` | **F** `arknoid2` → `drtoppel` | `Arknoid2Init` / `DrtoppelInit` → `DrvFrame` | Both use `Type1Init` with different MCU selectors; `tnzs` uses `Type2Init`. |
 | 79 | `toaplan/d_slapfght` | `alcon` → `tigerh` | **F** keep | `SlapfighInit` / `TigerhInit` → `DrvFrame` | `TigerhInit` calls `SlapfighInit`; review subsequent changes to Z80 mapping. |
-| 80 | `toaplan/d_toaplan1` | `outzone` → `truxton` | **P** keep | `OutzoneInit` / `TruxtonInit` → `DrvFrame` | Both use `configure_68k_map`, with different addresses throughout. Check sound and IRQ wiring. |
-| 81 | `toaplan/d_twincobr` | `fshark` → `twincobr` | **P** keep | `fsharkInit` / `twincobrInit` → `DrvFrame` | `DrvInit(1, 0)` vs `(0, 1)`. Trace 68000, Z80 and TMS32010 scheduling before treating as one profile. |
+| 80 | `toaplan/d_toaplan1` | `outzone` → `truxton` | **F** keep | `OutzoneInit` / `TruxtonInit` → `DrvFrame` | Same non-DSP schedule and graphics setup with distinct line counts, address bases and sound ports. See [Toaplan schedules](#toaplan-schedules). |
+| 81 | `toaplan/d_twincobr` | `fshark` → `twincobr` | **F** keep | `fsharkInit` / `twincobrInit` → `DrvFrame` | `DrvInit(1, 0)` vs `(0, 1)` changes loading, not CPU maps or the three-processor schedule. See [Toaplan schedules](#toaplan-schedules). |
+
+## Profile decisions from the pinned drivers
+
+### Cave timing
+
+For #5, both `DrvFrame` implementations divide a 16 MHz 68000 budget
+into 32 slices, but `d_dodonpachi` starts vblank 1,300 cycles before the
+end while `d_guwange` uses the Cave blanking-line fraction of 271.5 lines.
+Both call `CaveSpriteBuffer` there, but select sprite modes 0 and 1 and
+place work RAM at `100000` and `200000`. DoDonPachi mirrors the third
+tile window; Guwange doesn't. A shared YMZ280B alone is insufficient.
+`d_esprade` comes closer to Guwange's graphics and timing but renders
+sound once after dispatch rather than before every even slice.
+`d_feversos` uses eight slices and two tile layers. Keep the original
+comparison open; don't substitute `donpachi` (two MSM6295s).
+
+### Taito profiles
+
+- **#26 B:** the inventory has a third parent. `BurnDrvSpacedx` (US v2.1)
+  registers `PbobbleInit`, not the older revision's path. Pair it with
+  Rambo III. In `d_taitob`, both use the 12 MHz 68000, 4 MHz Z80,
+  8 MHz YM2610, 200 slices at 60 Hz and TC0180VCU sprite buffering
+  after draw. Keep `TetristInitCallback` vs `PbobbleInitCallback`:
+  RAM at `800000` vs `900000`, palette at `a00000` vs `800000`,
+  IRQs 1/6 vs 5/3 at slices 4/199 (zero-based). `DrvScan` includes
+  the optional trackball state for Rambo III. Hit the Ice instead
+  uses YM2203 plus MSM6295, pixel RAM at `b00000` and IRQs 6/4.
+- **#28 X:** `d_taitox` shares ten slices and a sprite renderer but
+  `SupermanInit` overrides the main budget to 9 MHz / 60 and IRQ6,
+  schedules the additional C-Chip and uses YM2610. Its registration
+  names the separate `cchip` board dependency. Twin Hawk uses 8 MHz / 60,
+  IRQ2 and YM2151 without that processor. These are the only two
+  inventory sets under this key; keep both on hold.
+
+### Toaplan schedules
+
+- **#80:** in `d_toaplan1`, both use a 10 MHz 68000, a 3.5 MHz Z80
+  and YM3812 with IRQ to Z80 line 0. Out Zone uses 282 lines and
+  sound ports `00/01`; Truxton uses 270 lines and `60/61`, with an
+  extra sound reset on a zero word at `1d0000`. Both configure the
+  same graphics offsets. On line 240 the driver asserts enabled IRQ4,
+  draws, then buffers sprites and size RAM before the sound slice.
+  `DrvScan` includes cycle carry. Neither initializes the optional DSP.
+- **#81:** in `d_twincobr`, both map main RAM at `030000` and shared
+  Z80 RAM at `8000`. Each of 286 slices dispatches or idles the 7 MHz
+  68000, runs the 14 MHz TMS32010 when enabled, then advances the
+  timer-driven 3.5 MHz Z80. Line 240 takes an enabled IRQ4 only on
+  the running main CPU path. Draw precedes the vblank flag; sprite RAM
+  is buffered at frame end. The frame starts with zero cycle totals
+  completed; `DrvScan` includes all three processors, YM3812, halt and
+  IRQ state. Don't reuse #80's carry or sprite timing.
 
 ## Boundaries that affect more than one row
 

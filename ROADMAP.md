@@ -34,8 +34,8 @@ variant, timing, peripherals and features the first two games miss.
    verified on the RTC build. Pulse caught the expected mismatch.
 2. **Validate the board map.** The [pair ledger](docs/board-pairs.md)
    retains every original key and proposed pair. Beyond the four mandatory
-   pairs, track 41 source-backed proposals and 23 provisional comparisons;
-   six groups lack parents and seven require splits. A proposed pair is
+   pairs, track 44 source-backed proposals and 19 provisional comparisons;
+   six groups lack parents and eight require splits. A proposed pair is
    not permission to record or a reason to discard the other titles.
    The private first pass matched 585 game
    ZIP names and one BIOS to the pinned arcade DAT. It proposes 81 pairs
