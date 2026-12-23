@@ -1,5 +1,70 @@
 # MVS performance across fourteen frozen routes
 
+## Compare polling and arithmetic specialization
+
+At `a2be254`, Rust took less time than pinned FBNeo on **14/14 routes**
+by both medians. Summing whole-route medians gives 11,925.89 ms for Rust
+versus 16,354.75 ms for FBNeo (27.08% less time). Neo Drift Out was
+the closest: Rust won three of five pairs on elapsed time. Its 1.42%
+median advantage is small relative to the trial spread, not a guarantee
+on another run or host. This covers frozen diagnostics, not all games,
+frames, or hardware.
+
+| Route | FBNeo µs/frame | Rust µs/frame | Saved | FBNeo ms/route | Rust ms/route | Saved |
+|---|---:|---:|---:|---:|---:|---:|
+| blazstar | 213.92 | 168.79 | 21.09% | 1368.51 | 1193.61 | 12.78% |
+| bstars2 | 228.25 | 166.00 | 27.27% | 1097.61 | 830.17 | 24.37% |
+| fatfursp | 269.21 | 145.21 | 46.06% | 1301.80 | 768.09 | 41.00% |
+| kof97 | 269.29 | 193.88 | 28.01% | 1627.97 | 1184.64 | 27.23% |
+| magdrop3 | 243.25 | 132.12 | 45.68% | 1048.55 | 723.58 | 30.99% |
+| mslug | 222.71 | 177.62 | 20.24% | 1143.75 | 954.53 | 16.54% |
+| neobombe | 212.08 | 128.88 | 39.23% | 1202.08 | 802.47 | 33.24% |
+| neodrift | 239.00 | 232.96 | 2.53% | 1371.22 | 1351.71 | 1.42% |
+| pbobblen | 190.00 | 143.12 | 24.67% | 884.65 | 706.20 | 20.17% |
+| samsho2 | 265.79 | 147.29 | 44.58% | 1286.62 | 822.60 | 36.07% |
+| shocktro | 210.29 | 120.79 | 42.56% | 1055.44 | 691.14 | 34.52% |
+| sonicwi2 | 196.83 | 118.21 | 39.95% | 817.79 | 535.63 | 34.50% |
+| spinmast | 230.12 | 125.62 | 45.41% | 982.92 | 605.83 | 38.36% |
+| wjammers | 234.88 | 135.25 | 42.42% | 1165.84 | 755.70 | 35.18% |
+
+Use the [reproduction commands](#reproduce) below at `a2be254` on the
+same Apple M4 Max and Rust toolchain. Each row uses the Lab aggregate
+frame median and the median of five whole-trial `stats.elapsed_ns`
+values per side, converted to µs and ms respectively. Savings are
+`100 × (1 − Rust / FBNeo)` before rounding. The [suite locks](#measured-export-blake3-and-suite-lock-checksums)
+and reference revision below are unchanged. All 70,712 frames matched
+video, audio, AV metadata and system RAM (14 passed, 0 failed, 0 blocked).
+
+Measured export BLAKE3:
+
+```text
+Rust   47fb4d6c97822a3a33dbcf4da5769d5a59ca60a185876049ca1b276f9b79427a
+FBNeo  aeaa3a1e5c001e6a4bf5ed88cf13884cc6e71e32bda442f06e866db457152750
+```
+
+### Selecting the changes
+
+On the previous revision (`6660b0b`), capture both entire routes:
+
+```sh
+for game in spinmast neodrift; do
+  out="target/profiles/all6-$game"
+  mise run profile -- --case "$game-gameplay" --trials 3 --sample --repeat 3 --output "$out"
+  mise run lab -- profile opportunities --input "$out/capture.json"
+done
+```
+
+Spin Master averaged 4,361 compare/EOR and 5,399 branch selections per
+frame. A diagnostic probe confirmed repeated CMP.W and BEQ. The shared
+68000 now skips only complete iterations with stable reads, unchanged
+flags and verified prefetch. Neo Drift Out averaged 16,533 dispatches
+per frame. The binary, immediate, arithmetic and binary writeback helpers
+accounted for 327 of 3,092 leaf samples. Inlining these helpers lets
+the compiler specialize the operation without inlining the whole decoder.
+The table measures the combined changes, not isolated contributions.
+
+## Earlier campaign: displaced polling and sprite rows
+
 This run compares the same [diagnostic routes](lab-diagnostics.md) before
 and after two changes to the shared Rust machine. It measures the recorded
 intervals, not entire games. All comparisons use the pinned FBNeo RTC
