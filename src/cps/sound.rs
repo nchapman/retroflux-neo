@@ -3,6 +3,7 @@
 
 use crate::z80::{Bus, Z80};
 mod oki;
+mod opm;
 
 #[cfg(test)]
 mod tests;
@@ -17,6 +18,7 @@ pub(super) struct Sound {
     cpu: Z80,
     bus: Ports,
     samples: [i16; 805],
+    pub(super) stereo: [[i16; 2]; 805],
 }
 
 struct Ports {
@@ -27,6 +29,7 @@ struct Ports {
     fade: u8,
     timers: Timers,
     oki: oki::Oki,
+    fm: opm::Stream,
 }
 
 impl Sound {
@@ -43,8 +46,10 @@ impl Sound {
                 fade: 0,
                 timers: Timers::default(),
                 oki: oki::Oki::new(roms.samples),
+                fm: opm::Stream::new(),
             },
             samples: [0; 805],
+            stereo: [[0; 2]; 805],
         }
     }
 
@@ -83,7 +88,9 @@ impl Sound {
         // across latches and frame boundaries; deliver timers after dispatch.
         while self.cpu.ticks < main * 2 / 5 {
             self.cpu.step(&mut self.bus);
-            self.bus.timers.advance(self.cpu.ticks);
+            if self.bus.timers.advance(self.cpu.ticks) {
+                self.bus.fm.timer_a();
+            }
         }
     }
 
@@ -92,6 +99,7 @@ impl Sound {
         for out in &mut self.samples {
             *out = self.bus.oki.next();
         }
+        self.bus.fm.mix(&self.samples, &mut self.stereo);
     }
 }
 
@@ -114,7 +122,10 @@ impl Bus for Ports {
         match addr {
             0xd000..=0xd7ff => self.ram[usize::from(addr) - 0xd000] = value,
             0xf000 => self.timers.selected = value,
-            0xf001 => self.timers.write(at, value),
+            0xf001 => {
+                self.fm.write(at, self.timers.selected, value);
+                self.timers.write(at, value);
+            }
             0xf002 => self.oki.write(value),
             0xf004 => {
                 let bank = 0x8000 + usize::from(value & 15) * 0x4000;
@@ -179,12 +190,16 @@ impl Timers {
         (clocks * 2_048_000_000 / 3_579_540).div_ceil(512)
     }
 
-    fn advance(&mut self, at: u64) {
+    // A CSM pulse is independent of the IRQ enable bits.
+    fn advance(&mut self, at: u64) -> bool {
+        let mut csm = false;
         for i in 0..2 {
             if self.deadlines[i].is_some_and(|end| end <= at) {
                 self.deadlines[i] = Some(at + self.period(i));
                 self.status |= (self.control >> 2) & (1 << i);
+                csm |= i == 0 && self.control & 128 != 0;
             }
         }
+        csm
     }
 }

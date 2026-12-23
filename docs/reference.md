@@ -256,8 +256,20 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   and end-of-frame mixer. Timer behavior from `burn/timer.cpp` and
   `burn/snd/ym2151.c` (Jarek Burczynski); four-channel ADPCM, sample
   commands and interpolation from `burn/snd/msm6295.cpp` (Jan Klaassen),
-  under the FBNeo terms above. The timer implements interrupt delivery,
-  not the FM operators or CSM keying. No upstream DSP code imported.
+  under the FBNeo terms above. YM2151 synthesis and CSM follow
+  `ym2151.c`, `ym2151.h` (© 1997–2002 Jarek Burczynski, optimization
+  ideas by Tatsuyuki Satoh), `burn_ym2151.cpp` and `BurnSynchroniseStream`
+  in `burn.cpp`. No upstream DSP code imported. `src/yamaha.rs` factors
+  out the Rust YM2610 sine, routing, rate, detune and interpolation math.
+- `src/cps/sound/opm/measurements.rs`: device calibration, not game data.
+  An isolated observer build at the same revision swept key codes and
+  fractions at octave 2, multiplier 1, both detunes off, at 3,579,540 Hz
+  and 55,930 samples/s. Group the phase deltas in 1/64-semitone steps
+  around 48 anchors. For the periodic random LFO, observe both modulation
+  outputs at maximum depths at each phase and choose the lowest level
+  consistent with both. The unit test compares checksums of generated
+  register sequences against this build, not a recording. No observer
+  binaries, traces or local build configuration are distributed.
 - `src/media.rs`: ZIP reading via the MIT-licensed Rust `zip` crate.
   No FBNeo archive library, source tree or binary is linked. No upstream
   source modifications for this diagnostic. Review notices anew before

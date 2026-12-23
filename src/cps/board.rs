@@ -67,6 +67,11 @@ impl Boot {
         &self.bus.video.screen
     }
 
+    /// Final stereo mix, 805 signed sample pairs per display period.
+    pub fn audio(&self) -> &[[i16; 2]] {
+        &self.bus.sound.stereo
+    }
+
     /// Mono OKI contribution, before the stereo FM mix.
     pub fn adpcm(&self) -> &[i16] {
         self.bus.sound.samples()

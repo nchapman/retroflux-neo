@@ -2,6 +2,7 @@
 //! burn/{burn.cpp,burn_sound.cpp,burn_sound.h,snd/burn_ym2610.cpp},
 //! drv/neogeo/neo_run.cpp, burner/libretro/libretro.cpp. See docs/reference.md.
 
+use crate::yamaha::coefficients;
 use retroflux_sdk::CoreError;
 use retroflux_state::{Reader, Writer};
 
@@ -144,22 +145,6 @@ impl Stream {
 
 fn clip(value: i32) -> i16 {
     value.clamp(-32768, 32767) as i16
-}
-
-// Cubic through samples at -1, 0, 1, 2. Quantize each power and each
-// rational term separately, as in the pin's Q14 coefficient generator.
-fn coefficients(phase: usize) -> [i32; 4] {
-    let x = (phase as i32) << 2;
-    let square = (x * x) >> 14;
-    let cube = (square * x) >> 14;
-    let middle = square / 2;
-    let skew = cube / 2;
-    [
-        middle - x / 3 - cube / 6,
-        16384 - square + skew - x / 2,
-        x + middle - skew,
-        cube / 6 - x / 6,
-    ]
 }
 
 #[cfg(test)]

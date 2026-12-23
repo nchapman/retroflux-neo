@@ -121,6 +121,25 @@ fn multi_channel_command_retains_the_low_table_byte_after_the_first_voice() {
     assert_eq!(chip.status(), 12);
 }
 
+#[test]
+fn timer_a_in_csm_mode_keys_the_carrier_without_an_irq() {
+    let mut sound = Sound::new(Roms::default());
+    for (reg, v) in [
+        (0x20, 0x80),
+        (0x98, 31),
+        (0x10, 255),
+        (0x11, 3),
+        (0x14, 129),
+    ] {
+        sound.bus.write(0, 0xf000, reg);
+        sound.bus.write(0, 0xf001, v);
+    }
+    sound.finish(167700, 167700);
+    assert!(!sound.bus.irq());
+    assert!(sound.stereo.iter().all(|s| s[0] == 0));
+    assert!(sound.stereo.iter().any(|s| s[1] != 0));
+}
+
 fn sample() -> oki::Oki {
     let mut rom = vec![0; 0x40000];
     rom[8..14].copy_from_slice(&[0, 4, 0, 0, 4, 1]);

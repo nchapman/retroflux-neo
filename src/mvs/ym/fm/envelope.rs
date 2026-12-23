@@ -175,7 +175,7 @@ impl Envelope {
         let mut flip = 0;
         if self.stage != Stage::Off {
             let rate = self.effective[self.stage as usize];
-            let step = increment(rate, tick, self.stage == Stage::Attack);
+            let step = crate::yamaha::increment(rate, tick, self.stage == Stage::Attack, false);
             match self.stage {
                 Stage::Attack => {
                     if let Some(step) = step {
@@ -268,41 +268,5 @@ fn scaled(step: i32, ssg: bool, variant: bool) -> i32 {
         6 * step
     } else {
         4 * step
-    }
-}
-
-/// None means the divider didn't fire; a zero step still tests transitions.
-fn increment(rate: u8, tick: u32, attacking: bool) -> Option<i32> {
-    if rate == 0 {
-        return Some(0);
-    }
-    if attacking && rate >= 62 {
-        return Some(16);
-    }
-    if rate >= 60 {
-        return Some(8);
-    }
-    let octave = rate / 4;
-    let shift = 11_u8.saturating_sub(octave);
-    if tick & ((1 << shift) - 1) != 0 {
-        return None;
-    }
-    let cycle = tick >> shift & 7;
-    let fraction = if rate == 1 { 0 } else { rate & 3 };
-    if octave < 12 {
-        let extra = match cycle {
-            4 => fraction & 1 != 0,
-            2 | 6 => fraction >= 2,
-            _ => false,
-        };
-        Some(i32::from(cycle & 1 != 0 || extra))
-    } else {
-        let double = match fraction {
-            1 => cycle & 3 == 3,
-            2 => cycle & 1 != 0,
-            3 => cycle & 3 != 0,
-            _ => false,
-        };
-        Some(1 << (octave - 12 + u8::from(double)))
     }
 }

@@ -94,9 +94,13 @@ The private probe compared every byte of work RAM and every presented
 image. Step 1 has no video callback. For steps 2–5,120, normalize
 `screen()` from XRGB8888 to Lab's 384 × 224 RGBA capture with opaque
 alpha. The oracle reports 4:3, 59.63 Hz and 805 stereo pairs per frame
-(48,002.15 Hz). The diagnostic does **not** establish audio, adapter or
-gameplay parity. Each parent ran in a fresh process without a player;
-neither counts as a route.
+(48,002.15 Hz). Compare every `audio()` pair as little-endian signed
+16-bit PCM, including step 1. The final YM2151 + OKI mix matched the
+pinned core on all 5,120 steps of each parent (3,396 non-silent frames
+in Final Fight, 4,152 in Street Fighter II). Both channels were identical
+on these boots; synthetic tests exercise separate panning. This does
+**not** establish adapter or gameplay parity. Each parent ran in a
+fresh process without a player; neither counts as a route.
 
 A separate observer-only relink captured the sound CPU clock, PC,
 MSM6295 busy flags and the stereo buffer between OKI rendering and
@@ -141,6 +145,6 @@ is **not** the pinned oracle for gameplay or mixed audio.
   disk-backed SRAM. Reset matched FBNeo and both Rust adapters through a
   second full replay. Invalid snapshots are rejected. Never compare opaque
   states between emulators. See [timing results](suites/gameplay/README.md#mvs-gameplay-timing).
-- **Next test:** implement YM2151 synthesis and compare the full CPS-1 mix. Reuse the frozen MVS inputs for
+- **Next test:** expose CPS-1 through both adapters. Reuse the frozen MVS inputs for
   regression checks. The model did not defeat an enemy and
   advance past the bridge crate; that coverage remains open.

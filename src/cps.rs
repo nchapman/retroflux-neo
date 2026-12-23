@@ -1,4 +1,4 @@
-//! CPS-1 main processor diagnostic. Video and ADPCM; no FM synthesis yet.
+//! CPS-1 board diagnostic. Main and sound CPUs, video and stereo audio.
 //!
 //! Behavioral reference: FBNeo 88e7f4a5, Cps1LoadRoms, CpsMemInit and the
 //! 68000 interface's ReadWord and FetchWord. See docs/reference.md for terms.

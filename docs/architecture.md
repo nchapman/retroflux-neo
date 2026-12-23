@@ -4,9 +4,9 @@
 Keep the native SDK and libretro entry points in this repository. Share the
 loader and actual devices, not a universal machine loop. Start with MVS and
 use CPS-1 as the first independent test of the design. The [board diagnostics](../PLAN.md#mvs-reset-probe) now execute the
-MVS and CPS-1 main and sound processors. CPS-1 video and ADPCM remain
+MVS and CPS-1 main and sound processors. CPS-1 video and mixed stereo audio remain
 [diagnostic only](../PLAN.md#cps-1-main-board), outside the SDK.
-Neither is playable. The [roadmap](../ROADMAP.md) tracks reference coverage,
+Both MVS pilots run through the SDK and export. The [roadmap](../ROADMAP.md) tracks reference coverage,
 not Rust support.
 
 ## Where to draw the boundaries

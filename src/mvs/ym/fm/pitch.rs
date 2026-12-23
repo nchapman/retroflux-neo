@@ -22,7 +22,7 @@ impl Pitch {
                 _ => 3,
             };
         let base = scaled(number << 11) >> (7 - block);
-        let mut step = base as i32 + detune(code, tuning >> 4 & 7);
+        let mut step = base as i32 + crate::yamaha::detune(code, tuning >> 4 & 7);
         if step < 0 {
             step += scaled(1 << 23) as i32;
         }
@@ -51,44 +51,6 @@ impl Pitch {
             bits &= bits - 1;
         }
         if pm & 16 != 0 { -delta } else { delta }
-    }
-}
-
-// floor(2^(n/8)), generated as integer eighth roots to keep the modulated
-// pitch path independent of floating-point rounding.
-const DETUNE: [i32; 37] = {
-    let mut levels = [0; 37];
-    let mut root = 1_u64;
-    let mut n = 0;
-    while n < levels.len() {
-        while (root + 1).pow(8) <= 1 << n {
-            root += 1;
-        }
-        levels[n] = root as i32;
-        n += 1;
-    }
-    levels
-};
-
-fn detune(code: u8, setting: u8) -> i32 {
-    // An octave every eight key codes, with the three curves separated
-    // by one octave and half an octave. Clamp before applying the offset.
-    let origin = match setting & 3 {
-        0 => return 0,
-        1 => -4,
-        2 => 4,
-        _ => 8,
-    };
-    let exponent = i32::from(code.min(28)) + origin;
-    let units = if exponent < 0 {
-        0
-    } else {
-        DETUNE[exponent as usize]
-    };
-    if setting & 4 != 0 {
-        -64 * units
-    } else {
-        64 * units
     }
 }
 

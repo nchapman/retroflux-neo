@@ -12,6 +12,7 @@ mod media;
 pub mod mvs;
 #[cfg(feature = "profile")]
 pub mod profile;
+mod yamaha;
 mod z80;
 
 pub use arcade::Core;

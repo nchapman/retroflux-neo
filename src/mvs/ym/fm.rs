@@ -15,6 +15,7 @@ mod pitch;
 #[cfg(test)]
 mod tests;
 
+use crate::yamaha::Wave;
 use envelope::Envelope;
 use pitch::{Lfo, Pitch};
 
@@ -283,49 +284,13 @@ impl Channel {
             2 => am >> 1,
             _ => am,
         };
-        let [first, third, second, last] = &self.ops;
-        let [older, a] = self.history;
-        let feedback = if self.feedback == 0 {
-            0
-        } else {
-            (older + a) >> (10 - self.feedback)
-        };
-        self.history = [a, first.output(wave, am, feedback)];
-        // The first operator always arrives one sample late. A second delay
-        // sits on different edges and retains its value when disconnected.
-        let d = self.delay;
-        let b = second.output(
-            wave,
-            am,
-            match self.algorithm {
-                1 | 2 | 7 => 0,
-                _ => a >> 1,
-            },
-        );
-        let c = third.output(
-            wave,
-            am,
-            match self.algorithm {
-                0..=2 | 5 => d >> 1,
-                _ => 0,
-            },
-        );
-        self.delay = match self.algorithm {
-            0 | 2 | 3 => b,
-            1 => a + b,
-            5 => a,
-            _ => d,
-        };
-        let (carriers, modulation) = match self.algorithm {
-            0 | 1 => (0, c),
-            2 => (0, a + c),
-            3 => (0, d + c),
-            4 => (b, c),
-            5 => (b + c, a),
-            6 => (b + c, 0),
-            _ => (a + b + c, 0),
-        };
-        carriers + last.output(wave, am, modulation >> 1)
+        crate::yamaha::route(
+            self.algorithm,
+            self.feedback,
+            &mut self.history,
+            &mut self.delay,
+            |slot, offset| self.ops[slot].output(wave, am, offset),
+        )
     }
 }
 
@@ -352,38 +317,5 @@ impl Operator {
         }
         let pos = ((self.phase >> 16) as i32 + offset) as usize;
         wave.sample(pos, attenuation)
-    }
-}
-
-/// Quarter-wave log attenuation and one octave of linear amplitudes. Only
-/// initialization uses floating point; sign and octave are applied separately.
-struct Wave {
-    log_sine: [i32; 256],
-    linear: [i32; 256],
-}
-
-impl Wave {
-    fn new() -> Self {
-        Self {
-            log_sine: std::array::from_fn(|i| {
-                let angle = (i as f64 + 0.5) * std::f64::consts::TAU / 1024.0;
-                (-256.0 * angle.sin().log2()).round() as i32
-            }),
-            linear: std::array::from_fn(|i| {
-                let gain = (-(i as f64 + 1.0) / 256.0).exp2();
-                (2048.0 * gain).round() as i32 * 4
-            }),
-        }
-    }
-
-    fn sample(&self, pos: usize, attenuation: i32) -> i32 {
-        let index = if pos & 256 == 0 { pos } else { !pos } & 255;
-        let level = self.log_sine[index] + 4 * attenuation;
-        let magnitude = self.linear[level as usize & 255] >> (level >> 8);
-        if pos & 512 == 0 {
-            magnitude
-        } else {
-            -magnitude
-        }
     }
 }
