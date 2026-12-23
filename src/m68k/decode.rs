@@ -149,6 +149,7 @@ impl M68k {
         }
     }
 
+    #[inline(always)]
     fn immediate_op(&mut self, bus: &mut impl Bus, op: u16, width: u8, kind: Binary) -> Exec {
         if op & 63 == 60 {
             let full = width == 1;
@@ -278,6 +279,9 @@ impl M68k {
         self.jump(bus, target, link)
     }
 
+    // Inline through apply_binary and arithmetic so each decode row can
+    // specialize the operation and direction without another dynamic match.
+    #[inline(always)]
     fn binary(
         &mut self,
         bus: &mut impl Bus,
@@ -296,6 +300,7 @@ impl M68k {
         self.apply_binary(bus, dest, src, kind)
     }
 
+    #[inline(always)]
     fn apply_binary(&mut self, bus: &mut impl Bus, dest: Ea, src: u32, kind: Binary) -> Exec {
         let size = dest.size();
         let dst = self.load(bus, dest);

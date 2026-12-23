@@ -241,7 +241,8 @@ impl M68k {
     }
 
     // At a taken branch, prove the next iteration is a fixed point:
-    // NOP*; TST.B/W or BTST immediate; Bcc.S/W. No address updates.
+    // NOP*; TST.B/W, CMP.W into Dn or BTST immediate; Bcc.S/W.
+    // No address updates or writes.
     // Check the actual mapped words (the first iteration may have executed
     // stale prefetch), including speculative fetch beyond the branch.
     fn fold_poll(
@@ -281,12 +282,19 @@ impl M68k {
                 pc += 2;
                 continue;
             }
-            let addr = match (test, branch - pc) {
-                (0x4a39 | 0x4a79, 6) | (0x0839, 8) => {
+            let compare = test & 0xf1ff == 0xb079; // CMP.W (abs.l),Dn
+            let length = branch - pc;
+            let absolute = if test == 0x0839 {
+                length == 8
+            } else {
+                length == 6 && (compare || matches!(test, 0x4a39 | 0x4a79))
+            };
+            let addr = match test {
+                _ if absolute => {
                     u32::from(bus.stable_word(branch - 4)?) << 16
                         | u32::from(bus.stable_word(branch - 2)?)
                 }
-                (0x4a28..=0x4a2f | 0x4a68..=0x4a6f, 4) => {
+                0x4a28..=0x4a2f | 0x4a68..=0x4a6f if length == 4 => {
                     let base = self.r[8 + usize::from(test & 7)];
                     base.wrapping_add_signed(i32::from(bus.stable_word(pc + 2)? as i16))
                 }
@@ -299,10 +307,13 @@ impl M68k {
                 self.flag(Z, byte & (1 << (bus.stable_word(pc + 2)? & 7)) == 0);
             } else if test & 0x40 == 0 {
                 self.logic(Byte, byte.into());
-            } else if addr & 1 == 0 {
-                self.logic(Word, word.into());
-            } else {
+            } else if addr & 1 != 0 {
                 return None;
+            } else if compare {
+                let dst = self.r[usize::from((test >> 9) & 7)];
+                self.arithmetic(alu::Arithmetic::Compare, Word, dst, word.into());
+            } else {
+                self.logic(Word, word.into());
             }
             if self.sr != sr {
                 self.sr = sr;

@@ -42,6 +42,7 @@ impl M68k {
         value
     }
 
+    #[inline(always)]
     pub(super) fn arithmetic(&mut self, op: Arithmetic, size: Size, dst: u32, src: u32) -> u32 {
         // Signed overflow and carry are both relative to the operand width.
         match size {

@@ -99,6 +99,12 @@ fn polling_slices_preserve_partial_iterations_flags_and_prefetch() {
     for program in [
         &[0x4a39, 0, 0x301, 0x67f8][..],
         &[0x4a79, 0, 0x300, 0x67f8],
+        &[0xb079, 0, 0x300, 0x67f8], // CMP.W (abs.l),D0
+        &[0xb079, 0, 0x302, 0x65f8], // 0 - 1 borrows; BCS
+        &[0xbe79, 0, 0x302, 0x69f8], // -32768 - 1 overflows; BVS
+        &[0xbe79, 0, 0x300, 0x6bf8], // CMP.W into negative D7; BMI
+        &[0xbe79, 0, 0x501, 0x6bf8], // odd, volatile CMP.W must read
+        &[0xb179, 0, 0x300, 0x67f8], // EOR.W D0,(abs.l) still writes
         &[0x4e71, 0x0839, 6, 0, 0x301, 0x67f4],
         &[0x4a39, 0, 0x501, 0x67f8], // volatile: every read must still occur
         &[0x4a39, 0, 0x301, 0x61f8], // BSR changes the stack
@@ -106,6 +112,10 @@ fn polling_slices_preserve_partial_iterations_flags_and_prefetch() {
         for end in 128..=201 {
             let (mut cpu, mut bus) = setup(program);
             let (mut slow, mut traced) = setup(program);
+            cpu.r[7] = 0x8000;
+            slow.r[7] = 0x8000;
+            bus.words(0x302, &[1]);
+            traced.words(0x302, &[1]);
             bus.stable = true;
             cpu.run_slice(&mut bus, end);
             slow.run_slice(&mut traced, end);
@@ -118,7 +128,7 @@ fn polling_slices_preserve_partial_iterations_flags_and_prefetch() {
                 (slow.pref_addr, slow.pref_word)
             );
             assert_eq!(bus.bytes, traced.bytes);
-            if program.contains(&0x501) || program.contains(&0x61f8) {
+            if program.contains(&0x501) || program.contains(&0x61f8) || program.contains(&0xb179) {
                 assert_eq!(bus.events, traced.events);
             } else if !cfg!(feature = "diagnostics") {
                 assert!(bus.events.len() < traced.events.len());
