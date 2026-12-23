@@ -1,10 +1,12 @@
-//! CPS-1 board diagnostic. Main and sound CPUs, video and stereo audio.
+//! Standard CPS-1 board and an isolated CPS-2 QSound diagnostic.
 //!
 //! Behavioral reference: FBNeo 88e7f4a5, Cps1LoadRoms, CpsMemInit and the
 //! 68000 interface's ReadWord and FetchWord. See docs/reference.md for terms.
 
 mod board;
 mod catalog;
+#[cfg(any(test, feature = "diagnostics"))]
+pub mod qsound;
 mod sound;
 mod video;
 

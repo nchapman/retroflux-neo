@@ -145,6 +145,25 @@ again immediately after reset. Both parents matched, including another
 the native state remained unchanged, and the libretro host retired its
 session. Do not load FBNeo snapshots into Rust.
 
+### CPS-2 QSound probe
+
+Both CPS-2 parents use the DL-1425 sound path, not the CPS-1 YM2151 and
+OKI pair. Run `mise exec -- cargo test --release --locked --lib --features diagnostics cps::qsound::`.
+The [register test](src/cps/qsound/tests.rs) exercises all 16 PCM voices,
+three ADPCM voices, feedback, delays, both DSP modes, filter changes,
+clipping and muting. The device runs at 60 MHz / 2,496; synchronize writes
+and status reads against 134,160 sound CPU cycles per 805-pair block.
+
+An isolated comparison on macOS arm64 with the [pinned FBNeo objects](docs/reference.md)
+(`qs_c.o`, `burn_sound.o`) matched all 30,800 status reads and 11,270
+stereo pairs directly. To reproduce, attach the generated 128 KiB sample
+region, initialize four-point interpolation at 48 kHz, unity gains, then
+call `QscNewFrame` for each of 14 blocks. Supply the test cycle count
+to `ZetTotalCycles` at each poll, read status before and after the listed
+writes and finish with `QscUpdate(805)`. The Rust test keeps checksums
+of the two streams per block. These are device inputs, not a recording.
+No CPU, machine boot or gameplay claim for either title.
+
 ### CPS-3 peripheral probes
 
 Red Earth (`redearth`, Europe 961121) and Street Fighter III: Third Strike

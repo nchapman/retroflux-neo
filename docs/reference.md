@@ -277,6 +277,26 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   consistent with both. The unit test compares checksums of generated
   register sequences against this build, not a recording. No observer
   binaries, traces or local build configuration are distributed.
+- `src/cps/qsound.rs`, `src/cps/qsound/`: DL-1425 sound diagnostic,
+  [FBNeo terms](../LICENSE-FBNeo), same revision. See `capcom/qs_c.cpp`
+  by superctr (Ian Karlsson), with thanks to Valley Bell. Followed
+  `qs.cpp`, `qs_z.cpp`, `cps.cpp` and `cps_run.cpp` for command timing,
+  sample budget and route gains, `burner/libretro/retro_common.cpp` for
+  the four-point default, and `burn/burn_sound.cpp` and `burn_sound.h`
+  for fixed-point interpolation. Reuse the Rust Q14 weights in `yamaha.rs`.
+  This diagnostic uses unity gain, not the initial boost at board startup.
+- `src/cps/qsound/calibration.rs`: measurements of the pinned DSP,
+  not game data. Use an isolated device with one constant 0x40 PCM byte
+  and gain 0x4000. Sweep pan from 0x110 to 0x160; observe the left dry
+  delay input and wet filter input after the first normal tick. Mirror
+  positions for the right side. For the filters, refresh the 95-tap path,
+  flush with zeros, send a unit impulse followed by 94 zeros and divide
+  the accumulator output by four. Measure five presets starting at
+  0xd53 spaced by 95, then the overlapping window at 0xf2e, 0xf8d and
+  0xfa0. Keep responses in playback order; only two regions of the
+  overlapping window are nonzero. Compare the [separate register probe](../PLAN.md#cps-2-qsound-probe)
+  against the unmodified device object. No upstream source or binary
+  linked into the Rust candidate.
 - `src/cps3.rs`, `src/cps3/`: [FBNeo terms](../LICENSE-FBNeo),
   same pinned revision. The CPS-3 sound device follows Philip Bennett's
   `cps3/cps3snd.cpp`. For character and palette DMA, register mapping,
