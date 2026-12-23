@@ -43,11 +43,17 @@ impl SoundLane {
     pub(super) fn access(&mut self) -> &mut Sound {
         // A mapping change can move ROMs to another slot. Join first so
         // that the board owns their buffers exclusively again.
-        drop(self.receive());
+        if let Some(_job) = self.receive() {
+            #[cfg(feature = "profile")]
+            crate::profile::count(|w| {
+                w.discarded_sound += 1;
+                w.discarded_steps += _job.work.dispatch;
+            });
+        }
         &mut self.board
     }
 
-    fn receive(&mut self) -> Option<Box<Sound>> {
+    fn receive(&mut self) -> Option<Completed> {
         if !std::mem::take(&mut self.pending) {
             return None;
         }
@@ -59,8 +65,10 @@ impl SoundLane {
     }
 
     pub(super) fn finish(&mut self, end: u64) {
-        if let Some(board) = self.receive() {
-            self.board = board;
+        if let Some(job) = self.receive() {
+            #[cfg(feature = "profile")]
+            crate::profile::commit_sound(job.work);
+            self.board = job.board;
         } else {
             self.board.finish(end);
         }
@@ -72,9 +80,15 @@ impl SoundLane {
     }
 }
 
+struct Completed {
+    board: Box<Sound>,
+    #[cfg(feature = "profile")]
+    work: crate::profile::SoundWork,
+}
+
 struct Output {
     send: Option<SyncSender<(Box<Sound>, u64)>>,
-    done: Receiver<Box<Sound>>,
+    done: Receiver<Completed>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -87,7 +101,12 @@ impl Output {
             .spawn(move || {
                 while let Ok((mut sound, end)) = work.recv() {
                     sound.finish(end);
-                    if finished.send(sound).is_err() {
+                    let job = Completed {
+                        board: sound,
+                        #[cfg(feature = "profile")]
+                        work: crate::profile::take_sound(),
+                    };
+                    if finished.send(job).is_err() {
                         break;
                     }
                 }
@@ -172,6 +191,47 @@ mod tests {
             serial.finish(FRAME);
             assert_eq!(lane.ready().audio(), serial.audio());
             assert!(state(lane.ready()) == state(&serial));
+        }
+    }
+
+    #[cfg(feature = "profile")]
+    #[test]
+    fn only_committed_sound_counts_toward_guest_work() {
+        use crate::profile::take_mvs;
+        use std::collections::BTreeMap;
+
+        let mut lane = SoundLane::new(board());
+        let mut serial = board();
+        let worker = lane.worker.is_some();
+        drop(take_mvs());
+        for frame in 0..3 {
+            let end = (frame + 1) * FRAME;
+            let start = end - FRAME + 1200;
+            lane.access().sync(start);
+            lane.begin(end);
+            if frame == 1 {
+                lane.access().sync(start + 300);
+            }
+            lane.finish(end);
+            let mut counts: BTreeMap<_, _> = take_mvs().collect();
+            let discarded = worker && frame == 1;
+            assert_eq!(counts.remove("sound.discarded"), Some(u64::from(discarded)));
+            assert_eq!(
+                counts.remove("sound.discarded_steps").unwrap() > 0,
+                discarded
+            );
+            assert!(counts["z80.dispatch"] > 0 && counts["audio.samples"] > 0);
+
+            serial.sync(start);
+            if frame == 1 {
+                serial.sync(start + 300);
+            }
+            serial.finish(end);
+            let expected: BTreeMap<_, _> = take_mvs()
+                .filter(|(key, _)| !key.starts_with("sound.discarded"))
+                .collect();
+            assert_eq!(counts, expected);
+            assert!(take_mvs().all(|(_, n)| n == 0));
         }
     }
 

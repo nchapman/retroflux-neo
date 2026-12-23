@@ -3,7 +3,15 @@ use super::{alu::Arithmetic::*, *};
 use retroflux_cpu::decoder;
 
 impl M68k {
-    #[decoder(16)]
+    #[decoder(
+        16,
+        profile(
+            feature = "profile",
+            "m68k.control",
+            CONTROL_MAP,
+            crate::profile::control_map
+        )
+    )]
     pub(super) fn misc(&mut self, bus: &mut impl Bus, op: u16) -> Exec {
         match op {
             Lea("0100 x:r3 1 11 ......") => {

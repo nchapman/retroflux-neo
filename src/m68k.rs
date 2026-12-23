@@ -218,6 +218,8 @@ impl M68k {
         #[cfg(feature = "diagnostics")]
         bus.trace_pc(Some(pc & ADDRESS));
         let op = self.fetch(bus);
+        #[cfg(feature = "profile")]
+        crate::profile::count(|w| w.dispatch += 1);
         let Some(base) = timing::cycles(op) else {
             self.handle_fault(bus, pc, Fault::Illegal, 0);
             return;
@@ -287,7 +289,10 @@ impl M68k {
                         return None;
                     }
                     // Only whole iterations; dispatch the partial tail normally.
-                    self.ticks += (end - self.ticks) / cost * cost;
+                    let skipped = (end - self.ticks) / cost * cost;
+                    #[cfg(feature = "profile")]
+                    crate::profile::count(|w| w.folded_cycles += skipped);
+                    self.ticks += skipped;
                     return Some(());
                 }
                 _ => return None,
@@ -380,6 +385,8 @@ impl M68k {
         #[cfg(feature = "diagnostics")]
         bus.trace_pc(None);
         bus.acknowledge(level);
+        #[cfg(feature = "profile")]
+        crate::profile::count(|w| w.interrupts += 1);
         self.irq_level = bus.irq() & 7;
         let sr = self.enter_exception();
         self.sr = (self.sr & !0x0700) | (u16::from(level) << 8);

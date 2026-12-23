@@ -200,6 +200,8 @@ impl Adpcm {
         let mut mix = [0; 2];
         if self.delta.playing {
             let rom = self.delta_rom.as_ref().unwrap_or(&self.rom);
+            #[cfg(feature = "profile")]
+            crate::profile::sound(|w| w.delta += 1);
             if let Some(level) = self.delta.sample(rom) {
                 route(&mut mix, self.delta.pan, level >> 9);
             } else {
@@ -209,6 +211,8 @@ impl Adpcm {
         }
         for (index, voice) in self.voices.iter_mut().enumerate() {
             if voice.playing {
+                #[cfg(feature = "profile")]
+                crate::profile::sound(|w| w.adpcm_voices += 1);
                 if let Some(level) = voice.sample(&self.rom, self.attenuation) {
                     route(&mut mix, voice.pan, level);
                 } else {

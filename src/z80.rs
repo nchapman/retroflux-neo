@@ -384,6 +384,8 @@ impl Z80 {
     pub(crate) fn step(&mut self, bus: &mut impl Bus) {
         if self.pending_nmi || (self.iff1 && !self.after_ei && bus.irq()) {
             self.interrupt(bus);
+            #[cfg(feature = "profile")]
+            crate::profile::sound(|w| w.interrupts += 1);
         }
         self.after_ei = false;
         // RETN, unlike RETI, restores IFF1 at fetch, after sampling IRQ.
@@ -394,6 +396,8 @@ impl Z80 {
         // HALT leaves PC pointing at the HALT byte, which is fetched again.
         self.refresh();
         let op = self.byte(bus);
+        #[cfg(feature = "profile")]
+        crate::profile::sound(|w| w.dispatch += 1);
         self.base(bus, op, Index::Hl);
     }
 

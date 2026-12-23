@@ -105,6 +105,8 @@ impl Fixed {
                 let tile = &self.tiles[(bank << 12) + (cell & 0xfff)];
                 // Blank cells leave the sprite layer untouched. For sparse
                 // glyphs visit only rows that contain a nonzero pen.
+                #[cfg(feature = "profile")]
+                crate::profile::count(|w| w.fixed_rows += u64::from(tile.visible.count_ones()));
                 let mut visible = tile.visible;
                 while visible != 0 {
                     let row = visible.trailing_zeros() as usize;

@@ -311,6 +311,8 @@ impl Boot {
                 .map_or(self.bus.segment, |due| due.min(self.bus.segment));
             let end = self.bus.run_end;
             self.cpu.run_slice(&mut self.bus, end);
+            #[cfg(feature = "profile")]
+            crate::profile::count(|w| w.slices += 1);
             if self.cpu.ticks <= before {
                 return Err("68000 failed to advance".into());
             }
@@ -448,6 +450,8 @@ impl Bus for MainBus {
     fn acknowledge(&mut self, _level: u8) {}
 
     fn read8(&mut self, at: u64, addr: u32) -> u8 {
+        #[cfg(feature = "profile")]
+        crate::profile::count(|w| w.bus[3] += 1);
         let addr = addr & 0xffffff;
         let offset = (addr as usize & 0xffff) ^ 1;
         let high = addr & 1 == 0;
@@ -487,6 +491,8 @@ impl Bus for MainBus {
     }
 
     fn read16(&mut self, at: u64, addr: u32) -> u16 {
+        #[cfg(feature = "profile")]
+        crate::profile::count(|w| w.bus[4] += 1);
         let addr = addr & 0xffffff;
         if (0x100000..=0x1fffff).contains(&addr) && addr & 1 == 0 {
             let i = addr as usize & 0xffff;
@@ -518,6 +524,8 @@ impl Bus for MainBus {
     // NeoMapActiveCartridge installs only MAP_READ on the gambling
     // input aperture. Program fetches keep the underlying cartridge map.
     fn fetch8(&mut self, at: u64, addr: u32) -> u8 {
+        #[cfg(feature = "profile")]
+        crate::profile::count(|w| w.bus[0] += 1);
         let addr = addr & 0xffffff;
         if (0x202000..=0x2fffff).contains(&addr) && self.gambling() {
             return self
@@ -531,6 +539,8 @@ impl Bus for MainBus {
 
     #[inline(always)]
     fn fetch16(&mut self, at: u64, addr: u32) -> u16 {
+        #[cfg(feature = "profile")]
+        crate::profile::count(|w| w.bus[1] += 1);
         let addr = addr & 0xffffff;
         // Most prefetches are aligned and outside either vector overlay.
         // Keep the data-port decoder off that path, including on refill.
@@ -548,6 +558,8 @@ impl Bus for MainBus {
     }
 
     fn fetch32(&mut self, at: u64, addr: u32) -> u32 {
+        #[cfg(feature = "profile")]
+        crate::profile::count(|w| w.bus[2] += 1);
         let addr = addr & 0xffffff;
         if (0x202000..=0x2fffff).contains(&addr)
             && self.gambling()
@@ -559,6 +571,8 @@ impl Bus for MainBus {
     }
 
     fn read32(&mut self, at: u64, addr: u32) -> u32 {
+        #[cfg(feature = "profile")]
+        crate::profile::count(|w| w.bus[5] += 1);
         let addr = addr & 0xffffff;
         if (0x100000..=0x1fffff).contains(&addr) && addr & 1 == 0 && addr & 0xffff != 0xfffe {
             let i = addr as usize & 0xffff;
@@ -611,6 +625,8 @@ impl Bus for MainBus {
     }
 
     fn write8(&mut self, at: u64, addr: u32, value: u8) {
+        #[cfg(feature = "profile")]
+        crate::profile::count(|w| w.bus[6] += 1);
         let addr = addr & 0xffffff;
         let offset = (addr as usize & 0xffff) ^ 1;
         match addr {
@@ -647,6 +663,8 @@ impl Bus for MainBus {
     }
 
     fn write16(&mut self, at: u64, addr: u32, value: u16) {
+        #[cfg(feature = "profile")]
+        crate::profile::count(|w| w.bus[7] += 1);
         let addr = addr & 0xffffff;
         if (0x100000..=0x1fffff).contains(&addr) && addr & 1 == 0 {
             let i = addr as usize & 0xffff;
@@ -674,6 +692,8 @@ impl Bus for MainBus {
     }
 
     fn write32(&mut self, at: u64, addr: u32, value: u32) {
+        #[cfg(feature = "profile")]
+        crate::profile::count(|w| w.bus[8] += 1);
         let addr = addr & 0xffffff;
         if (0x100000..=0x1fffff).contains(&addr) && addr & 1 == 0 && addr & 0xffff != 0xfffe {
             let i = addr as usize & 0xffff;

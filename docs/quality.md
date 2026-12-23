@@ -65,6 +65,9 @@ at boundary cases. A matching digest is not a hardware correctness test.
 
 ## Profiling without release overhead
 
+For real MVS routes use the [native capture and comparison tasks](mvs-profiling.md).
+They require the same private inputs as diagnostic replay.
+
 The [synthetic profile example](../examples/profile.rs) uses separate
 release builds to time steps and count work. Generate a capture with no ROM:
 

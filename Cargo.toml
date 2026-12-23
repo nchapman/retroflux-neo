@@ -31,6 +31,10 @@ diagnostics = ["dep:retroflux-trace"]
 profile = []
 
 [[example]]
+name = "mvs_profile"
+test = true
+
+[[example]]
 name = "mvs_reset"
 test = true
 required-features = ["diagnostics"]
@@ -45,6 +49,8 @@ retroflux-trace = { workspace = true, optional = true }
 retroflux-sdk.workspace = true
 
 [dev-dependencies]
+retroflux-recording = { git = "https://github.com/nchapman/retroflux.git", rev = "b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032" }
+serde = { version = "1", features = ["derive"] }
 retroflux-core.workspace = true
 retroflux-test-host.workspace = true
 serde_json = "1"

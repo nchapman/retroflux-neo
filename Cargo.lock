@@ -350,10 +350,12 @@ dependencies = [
  "retroflux-core",
  "retroflux-cpu",
  "retroflux-dsp",
+ "retroflux-recording",
  "retroflux-sdk",
  "retroflux-state",
  "retroflux-test-host",
  "retroflux-trace",
+ "serde",
  "serde_json",
  "zip",
 ]

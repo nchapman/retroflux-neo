@@ -178,7 +178,10 @@ impl M68k {
         }
     }
 
-    #[retroflux_cpu::decoder(16)]
+    #[retroflux_cpu::decoder(
+        16,
+        profile(feature = "profile", "m68k.ea", EA_MAP, crate::profile::ea_map)
+    )]
     #[inline(always)]
     pub(super) fn ea(&mut self, bus: &mut impl Bus, code: u16, size: Size) -> Ea {
         match code {

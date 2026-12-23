@@ -102,6 +102,8 @@ impl Stream {
     }
 
     fn music_to(&mut self, end: usize) {
+        #[cfg(feature = "profile")]
+        crate::profile::sound(|w| w.music += end.saturating_sub(self.music.len()) as u64);
         while self.music.len() < end {
             let fm = self.fm.sample();
             let adpcm = self.adpcm.sample();
@@ -114,6 +116,8 @@ impl Stream {
         let first = self.mono.len();
         if first < end {
             self.mono.resize(end, 0);
+            #[cfg(feature = "profile")]
+            crate::profile::sound(|w| w.psg += (end - first) as u64);
             self.psg.render(&mut self.mono[first..]);
         }
     }

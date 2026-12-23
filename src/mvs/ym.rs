@@ -173,6 +173,8 @@ impl Ym {
     }
 
     pub(super) fn output(&mut self, at: u64, port: u8, value: u8) {
+        #[cfg(feature = "profile")]
+        crate::profile::sound(|w| w.writes += 1);
         match port {
             0 | 2 => {
                 self.address = value;
@@ -273,6 +275,8 @@ impl Ym {
                     self.stream.fm.timer_a_over();
                 }
                 self.status |= self.enabled & (1 << i);
+                #[cfg(feature = "profile")]
+                crate::profile::sound(|w| w.timers += 1);
                 period
             };
         }

@@ -1,0 +1,70 @@
+# Profile frozen MVS workloads
+
+Use the [private replay setup](lab-diagnostics.md#private-replay), Python 3.11+
+and fresh output directories under `target/`. Only run trusted revisions and
+local binaries. No recording generation, network player or save is needed.
+
+```sh
+unset RETROFLUX_LAB
+export CARGO_NET_OFFLINE=true
+mise run build:export
+mise run profile -- --trials 3 --output target/profiles/map
+map=target/profiles/map/capture.json
+mise run lab -- profile opportunities --input "$map"
+mise run lab -- profile breakdown --input "$map" --counter dist.video.rows.opaque
+mise run lab -- profile contrast --input "$map" --counter m68k.dispatch --frames 240 --tolerance-pct 3
+mise run lab -- profile explain --input "$map" --case neobombe-pilot-02/neobombe-gameplay --first 4900 --frames 240 --counter m68k.dispatch
+```
+
+Open `index.html` locally or read `report.md`. For a sampled comparison
+choose disjoint windows of one recording. Recapture both; zooming in the
+report doesn't narrow stack samples. macOS `sample` or Linux `perf` must
+be able to attach. The stack filter retains the SDK thread inside
+`profile_window`, including waits, **not** the parallel worker's stacks.
+
+```sh
+for first in 131 11; do
+  mise run profile -- --case neodrift-gameplay --first "$first" --frames 120 \
+    --sample --repeat 18 --output "target/profiles/drift-$first"
+done
+mise run lab -- profile report --input target/profiles/drift-131/capture.json \
+  --control target/profiles/drift-11/capture.json --counter video.sprite_rows \
+  --output target/profiles/windows.json --html target/profiles/windows.html
+```
+
+## What the hooks measure
+
+- The pinned Lab workload v1 cannot represent firmware and intact MVS ZIPs.
+  For that specific error, run the local Lab doctor on the selected suite
+  and check both SHA-256 pins, plan equality, firmware and reference settings
+  before preparing the port's private input envelope. The worker verifies
+  BIOS digest, recording checksum, content ID, frame count and clock options.
+- Time only release SDK steps with counting sinks. The window is one-based;
+  cold boot and pre-roll are untimed. Each timing or counting trial also
+  runs a separate full replay from cold, hashing the native-bench.v1 output
+  transcript, state and persistent bytes. Different digests stop comparison.
+- A separate `profile` build drains counters once per step, including idle
+  buckets. `m68k.dispatch` counts fetched opcodes including illegal ones;
+  `m68k.folded_cycles` records polling work skipped. `z80.dispatch` counts
+  steps including repeated HALTs. Decoder distributions count actual row
+  selections: `m68k.family`, `m68k.control`, `m68k.ea`, `z80.base`, `z80.ed`
+  and `z80.cb`. Nested and prefixed maps have different denominators.
+  `bus.access` counts main bus method calls, including fallback subcalls,
+  not physical transfers. Scheduler slices and interrupts are separate.
+- Video counts nonempty slices, nonblank fixed rows and nonzero packed
+  sprite rows submitted to the plotter, classified before clipping.
+  Audio counts source samples (FM/ADPCM mix and PSG separately), active
+  ADPCM voice samples, YM port writes and timer overflows. Worker counts
+  merge only on commit. Discarded jobs and their Z80 steps are separate.
+  Counters are not timings or part of a snapshot.
+
+## Test a change
+
+`mise run profile:compare -- --base REV --trials 8 --timing-only` alternates
+base/candidate and candidate/base. Use a trusted revision with compatible
+locked profiling dependencies. The same harness runs on both builds. Omit
+`--timing-only` for candidate counters; use `--suite` or `--case`, `--first`
+and `--frames` to focus on a workload. Inspect the paired report for route
+regressions and uncertainty. Compare full release exports separately using
+[Lab suite bench](mvs-milestone.md#reproduction), and check all four replay
+channels. A clean timing digest is not a substitute for emulator parity.

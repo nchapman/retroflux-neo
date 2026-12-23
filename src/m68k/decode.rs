@@ -17,7 +17,10 @@ impl M68k {
     // Keep the large opcode map out of step's interrupt path.
     // Inlining it slowed both the ADDQ loop and the mixed EA benchmark on ARM64.
     #[inline(never)]
-    #[decoder(16)]
+    #[decoder(
+        16,
+        profile(feature = "profile", "m68k.family", MAIN_MAP, crate::profile::main_map)
+    )]
     pub(super) fn execute(&mut self, bus: &mut impl Bus, op: u16) -> Exec {
         match op {
             ImmediateAndBit("0000 ............") => self.group_zero(bus, op),

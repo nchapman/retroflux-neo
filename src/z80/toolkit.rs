@@ -37,7 +37,7 @@ impl Z80 {
     // Inline the base helpers so the optimizer sees constant register and
     // operation selectors. Keep the less frequent CB and ED maps compact.
     #[inline(always)]
-    #[retroflux_cpu::decoder(8, specialize, identify = base_row)]
+    #[retroflux_cpu::decoder(8, specialize, identify = base_row, profile(feature = "profile", "z80.base", ZBASE, crate::profile::zbase))]
     #[expect(
         clippy::cognitive_complexity,
         clippy::too_many_lines,
@@ -208,7 +208,7 @@ impl Z80 {
         }
     }
 
-    #[retroflux_cpu::decoder(8, identify = ed_row)]
+    #[retroflux_cpu::decoder(8, identify = ed_row, profile(feature = "profile", "z80.ed", ZED, crate::profile::zed))]
     pub(super) fn ed(&mut self, bus: &mut impl Bus, op: u8) {
         match op {
             Port("01 reg:b3 00 output:bool") => {
@@ -308,7 +308,7 @@ impl Z80 {
         }
     }
 
-    #[retroflux_cpu::decoder(8)]
+    #[retroflux_cpu::decoder(8, profile(feature = "profile", "z80.cb", ZCB, crate::profile::zcb))]
     fn cb_result(&mut self, op: u8, value: u8, memory: bool) -> Option<u8> {
         match op {
             Shift("00 action:b3 ...") => Some(self.rotate(action, value)),

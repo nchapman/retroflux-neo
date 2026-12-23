@@ -222,6 +222,11 @@ fn plot_row(
     // The common unshrunk, unclipped row needs neither column lookups
     // nor per-pixel clipping. Reverse nibble order once for a flipped row.
     if columns.len() == 16 && left >= 0 && left as usize + 16 <= dest.len() {
+        #[cfg(feature = "profile")]
+        crate::profile::count(|w| {
+            let mixed = (0..16).any(|i| (data >> (4 * i)) & 15 == 0);
+            w.sprite_rows[usize::from(mixed)] += 1;
+        });
         let dest = &mut dest[left as usize..left as usize + 16];
         let data = if flip {
             let bytes = data.swap_bytes();
@@ -236,6 +241,8 @@ fn plot_row(
             }
         }
     } else {
+        #[cfg(feature = "profile")]
+        crate::profile::count(|w| w.sprite_rows[2] += 1);
         for (dx, &x) in columns.iter().enumerate() {
             let pen = ((data >> (4 * x)) & 15) as usize;
             let dx = if flip { columns.len() - 1 - dx } else { dx };

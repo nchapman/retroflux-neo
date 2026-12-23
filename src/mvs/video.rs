@@ -269,6 +269,8 @@ impl Video {
             return;
         }
         let bank = self.palette / 2;
+        #[cfg(feature = "profile")]
+        crate::profile::count(|w| w.video_slices += 1);
         gfx.sprites.draw(
             &mut self.pixels,
             &mut self.sprites,
