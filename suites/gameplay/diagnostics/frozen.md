@@ -33,6 +33,11 @@ A hit is not a round clear; the replay may continue after the event.
 | CPS-1 | `1941-pilot-02` | 2,304 | P1 bombs the ships (1,584) and reaches the falls with 11,000 points (2,016). |
 | CPS-1 | `strider-pilot-03` | 3,920 | Hiryu strikes a rooftop guard (2,640), respawns (3,200) and hits another soldier (3,920). |
 | MVS | `blazstar-pilot-02` | 6,384 | P1 holds fire facing the red formation (5,656), explodes (5,936) and respawns (6,008). No points scored. |
+| CPS-2 | `avsp-pilot-03` | 3,360 | Schaefer falls near the barrels (2,496); after Continue (2,816) P1 resumes as Predator Hunter (3,008). |
+| CPS-3 | `redearth-pilot-03` | 4,230 | Leo faces Hauzer (1,620), reaches 1,100 EXP (2,925) and gets caught in flames (3,240). |
+| CPS-2 | `19xx-pilot-01` | 2,870 | Formation explodes with P1 at 3,000 points (1,400); score reaches 6,200 (1,715) before Continue (2,030). |
+| CPS-2 | `spf2t-pilot-01` | 3,960 | Ryu faces Morrigan (1,100); after a gem clear the right board warns of three counters (2,640). |
+| CPS-2 | `ddsom-pilot-01` | 4,620 | The Fighter faces a shield-bearing enemy (2,156) and is cornered at low health (3,432). |
 
 **Separate candidate result:** The Rust export matched `ffight` and `sf2` on all four channels through the final frame. Reference self-replay
 alone does not test the Rust emulator. For the two original MVS candidate
@@ -45,6 +50,11 @@ continued its own inspected recording with `--prefix-input` in a fresh trial:
 was inspected and replayed from power-on. The model held right + B throughout
 the Strider extension and B throughout the Blazing Star extension. These are
 useful combat and respawn checks, not evidence of varied tactics.
+
+Alien vs. Predator and Red Earth each took three trials. Earlier recordings
+reproduced intro sequences or a test menu, not player-controlled combat.
+For the successful pilots we used `--prefer-new-views` and reminded the model
+to release Select and Start. These are player hints, not forced inputs.
 
 ## Lock SHA-256
 
@@ -61,6 +71,11 @@ content, options, milestones and expected observations.
 | `1941` | `e0ba3d831d3e72a12f6810dfb9eb079228bc9151dcb48c1b55a12a4ee18dedf1` |
 | `strider` | `0c70bb7f54e30973c63634060474477d4fadfcd068a6d4d504538cddc415ddb4` |
 | `blazstar` | `f2fc02c5d8a057fbad63cfa9f307749d8851736de5aa8786fdb4a942f0820267` |
+| `avsp` | `053dc73b9d5354a7045ea5f49bf38496f2aece4de6a1b39d622bd7f19ffa1a7e` |
+| `redearth` | `e9c86d172ee7ebb582ff007709b2ce0317ded850d2b8668213914d094a2409a9` |
+| `19xx` | `a6f9b51d2189c97531e61a11bac0bfd4c6bcfd1c88796d7b4fe3ce0042a96658` |
+| `spf2t` | `52e1406c22c6f50f4d21402ca4e27d704896fdb60a913487108df843fff17e31` |
+| `ddsom` | `c2186f155b895943ddc295bb4f2737bc1f5efbbf75e22adb2f6704625eec181a` |
 
 ## Offline replay
 
