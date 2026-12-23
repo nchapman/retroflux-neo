@@ -1,5 +1,72 @@
 # MVS performance across fourteen frozen routes
 
+## First 2× aggregate campaign
+
+At `a3a1522`, the [PGO release](#profile-guided-release-build) passed
+the aggregate threshold and 10 of 14 route thresholds. Same Apple M4 Max,
+Rust 1.99.0, FBNeo RTC `88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab`
+and [locks](#measured-export-blake3-and-suite-lock-checksums) as below.
+Ten alternating pairs per route (AB/BA five times), full length from
+frame one, verification first, no profiler. Independent video, audio, AV
+and system replay: 14 matched, 0 differing, 0 blocked (70,712 frames).
+
+| Group | FBNeo ms | Rust ms | Saved | Speedup |
+|---|---:|---:|---:|---:|
+| All | 16600.09 | 7799.95 | 53.01% | 2.128× |
+| Training | 5637.50 | 2880.76 | 48.90% | 1.957× |
+| Other | 10962.59 | 4919.18 | 55.13% | 2.229× |
+
+Group totals sum whole-route medians. Frame statistics pool ten trials.
+Δ compares Rust route medians against `7b79e91` (different session).
+Every median improved, but Metal Slug, Neo Drift Out, Aero Fighters 2
+and Windjammers still need more than the current speedup.
+
+| Route | FBNeo µs/frame | Rust µs/frame | Saved | FBNeo ms/route | Rust ms/route | Saved | Δ Rust |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| blazstar | 219.25 | 104.79 | 52.20% | 1411.29 | 699.42 | 50.44% | -26.23% |
+| bstars2 | 230.67 | 104.33 | 54.77% | 1109.94 | 506.81 | 54.34% | -22.34% |
+| fatfursp | 273.50 | 105.08 | 61.58% | 1319.45 | 524.48 | 60.25% | -18.32% |
+| kof97 | 273.25 | 130.46 | 52.26% | 1650.42 | 782.63 | 52.58% | -22.10% |
+| magdrop3 | 246.42 | 91.04 | 63.05% | 1058.73 | 479.87 | 54.67% | -19.98% |
+| mslug | 231.29 | 123.25 | 46.71% | 1192.72 | 637.09 | 46.59% | -22.09% |
+| neobombe | 214.71 | 83.71 | 61.01% | 1219.77 | 523.46 | 57.08% | -20.37% |
+| neodrift | 240.21 | 126.58 | 47.30% | 1383.07 | 761.63 | 44.93% | -23.07% |
+| pbobblen | 198.71 | 88.92 | 55.25% | 937.81 | 424.18 | 54.77% | -21.68% |
+| samsho2 | 271.08 | 102.04 | 62.36% | 1307.61 | 579.71 | 55.67% | -13.80% |
+| shocktro | 215.04 | 85.92 | 60.05% | 1076.33 | 438.38 | 59.27% | -20.45% |
+| sonicwi2 | 200.38 | 110.12 | 45.04% | 821.36 | 461.12 | 43.86% | -13.01% |
+| spinmast | 234.75 | 86.58 | 63.12% | 1007.76 | 396.11 | 60.69% | -21.73% |
+| wjammers | 226.04 | 116.54 | 48.44% | 1103.84 | 585.08 | 47.00% | -14.58% |
+
+Tail cells show FBNeo / Rust in µs. Ranges span observed adjacent pairs,
+not confidence intervals. Shock Troopers and Aero Fighters 2 had slow
+outliers including paired losses and worse p95 and p99 than both FBNeo
+and the previous Rust campaign. Neither was discarded.
+
+| Route | p95 | p99 | Paired savings range | ≥50% |
+|---|---:|---:|---:|---:|
+| blazstar | 252.96 / 179.21 | 292.54 / 252.96 | 35.6–54.8% | 6/10 |
+| bstars2 | 246.75 / 132.21 | 274.96 / 180.08 | 54.1–54.5% | 10/10 |
+| fatfursp | 289.62 / 131.17 | 299.92 / 181.29 | 60.1–61.7% | 10/10 |
+| kof97 | 308.25 / 157.04 | 319.46 / 181.38 | 52.5–53.2% | 10/10 |
+| magdrop3 | 285.83 / 170.38 | 295.88 / 262.54 | 39.1–56.5% | 9/10 |
+| mslug | 277.38 / 155.12 | 289.33 / 187.96 | 45.5–47.6% | 0/10 |
+| neobombe | 236.54 / 146.83 | 258.17 / 180.96 | 56.8–57.3% | 10/10 |
+| neodrift | 276.17 / 190.75 | 307.50 / 213.08 | 44.1–45.6% | 0/10 |
+| pbobblen | 240.21 / 136.79 | 291.25 / 189.58 | 52.9–56.0% | 10/10 |
+| samsho2 | 296.12 / 193.33 | 347.33 / 224.33 | 53.1–60.5% | 10/10 |
+| shocktro | 257.46 / 330.12 | 282.08 / 645.04 | -57.4–62.3% | 8/10 |
+| sonicwi2 | 238.04 / 330.67 | 497.12 / 633.46 | -27.0–47.3% | 0/10 |
+| spinmast | 248.54 / 141.12 | 275.17 / 181.08 | 59.6–60.8% | 10/10 |
+| wjammers | 252.33 / 141.79 | 264.00 / 184.79 | 46.5–47.7% | 0/10 |
+
+Export BLAKE3:
+
+```text
+Rust   9b0fbb50cc825a0d62804d7fc92611b4d8cc58b699143c2c07aaf3f48dda929a
+FBNeo  aeaa3a1e5c001e6a4bf5ed88cf13884cc6e71e32bda442f06e866db457152750
+```
+
 ## Profile-guided release build
 
 On the authorized host, install the active Rust compiler's
