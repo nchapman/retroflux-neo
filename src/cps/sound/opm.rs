@@ -57,16 +57,12 @@ impl Stream {
         self.render(out.len() * RATE / OUTPUT + 1);
         for (frame, &adpcm) in out.iter_mut().zip(mono) {
             let start = HISTORY + (self.phase >> 16) - 3;
-            let weights = yamaha::coefficients((self.phase >> 4) & 4095);
-            let mut total = [0; 2];
-            for (pair, w) in self.samples[start..].iter().zip(weights) {
-                for (sum, s) in total.iter_mut().zip(pair) {
-                    *sum += i32::from(*s) * w;
-                }
-            }
+            let total = crate::audio::interpolate((self.phase >> 4) & 4095, |i| {
+                self.samples[start + i].map(i32::from)
+            });
             *frame = total.map(|sum| {
-                let fm = (f64::from(sum / 16384) * 0.35) as i32;
-                (fm + i32::from(adpcm)).clamp(-32768, 32767) as i16
+                let fm = (f64::from(sum) * 0.35) as i32;
+                retroflux_dsp::floor_pcm::<0>(fm + i32::from(adpcm))
             });
             self.phase += STEP;
         }
@@ -151,7 +147,7 @@ impl Chip {
             }
         }
         self.csm = self.csm.saturating_sub(1);
-        stereo.map(|s| s.clamp(-32768, 32767) as i16)
+        stereo.map(retroflux_dsp::floor_pcm::<0>)
     }
 }
 

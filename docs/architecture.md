@@ -155,7 +155,14 @@ not the conditions that cause synchronization. Use concrete, CPU-specific
 bus views and explicit line changes. Avoid a heap event per access or a
 borrow of the entire machine from a CPU callback.
 
-**Evaluate the Genesis CPUs before writing new ones.** The SDK's
+**What the arcade CPUs share.** The [68000](../src/m68k/alu.rs),
+[Z80](../src/z80/toolkit.rs) and [SH-2](../src/cps3/sh2.rs) use
+`retroflux-cpu` for instruction decoding and fixed-width arithmetic.
+Guest code owns flags, interrupt entry, bus effects and elapsed time.
+The [audio paths](reference.md#four-point-audio) follow the same split:
+`retroflux-dsp` provides PCM quantization, not chip clocks or synthesis.
+
+**Why the Genesis interpreters are not drop-in replacements.** The SDK's
 `retroflux-cpu` supplies checked decoders, arithmetic and test helpers, not a
 processor, bus or scheduler. `retroflux-genesis` already has both interpreters,
 but they are private and target Genesis Plus GX. Compare `src/m68k.rs` and

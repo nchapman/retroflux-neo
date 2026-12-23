@@ -294,7 +294,7 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   in `burn.cpp`. `BurnTimerUpdate` schedules up to the rounded-up cycle
   but collects all expiries through its last tick, including a second
   fractional deadline. No upstream DSP code imported. `src/yamaha.rs` factors
-  out the Rust YM2610 sine, routing, rate, detune and interpolation math.
+  out the Rust YM2610 sine, routing, rate and detune math.
 - `src/cps/sound/opm/measurements.rs`: device calibration, not game data.
   An isolated observer build at the same revision swept key codes and
   fractions at octave 2, multiplier 1, both detunes off, at 3,579,540 Hz
@@ -325,7 +325,7 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   `qs.cpp`, `qs_z.cpp`, `cps.cpp` and `cps_run.cpp` for command timing,
   sample budget and route gains, `burner/libretro/retro_common.cpp` for
   the four-point default, and `burn/burn_sound.cpp` and `burn_sound.h`
-  for fixed-point interpolation. Reuse the Rust Q14 weights in `yamaha.rs`.
+  for fixed-point interpolation. See the [shared audio path](#four-point-audio).
   Standalone sound probes use unity gain. The integrated board test
   includes the initial boost at startup.
   For the Z80 board see `qs_z.cpp`, `qs.cpp`, `cps_mem.cpp`,
@@ -399,6 +399,25 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   No FBNeo archive library, source tree or binary is linked. No upstream
   source modifications for this diagnostic. Review notices anew before
   extracting code or distributing builds.
+
+### Four-point audio
+
+[The stereo interpolator](../src/audio.rs) follows Team FB Neo and
+contributors' `src/burn/burn_sound.cpp` and `burn_sound.h` at the pin above.
+The verification build's `burn_sound.o` produced identical tables in two
+fresh processes. To reproduce the test digest, call `cmc_4p_Precalc()` and
+hash the 4,096 rows of `Precalc` in order, four little-endian signed 16-bit
+coefficients each, with BLAKE3. The Rust test stores only the digest.
+
+Compare `snd/burn_ym2610.cpp`, `snd/burn_ym2151.cpp` and
+`drv/capcom/qs_c.cpp`: Q14 division truncates toward zero, so an arithmetic
+shift changes negative samples. Keep the result wide through route gain.
+MVS applies PSG gain before interpolation; CPS-1 applies FM gain afterward;
+QSound retains its own DSP tick and history. Use `retroflux-dsp`'s
+`floor_pcm::<0>` for signed saturation at the existing clip points, and
+`floor_pcm::<8>` for the signed shift and clip in the CPS-1 MSM6295 output
+path (`snd/msm6295.cpp`). No generic queue replaces the chips' indexed tap
+windows or overshoot stored across frames.
 
 ### Standard Namco maze hardware
 

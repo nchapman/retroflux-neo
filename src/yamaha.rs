@@ -1,5 +1,5 @@
 //! Source-guided Rust port: libretro/FBNeo 88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab,
-//! src/burn/{snd/{fm.c,fm.h,ym2151.c},burn_sound.cpp}.
+//! src/burn/snd/{fm.c,fm.h,ym2151.c}.
 //! fm.c: Copyright (C) 2001, 2002, 2003 Jarek Burczynski (bujar at mame dot net)
 //! Copyright (C) 1998 Tatsuyuki Satoh , MultiArcadeMachineEmulator development
 //! Local noncommercial diagnostic. See LICENSE-FBNeo for full terms and notices
@@ -162,20 +162,4 @@ pub(crate) fn detune(code: u8, setting: u8) -> i32 {
     } else {
         64 * units
     }
-}
-
-// Cubic through samples at -1, 0, 1, 2. Quantize each power and each
-// rational term separately, as in the pin's Q14 coefficient generator.
-pub(crate) fn coefficients(phase: usize) -> [i32; 4] {
-    let x = (phase as i32) << 2;
-    let square = (x * x) >> 14;
-    let cube = (square * x) >> 14;
-    let middle = square / 2;
-    let skew = cube / 2;
-    [
-        middle - x / 3 - cube / 6,
-        16384 - square + skew - x / 2,
-        x + middle - skew,
-        cube / 6 - x / 6,
-    ]
 }

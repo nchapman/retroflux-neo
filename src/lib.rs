@@ -18,6 +18,7 @@ macro_rules! registers {
 }
 
 mod arcade;
+mod audio;
 mod catalog;
 pub mod cps;
 #[cfg(any(test, feature = "diagnostics"))]

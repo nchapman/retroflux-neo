@@ -75,14 +75,9 @@ impl<'a> QSound<'a> {
                 self.previous.rotate_left(1);
                 self.previous[3] = self.dsp.tick(self.samples);
             }
-            let weights = crate::yamaha::coefficients(self.phase as usize);
-            let mut mix = [0; 2];
-            for (pair, weight) in self.previous.iter().zip(weights) {
-                for (sum, &sample) in mix.iter_mut().zip(pair) {
-                    *sum += i32::from(sample) * weight;
-                }
-            }
-            self.output[self.filled] = mix.map(|s| (s / 16384).clamp(-32768, 32767) as i16);
+            let mix =
+                crate::audio::interpolate(self.phase as usize, |i| self.previous[i].map(i32::from));
+            self.output[self.filled] = mix.map(retroflux_dsp::floor_pcm::<0>);
             self.filled += 1;
         }
     }

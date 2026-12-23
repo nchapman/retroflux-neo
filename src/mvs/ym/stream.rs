@@ -2,7 +2,8 @@
 //! burn/{burn.cpp,burn_sound.cpp,burn_sound.h,snd/burn_ym2610.cpp},
 //! drv/neogeo/neo_run.cpp, burner/libretro/libretro.cpp. See docs/reference.md.
 
-use crate::yamaha::coefficients;
+use crate::audio::interpolate;
+use retroflux_dsp::floor_pcm;
 use retroflux_sdk::CoreError;
 use retroflux_state::{Reader, Writer};
 
@@ -104,7 +105,7 @@ impl Stream {
             let fm = self.fm.sample();
             let adpcm = self.adpcm.sample();
             self.music
-                .push(std::array::from_fn(|i| clip(fm[i] + adpcm[i])));
+                .push(std::array::from_fn(|i| floor_pcm::<0>(fm[i] + adpcm[i])));
         }
     }
 
@@ -122,16 +123,12 @@ impl Stream {
         self.psg_to(end);
         for sample in &mut self.pcm {
             let base = HISTORY + (self.phase >> 16) - 3;
-            let taps = coefficients((self.phase >> 4) & 4095);
-            let mut mixed = [0; 2];
-            for (i, weight) in taps.into_iter().enumerate() {
+            let mixed = interpolate((self.phase >> 4) & 4095, |i| {
                 // PSG gain 0.20 on both routes. Truncate before interpolation.
                 let common = i32::from(self.mono[base + i]) / 5;
-                for (sum, side) in mixed.iter_mut().zip(self.music[base + i]) {
-                    *sum += (i32::from(side) + common) * weight;
-                }
-            }
-            *sample = mixed.map(|sum| clip(sum / 16384));
+                self.music[base + i].map(|side| i32::from(side) + common)
+            });
+            *sample = mixed.map(floor_pcm::<0>);
             self.phase += STEP;
         }
         // Preserve both the interpolation history and already-generated data.
@@ -143,18 +140,12 @@ impl Stream {
     }
 }
 
-fn clip(value: i32) -> i16 {
-    value.clamp(-32768, 32767) as i16
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn cubic_quantization_and_two_frame_carry() {
-        assert_eq!(coefficients(0), [0, 16384, 0, 0]);
-        assert_eq!(coefficients(2048), [-1023, 9216, 9216, -1024]);
+    fn two_frame_carry_retains_history_and_fractional_phase() {
         let mut stream = Stream::new(vec![0; 256]);
         stream.finish(67584);
         assert_eq!(stream.pcm.len(), 811);

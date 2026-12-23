@@ -131,6 +131,16 @@ fn generated_register_sequence_matches_fbneo_status_and_stereo_across_modes() {
 }
 
 #[test]
+fn resampling_truncates_negative_fractions_and_clips_after_summing() {
+    let mut chip = QSound::new(&[]);
+    // Advance across a DSP tick into the half-sample phase. The tick
+    // supplies zero as the last tap; the other three come from history.
+    chip.phase = 4096 + 2048 - STEP;
+    chip.previous = [[0; 2], [1, i16::MIN], [0, i16::MAX], [0, i16::MAX]];
+    assert_eq!(chip.finish()[0], [0, i16::MAX]);
+}
+
+#[test]
 fn command_busy_waits_for_a_dsp_tick_and_not_just_a_host_sample() {
     let mut chip = QSound::new(&[]);
     let at = |samples: u32| (samples * CYCLES).div_ceil(PAIRS as u32);

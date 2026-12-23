@@ -158,7 +158,7 @@ impl Oki {
         }
         let output = self.previous + (((self.current - self.previous) * self.phase) >> 12);
         self.phase += (7576 << 12) / 48000;
-        ((output * 77) >> 8).clamp(-32768, 32767) as i16
+        retroflux_dsp::floor_pcm::<8>(output * 77)
     }
 }
 
