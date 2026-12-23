@@ -1,5 +1,7 @@
 # Profile frozen MVS workloads
 
+See the [fourteen-route results](mvs-performance.md) for measured changes and regressions.
+
 Use the [private replay setup](lab-diagnostics.md#private-replay), Python 3.11+
 and fresh output directories under `target/`. Only run trusted revisions and
 local binaries. No recording generation, network player or save is needed.
