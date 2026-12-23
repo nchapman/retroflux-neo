@@ -65,6 +65,7 @@ impl Ea {
 }
 
 impl M68k {
+    #[inline(always)]
     pub(super) fn fetch(&mut self, bus: &mut impl Bus) -> u16 {
         // FBNeo enables prefetch but disables address errors. Pass odd
         // addresses through unchanged: the board selects RAM or handlers.
@@ -79,6 +80,7 @@ impl M68k {
         value
     }
 
+    #[inline(always)]
     pub(super) fn immediate(&mut self, bus: &mut impl Bus, size: Size) -> u32 {
         let first = u32::from(self.fetch(bus));
         if size == Long {
@@ -162,6 +164,7 @@ impl M68k {
     /// Control modes produce an address, not an aligned data access. For
     /// PC-relative modes sample PC before consuming the extension word.
     #[retroflux_cpu::decoder(16)]
+    #[inline(always)]
     pub(super) fn address(&mut self, bus: &mut impl Bus, code: u16) -> u32 {
         match code {
             Indirect(".......... 010 reg:r3") => self.r[8 + reg],
@@ -176,6 +179,7 @@ impl M68k {
     }
 
     #[retroflux_cpu::decoder(16)]
+    #[inline(always)]
     pub(super) fn ea(&mut self, bus: &mut impl Bus, code: u16, size: Size) -> Ea {
         match code {
             Direct(".......... 00 reg:r4") => Ea::Reg(reg, size),
@@ -195,6 +199,7 @@ impl M68k {
         }
     }
 
+    #[inline(always)]
     pub(super) fn load(&self, bus: &mut impl Bus, ea: Ea) -> u32 {
         match ea {
             Ea::Reg(r, size) => self.r[r] & size.mask(),
@@ -203,6 +208,7 @@ impl M68k {
         }
     }
 
+    #[inline(always)]
     pub(super) fn source(&mut self, bus: &mut impl Bus, code: u16, size: Size) -> u32 {
         let ea = self.ea(bus, code, size);
         self.load(bus, ea)
@@ -212,6 +218,7 @@ impl M68k {
         self.r[r] = (self.r[r] & !size.mask()) | (value & size.mask());
     }
 
+    #[inline(always)]
     pub(super) fn store(&mut self, bus: &mut impl Bus, ea: Ea, value: u32) {
         match ea {
             Ea::Reg(r, size) => self.put(r, size, value),

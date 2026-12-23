@@ -392,44 +392,53 @@ impl Z80 {
         }
 
         // HALT leaves PC pointing at the HALT byte, which is fetched again.
-        let start = self.pc;
-        let mut index = Index::Hl;
+        self.refresh();
+        let op = self.byte(bus);
+        self.base(bus, op, Index::Hl);
+    }
+
+    // Only the four holes in the base map reach here. Keep the unprefixed
+    // dispatch independent of the index loop so HL is constant throughout.
+    fn prefix(&mut self, bus: &mut impl Bus, mut op: u8) {
+        let start = self.pc.wrapping_sub(1);
         loop {
-            self.refresh();
-            let op = self.byte(bus);
-            // Prefix fetches have no charge until dispatch. Another DD, FD
-            // or ED discards the previous index prefix for four T-states.
-            if index != Index::Hl && op != 0xcb {
-                self.wait(4);
-            }
-            match op {
-                0xdd => index = Index::Ix,
-                0xfd => index = Index::Iy,
+            let index = match op {
+                0xdd => Index::Ix,
+                0xfd => Index::Iy,
                 0xed => {
                     self.refresh();
                     let code = self.byte(bus);
                     return self.ed(bus, code);
                 }
                 0xcb => {
-                    let addr = if index == Index::Hl {
-                        self.refresh();
-                        None
-                    } else {
-                        Some(self.displaced(bus, index))
-                    };
+                    self.refresh();
                     let code = self.byte(bus);
-                    return self.cb(bus, code, addr);
+                    return self.cb(bus, code, None);
                 }
-                _ => return self.base(bus, op, index),
-            }
+                _ => unreachable!("not a prefix"),
+            };
             // Bound malformed prefix-only memory to one address-space pass.
             if self.pc == start {
                 self.wait(4);
                 return;
             }
+            self.refresh();
+            op = self.byte(bus);
+            if op == 0xcb {
+                // Indexed CB includes the prefix cost and has no final M1.
+                let addr = self.displaced(bus, index);
+                let code = self.byte(bus);
+                return self.cb(bus, code, Some(addr));
+            }
+            // Charge DD/FD after the next fetch, even when superseded.
+            self.wait(4);
+            if !matches!(op, 0xdd | 0xfd | 0xed) {
+                return self.base(bus, op, index);
+            }
         }
     }
 
+    #[cold]
     fn interrupt(&mut self, bus: &mut impl Bus) {
         if std::mem::take(&mut self.halted) {
             self.pc = self.pc.wrapping_add(1);

@@ -65,6 +65,7 @@ impl Fm {
         }
         for channel in &mut self.channels {
             channel.load_registers(r)?;
+            channel.modulation = None;
             channel.pitch = Pitch(r.read()?);
             if channel.pitch.0 > 0x3fff
                 || channel.feedback > 7
@@ -132,8 +133,12 @@ impl Fm {
             if !upper {
                 match addr {
                     0x22 => self.lfo.write(value),
-                    // Changing mode alone doesn't invalidate cached increments.
-                    0x27 => self.mode = value,
+                    // Split mode changes vibrato pitches immediately but leaves
+                    // the unmodulated increments and key scaling latched.
+                    0x27 => {
+                        self.mode = value;
+                        self.channels[1].modulation = None;
+                    }
                     0x28 => {
                         let variant = self.eg_2612;
                         if let Some(ch) = self.channel(value & 4 != 0, value) {
@@ -198,12 +203,10 @@ impl Fm {
         let variant = self.eg_2612;
         let mut mix = [0; 2];
         for (i, ch) in self.channels.iter_mut().enumerate() {
-            let mut pitches = [ch.pitch; 4];
-            if i == 1 && self.mode & 0xc0 != 0 {
-                pitches[..3].copy_from_slice(&[self.split[1], self.split[0], self.split[2]]);
-            }
-            if ch.dirty {
-                ch.refresh(pitches, variant);
+            let pm = if ch.pan & 7 == 0 { 0 } else { pm };
+            if ch.dirty || ch.modulation != Some(pm) {
+                let split = i == 1 && self.mode & 0xc0 != 0;
+                ch.update_steps(pm, split.then_some(self.split), variant);
             }
             if self.divider == 0 {
                 for op in &mut ch.ops {
@@ -217,7 +220,9 @@ impl Fm {
             if ch.pan & 0x40 != 0 {
                 mix[1] += sample;
             }
-            ch.advance(pitches, pm);
+            for (op, step) in ch.ops.iter_mut().zip(ch.steps) {
+                op.phase = op.phase.wrapping_add(step);
+            }
         }
         mix
     }
@@ -227,6 +232,10 @@ struct Channel {
     // Physical register order: operators 1, 3, 2, 4. Also the EG clock order.
     ops: [Operator; 4],
     pitch: Pitch,
+    // Derived only. The serialized op.step is the unmodulated increment,
+    // which can outlive a split-mode change until the next dirty refresh.
+    modulation: Option<u8>,
+    steps: [u32; 4],
     dirty: bool,
     pan: u8,
     algorithm: u8,
@@ -240,6 +249,8 @@ impl Channel {
         Self {
             ops: std::array::from_fn(|_| Operator::default()),
             pitch: Pitch(0),
+            modulation: None,
+            steps: [0; 4],
             dirty: true,
             pan: 0xc0,
             algorithm: 0,
@@ -265,7 +276,10 @@ impl Channel {
                 self.feedback = value >> 3 & 7;
                 self.algorithm = value & 7;
             }
-            0xb4..=0xb6 => self.pan = value,
+            0xb4..=0xb6 => {
+                self.pan = value;
+                self.modulation = None;
+            }
             _ => {}
         }
     }
@@ -276,25 +290,26 @@ impl Channel {
         }
     }
 
-    fn refresh(&mut self, pitches: [Pitch; 4], variant: bool) {
-        for (op, pitch) in self.ops.iter_mut().zip(pitches) {
-            let (step, code) = pitch.increment(op.tuning, 0);
-            op.step = step;
-            op.env.scale(code, variant);
-        }
-        self.dirty = false;
-    }
-
-    fn advance(&mut self, pitches: [Pitch; 4], pm: u8) {
-        for (op, pitch) in self.ops.iter_mut().zip(pitches) {
+    fn update_steps(&mut self, pm: u8, split: Option<[Pitch; 3]>, variant: bool) {
+        let pitches = match split {
+            Some([a, b, c]) => [b, a, c, self.pitch],
+            None => [self.pitch; 4],
+        };
+        for ((op, step), pitch) in self.ops.iter_mut().zip(&mut self.steps).zip(pitches) {
+            if self.dirty {
+                let (base, code) = pitch.increment(op.tuning, 0);
+                op.step = base;
+                op.env.scale(code, variant);
+            }
             let offset = pitch.modulation(self.pan & 7, pm);
-            let step = if offset == 0 {
+            *step = if offset == 0 {
                 op.step
             } else {
                 pitch.increment(op.tuning, offset).0
             };
-            op.phase = op.phase.wrapping_add(step);
         }
+        self.dirty = false;
+        self.modulation = Some(pm);
     }
 
     fn render(&mut self, wave: &Wave, am: i32) -> i32 {

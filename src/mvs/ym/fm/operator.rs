@@ -6,36 +6,39 @@
 //! (Team FB Neo © 2004–2025, Final Burn © 2001 Dave, MAME and contributors),
 //! including source and redistribution conditions. See docs/reference.md.
 
-/// Quarter-wave log attenuation and one octave of linear amplitudes. Only
-/// initialization uses floating point; sign and octave are applied separately.
+/// Fold the quarter wave and expand the octaves once. The low bit of
+/// each log entry selects the sign in the interleaved amplitude table.
 pub(super) struct Wave {
-    log_sine: [i32; 256],
-    linear: [i32; 256],
+    log_sine: [u16; 1024],
+    linear: Box<[i16; 8192]>,
 }
 
 impl Wave {
     pub(super) fn new() -> Self {
+        let quarter: [u16; 256] = std::array::from_fn(|i| {
+            let angle = (i as f64 + 0.5) * std::f64::consts::TAU / 1024.0;
+            (-256.0 * angle.sin().log2()).round() as u16
+        });
+        let octave: [i16; 256] = std::array::from_fn(|i| {
+            let gain = (-(i as f64 + 1.0) / 256.0).exp2();
+            (2048.0 * gain).round() as i16 * 4
+        });
         Self {
-            log_sine: std::array::from_fn(|i| {
-                let angle = (i as f64 + 0.5) * std::f64::consts::TAU / 1024.0;
-                (-256.0 * angle.sin().log2()).round() as i32
+            log_sine: std::array::from_fn(|pos| {
+                let index = if pos & 256 == 0 { pos } else { !pos } & 255;
+                2 * quarter[index] + (pos >> 9) as u16
             }),
-            linear: std::array::from_fn(|i| {
-                let gain = (-(i as f64 + 1.0) / 256.0).exp2();
-                (2048.0 * gain).round() as i32 * 4
-            }),
+            linear: Box::new(std::array::from_fn(|i| {
+                let magnitude = octave[i >> 1 & 255] >> (i >> 9);
+                if i & 1 == 0 { magnitude } else { -magnitude }
+            })),
         }
     }
 
     pub(super) fn sample(&self, pos: usize, attenuation: i32) -> i32 {
-        let index = if pos & 256 == 0 { pos } else { !pos } & 255;
-        let level = self.log_sine[index] + 4 * attenuation;
-        let magnitude = self.linear[level as usize & 255] >> (level >> 8);
-        if pos & 512 == 0 {
-            magnitude
-        } else {
-            -magnitude
-        }
+        let index = usize::from(self.log_sine[pos & 1023]) + 8 * attenuation as usize;
+        // Both signs are zero from octave 13 onward.
+        i32::from(self.linear[index.min(8191)])
     }
 }
 
@@ -72,21 +75,17 @@ pub(super) fn route(
             _ => 0,
         },
     );
-    *delay = match algorithm {
-        0 | 2 | 3 => b,
-        1 => a + b,
-        5 => a,
-        _ => d,
+    let (next_delay, carriers, modulation) = match algorithm {
+        0 => (b, 0, c),
+        1 => (a + b, 0, c),
+        2 => (b, 0, a + c),
+        3 => (b, 0, d + c),
+        4 => (d, b, c),
+        5 => (a, b + c, a),
+        6 => (d, b + c, 0),
+        _ => (d, a + b + c, 0),
     };
-    let (carriers, modulation) = match algorithm {
-        0 | 1 => (0, c),
-        2 => (0, a + c),
-        3 => (0, d + c),
-        4 => (b, c),
-        5 => (b + c, a),
-        6 => (b + c, 0),
-        _ => (a + b + c, 0),
-    };
+    *delay = next_delay;
     carriers + output(3, modulation >> 1)
 }
 

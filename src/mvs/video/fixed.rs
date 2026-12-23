@@ -8,7 +8,12 @@
 //! Final Burn © 2001 Dave, MAME and contributors).
 
 pub(in crate::mvs) struct Fixed {
-    tiles: Vec<[[u8; 8]; 8]>,
+    tiles: Vec<Tile>,
+}
+
+struct Tile {
+    rows: [[u8; 8]; 8],
+    visible: u8,
 }
 
 impl Fixed {
@@ -24,12 +29,18 @@ impl Fixed {
             .0
             .iter()
             .map(|tile| {
-                std::array::from_fn(|y| {
+                let mut visible = 0;
+                let rows = std::array::from_fn(|y| {
                     std::array::from_fn(|x| {
                         let strip = (x ^ 4) / 2;
-                        (tile[strip * 8 + y] >> (4 * (x % 2))) & 15
+                        let pen = (tile[strip * 8 + y] >> (4 * (x % 2))) & 15;
+                        if pen != 0 {
+                            visible |= 1 << y;
+                        }
+                        pen
                     })
-                })
+                });
+                Tile { rows, visible }
             })
             .collect();
         Self { tiles }
@@ -69,6 +80,7 @@ impl Fixed {
         assert!(matches!(width, 304 | 320));
         assert_eq!(target.len(), width * 224);
         assert_eq!(palette.len(), 4096);
+        let palettes = palette.as_chunks::<16>().0;
         // The map is column-major, 32 cells tall. Drop two rows at each
         // end, plus one column on either side in the narrow display mode.
         let first = (320 - width) / 16;
@@ -91,11 +103,18 @@ impl Fixed {
                     rows[y]
                 };
                 let tile = &self.tiles[(bank << 12) + (cell & 0xfff)];
-                let base = (cell >> 12) * 16;
-                for (line, row) in band.chunks_exact_mut(width).zip(tile) {
-                    for (pixel, &pen) in line[x * 8..].iter_mut().zip(row) {
+                // Blank cells leave the sprite layer untouched. For sparse
+                // glyphs visit only rows that contain a nonzero pen.
+                let mut visible = tile.visible;
+                while visible != 0 {
+                    let row = visible.trailing_zeros() as usize;
+                    visible &= visible - 1;
+                    let start = row * width + x * 8;
+                    let dest = &mut band[start..start + 8];
+                    let colors = &palettes[cell >> 12];
+                    for (pixel, &pen) in dest.iter_mut().zip(&tile.rows[row]) {
                         if pen != 0 {
-                            *pixel = palette[base + usize::from(pen)];
+                            *pixel = colors[usize::from(pen & 15)];
                         }
                     }
                 }
@@ -202,6 +221,28 @@ mod tests {
         expected[7 * 304 + 7] = 255;
         let palette: Vec<_> = (0..4096).collect();
         Fixed::new(raw).draw(&mut frame, 304, &vram, &palette, false);
+        assert_eq!(frame, expected);
+    }
+
+    #[test]
+    fn sparse_rows_preserve_the_underlying_pixels_for_every_visibility_mask() {
+        let mut raw = vec![0; 0x20000];
+        let mut vram = vec![0; 65536];
+        let mut frame = vec![42; 320 * 224];
+        let mut expected = frame.clone();
+        for mask in 0..256 {
+            let x = mask % 40;
+            let y = mask / 40;
+            vram[0x7000 + 32 * x + y + 2] = 0x3000 | mask as u16;
+            for row in 0..8 {
+                if mask & (1 << row) != 0 {
+                    raw[mask * 32 + 8 + row] = 0xf0;
+                    expected[(8 * y + row) * 320 + 8 * x + 7] = 63;
+                }
+            }
+        }
+        let palette: Vec<_> = (0..4096).collect();
+        Fixed::new(raw).draw(&mut frame, 320, &vram, &palette, false);
         assert_eq!(frame, expected);
     }
 

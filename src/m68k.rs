@@ -57,6 +57,11 @@ pub(crate) trait Bus {
         end
     }
 
+    // Only for side-effect-free fetches and operands that cannot change
+    // until the next scheduler boundary. Other buses opt out by default.
+    fn stable_word(&self, _addr: u32) -> Option<u16> {
+        None
+    }
     fn irq(&self) -> u8;
     fn acknowledge(&mut self, level: u8);
 }
@@ -228,6 +233,66 @@ impl M68k {
             self.ticks = end;
         }
         self.ticks = self.ticks.wrapping_add(u64::from(base));
+        if op & 0xf080 == 0x6080 && self.pc < pc && end.saturating_sub(self.ticks) >= 64 {
+            self.fold_poll(bus, pc, op, base, end);
+        }
+    }
+
+    // At a taken short branch, prove the next iteration is a fixed point:
+    // NOP*; TST.B/W or BTST immediate at an absolute address; Bcc.s.
+    // Check the actual mapped words (the first iteration may have executed
+    // stale prefetch), including speculative fetch beyond the branch.
+    fn fold_poll(
+        &mut self,
+        bus: &impl Bus,
+        branch: u32,
+        op: u16,
+        base: u8,
+        end: u64,
+    ) -> Option<()> {
+        if cfg!(feature = "diagnostics")
+            || op >> 8 == 0x61
+            || branch - self.pc > 32
+            || bus.stable_word(branch)? != op
+            || bus.stable_word(branch.checked_add(2)?)? != self.pref_word
+        {
+            return None;
+        }
+        let mut pc = self.pc;
+        let mut cost = u64::from(base);
+        loop {
+            let test = bus.stable_word(pc)?;
+            cost += u64::from(timing::cycles(test)?);
+            match test {
+                0x4e71 if pc < branch => pc += 2,
+                0x4a39 | 0x4a79 | 0x0839 if branch - pc == if test == 0x0839 { 8 } else { 6 } => {
+                    let addr = (u32::from(bus.stable_word(branch - 4)?) << 16
+                        | u32::from(bus.stable_word(branch - 2)?))
+                        & ADDRESS;
+                    let word = bus.stable_word(addr & !1)?;
+                    let byte = word.to_be_bytes()[addr as usize & 1];
+                    let sr = self.sr;
+                    match test {
+                        0x0839 => self.flag(Z, byte & (1 << (bus.stable_word(pc + 2)? & 7)) == 0),
+                        0x4a39 => {
+                            self.logic(Byte, byte.into());
+                        }
+                        _ if addr & 1 == 0 => {
+                            self.logic(Word, word.into());
+                        }
+                        _ => return None,
+                    }
+                    if self.sr != sr {
+                        self.sr = sr;
+                        return None;
+                    }
+                    // Only whole iterations; dispatch the partial tail normally.
+                    self.ticks += (end - self.ticks) / cost * cost;
+                    return Some(());
+                }
+                _ => return None,
+            }
+        }
     }
 
     fn set_sr(&mut self, value: u16) {

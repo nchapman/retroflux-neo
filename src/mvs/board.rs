@@ -349,6 +349,16 @@ impl MainBus {
         }
     }
 
+    fn fetch_other(&mut self, at: u64, addr: u32) -> u16 {
+        if (0x202000..=0x2fffff).contains(&addr)
+            && self.gambling()
+            && let Some(word) = self.program.read_word(addr)
+        {
+            return word;
+        }
+        self.read16(at, addr)
+    }
+
     fn gambling(&self) -> bool {
         self.cabinet.panel == Panel::Gambling && !self.program.empty
     }
@@ -383,6 +393,20 @@ impl MainBus {
 }
 
 impl Bus for MainBus {
+    fn stable_word(&self, addr: u32) -> Option<u16> {
+        if addr & 1 != 0 {
+            return None;
+        }
+        match addr {
+            0x100000..=0x1fffff => {
+                let i = addr as usize & 0xffff;
+                Some(u16::from_le_bytes([self.ram[i], self.ram[i + 1]]))
+            }
+            0..=0x0fffff | 0xc00000..=0xc7ffff => self.program.read_word(addr),
+            _ => None,
+        }
+    }
+
     fn adjusted_end(&self, _: u64) -> u64 {
         self.run_end
     }
@@ -435,6 +459,10 @@ impl Bus for MainBus {
 
     fn read16(&mut self, at: u64, addr: u32) -> u16 {
         let addr = addr & 0xffffff;
+        if (0x100000..=0x1fffff).contains(&addr) && addr & 1 == 0 {
+            let i = addr as usize & 0xffff;
+            return u16::from_le_bytes([self.ram[i], self.ram[i + 1]]);
+        }
         if (0x200000..=0x2fffff).contains(&addr) && self.gambling() {
             return match addr {
                 0x200000..=0x201fff => {
@@ -472,15 +500,22 @@ impl Bus for MainBus {
         self.read8(at, addr)
     }
 
+    #[inline(always)]
     fn fetch16(&mut self, at: u64, addr: u32) -> u16 {
         let addr = addr & 0xffffff;
-        if (0x202000..=0x2fffff).contains(&addr)
-            && self.gambling()
-            && let Some(word) = self.program.read_word(addr)
-        {
-            return word;
+        // Most prefetches are aligned and outside either vector overlay.
+        // Keep the data-port decoder off that path, including on refill.
+        if addr & 1 == 0 {
+            let i = addr as usize;
+            if (super::VECTOR_BYTES..0x100000).contains(&addr) && !self.program.empty {
+                return u16::from_le_bytes([self.program.cart[i], self.program.cart[i + 1]]);
+            }
+            if (0xc00080..0xc80000).contains(&addr) {
+                let j = i - 0xc00000;
+                return u16::from_le_bytes([self.program.bios[j], self.program.bios[j + 1]]);
+            }
         }
-        self.read16(at, addr)
+        self.fetch_other(at, addr)
     }
 
     fn fetch32(&mut self, at: u64, addr: u32) -> u32 {
@@ -577,7 +612,10 @@ impl Bus for MainBus {
 
     fn write16(&mut self, at: u64, addr: u32, value: u16) {
         let addr = addr & 0xffffff;
-        if (0x3c0000..=0x3dffff).contains(&addr) {
+        if (0x100000..=0x1fffff).contains(&addr) && addr & 1 == 0 {
+            let i = addr as usize & 0xffff;
+            self.ram[i..i + 2].copy_from_slice(&value.to_le_bytes());
+        } else if (0x3c0000..=0x3dffff).contains(&addr) {
             self.video_write(at, addr, value);
         } else if (0xd00000..=0xdfffff).contains(&addr) {
             if self.writable {

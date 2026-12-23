@@ -239,3 +239,84 @@ fn am_requires_both_operator_enable_and_channel_sensitivity() {
     fm.write(false, 0x6d, 0);
     assert_eq!(fm.sample(), [12; 2]);
 }
+
+#[test]
+fn dynamic_routing_vibrato_and_restore_match_original_stream() {
+    let mut fm = Fm::new();
+    tone(&mut fm, 2, 0xf7);
+    fm.write(false, 0x22, 15);
+    fm.write(false, 0xa6, 0x3f);
+    fm.write(false, 0xa2, 0xff);
+    for slot in 0..3 {
+        fm.write(false, 0xac + slot, 0x26 + slot);
+        fm.write(false, 0xa8 + slot, 0x55 + slot);
+        fm.write(false, 0x62 + slot * 4, 0x80);
+    }
+    let mut restored = Fm::new();
+    let mut hash = blake3::Hasher::new();
+    for frame in 0..1280 {
+        if frame % 37 == 0 {
+            let mut bytes = [0; 1024];
+            fm.save(&mut Writer::new(&mut bytes)).unwrap();
+            hash.update(&bytes);
+            restored.load(&mut Reader::new(&bytes)).unwrap();
+        }
+        for chip in [&mut fm, &mut restored] {
+            let n = (frame / 17) as u8;
+            match frame % 17 {
+                0 => chip.write(false, 0xb2, n | 0x38),
+                2 => chip.write(false, 0x27, n << 6),
+                5 => chip.write(false, 0xb6, 0xf0 | (n & 7)),
+                8 => chip.write(false, 0x36, n),
+                9 => chip.write(false, 0xa9, !n),
+                12 => chip.write(false, 0x22, if n.is_multiple_of(4) { 0 } else { 15 }),
+                _ => {}
+            }
+        }
+        let sample = fm.sample();
+        assert_eq!(sample, restored.sample(), "frame {frame}");
+        for side in sample {
+            hash.update(&side.to_le_bytes());
+        }
+    }
+    // Captured from the original scalar operator and phase paths.
+    assert_eq!(
+        hash.finalize().to_hex().as_str(),
+        "239f9bd693387abecf08443ec57c2f7f37e3b0ef96a1cc1e10f44bdcfa5939e0"
+    );
+}
+
+#[test]
+fn wave_matches_folded_sine_and_integer_octave_shift() {
+    let wave = Wave::new();
+    let linear: [i32; 256] = std::array::from_fn(|i| {
+        let gain = (-(i as f64 + 1.0) / 256.0).exp2();
+        (2048.0 * gain).round() as i32 * 4
+    });
+    for pos in 0..1024 {
+        let index = if pos & 256 == 0 { pos } else { !pos } & 255;
+        let angle = (index as f64 + 0.5) * std::f64::consts::TAU / 1024.0;
+        let log = (-256.0 * angle.sin().log2()).round() as i32;
+        for attenuation in 0..envelope::QUIET {
+            let level = log + 4 * attenuation;
+            let magnitude = linear[level as usize & 255] >> (level >> 8);
+            let expected = if pos < 512 { magnitude } else { -magnitude };
+            assert_eq!(wave.sample(pos, attenuation), expected);
+        }
+    }
+}
+
+#[test]
+fn restoring_clean_pitch_replaces_cached_steps_at_same_lfo_position() {
+    let mut fm = Fm::new();
+    tone(&mut fm, 1, 0xc0);
+    fm.sample();
+    let mut bytes = [0; 1024];
+    fm.save(&mut Writer::new(&mut bytes)).unwrap();
+    let mut restored = Fm::new();
+    restored.sample();
+    restored.load(&mut Reader::new(&bytes)).unwrap();
+    for _ in 0..16 {
+        assert_eq!(restored.sample(), fm.sample());
+    }
+}

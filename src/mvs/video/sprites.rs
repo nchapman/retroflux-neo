@@ -74,6 +74,7 @@ const X_ORDER: [usize; 16] = [8, 4, 12, 2, 14, 6, 10, 0, 9, 3, 15, 7, 13, 1, 11,
 pub(in crate::mvs) struct Sprites {
     // Sixteen packed rows per tile, low nibble leftmost.
     tiles: Vec<[u64; 16]>,
+    visible: Vec<bool>,
     columns: [[usize; 16]; 16],
     rows: Vec<[u8; 256]>,
 }
@@ -98,11 +99,13 @@ impl Sprites {
         let count = prefix.len() * stride + last[0].len() / 64;
         // Empty sockets within the address mask read as transparent, not mirrors.
         let mut tiles = vec![[0; 16]; count.next_power_of_two()];
+        let mut visible = vec![false; tiles.len()];
         for (pair, [low, high]) in pairs.iter().enumerate() {
             let (low, _) = low.as_chunks::<64>();
             let (high, _) = high.as_chunks::<64>();
             for (index, (a, b)) in low.iter().zip(high).enumerate() {
-                let tile = &mut tiles[pair * stride + index];
+                let index = pair * stride + index;
+                let tile = &mut tiles[index];
                 for (y, row) in tile.iter_mut().enumerate() {
                     // Each chip carries two planes. The right half comes first.
                     for x in 0..16 {
@@ -113,6 +116,7 @@ impl Sprites {
                         *row |= pen << (4 * x);
                     }
                 }
+                visible[index] = *tile != [0; 16];
             }
         }
         let columns = std::array::from_fn(|zoom| {
@@ -134,6 +138,7 @@ impl Sprites {
             .collect();
         Self {
             tiles,
+            visible,
             columns,
             rows,
         }
@@ -152,6 +157,7 @@ impl Sprites {
         assert!(matches!(width, 304 | 320) && target.len() == width * 224);
         assert!(vram.len() >= 65536 && palette.len() >= 4096);
         assert!(lines.start >= 16 && lines.end <= 240);
+        let palettes = palette.as_chunks::<16>().0;
         let strip = &mut state.strip;
         for bank in 0..state.banks {
             strip.advance(vram, bank, width);
@@ -162,11 +168,14 @@ impl Sprites {
             let columns = &self.columns[pixels - 1][..pixels];
             let rows = &self.rows[usize::from(strip.y_zoom)];
             let first = (lines.start + 512 - usize::from(strip.y)) & 511;
-            for (offset, y) in lines.clone().enumerate() {
-                let distance = (first + offset) & 511;
-                let Some(source) = strip.source(distance, first, rows) else {
-                    continue;
-                };
+            let mut y = lines.start;
+            while y < lines.end {
+                let distance = (first + y - lines.start) & 511;
+                let (source, span) = strip.span(distance, first, rows);
+                let count = span.min(lines.end - y);
+                let start = y;
+                y += count;
+                let Some(source) = source else { continue };
                 let address = bank * 64 + 2 * (source / 16);
                 let attr = vram[address + 1];
                 let number = usize::from(vram[address]) | (usize::from(attr & 0xf0) << 12);
@@ -175,28 +184,65 @@ impl Sprites {
                     4 => 3,
                     _ => 7,
                 };
-                let tile = (number & !mask) | (usize::from(animation) & mask);
-                let row = (source & 15) ^ if attr & 2 != 0 { 15 } else { 0 };
-                let data = self.tiles[tile & (self.tiles.len() - 1)][row];
-                if data == 0 {
+                let tile =
+                    ((number & !mask) | (usize::from(animation) & mask)) & (self.tiles.len() - 1);
+                if !self.visible[tile] {
                     continue;
                 }
-                let base = (y - 16) * width;
-                let dest = &mut target[base..base + width];
-                let colors = usize::from(attr >> 8) * 16;
-                for (dx, &x) in columns.iter().enumerate() {
-                    let pen = ((data >> (4 * x)) & 15) as usize;
-                    let dx = if attr & 1 == 0 {
-                        dx
-                    } else {
-                        columns.len() - 1 - dx
-                    };
-                    if pen != 0
-                        && let Some(pixel) = dest.get_mut((strip.x + dx as i32) as usize)
-                    {
-                        *pixel = palette[colors + pen];
+                let tile = &self.tiles[tile];
+                let colors = &palettes[usize::from(attr >> 8)];
+                let flip_y = if attr & 2 != 0 { 15 } else { 0 };
+                for offset in 0..count {
+                    let data = tile[((source + offset) & 15) ^ flip_y];
+                    if data != 0 {
+                        let base = (start + offset - 16) * width;
+                        plot_row(
+                            &mut target[base..base + width],
+                            strip.x,
+                            data,
+                            columns,
+                            attr & 1 != 0,
+                            colors,
+                        );
                     }
                 }
+            }
+        }
+    }
+}
+
+fn plot_row(
+    dest: &mut [u32],
+    left: i32,
+    data: u64,
+    columns: &[usize],
+    flip: bool,
+    colors: &[u32; 16],
+) {
+    // The common unshrunk, unclipped row needs neither column lookups
+    // nor per-pixel clipping. Reverse nibble order once for a flipped row.
+    if columns.len() == 16 && left >= 0 && left as usize + 16 <= dest.len() {
+        let dest = &mut dest[left as usize..left as usize + 16];
+        let data = if flip {
+            let bytes = data.swap_bytes();
+            ((bytes & 0x0f0f_0f0f_0f0f_0f0f) << 4) | ((bytes & 0xf0f0_f0f0_f0f0_f0f0) >> 4)
+        } else {
+            data
+        };
+        for (x, pixel) in dest.iter_mut().enumerate() {
+            let pen = ((data >> (4 * x)) & 15) as usize;
+            if pen != 0 {
+                *pixel = colors[pen];
+            }
+        }
+    } else {
+        for (dx, &x) in columns.iter().enumerate() {
+            let pen = ((data >> (4 * x)) & 15) as usize;
+            let dx = if flip { columns.len() - 1 - dx } else { dx };
+            if pen != 0
+                && let Some(pixel) = dest.get_mut((left + dx as i32) as usize)
+            {
+                *pixel = colors[pen];
             }
         }
     }
@@ -234,14 +280,24 @@ impl Strip {
         }
     }
 
+    // Return a run of consecutive rows from one tile or a gap. At full
+    // height both halves (including repeats) map directly to the ring.
+    // Short strips can skip to wrap without changing the slice entry.
+    fn span(&self, d: usize, first: usize, rows: &[u8; 256]) -> (Option<usize>, usize) {
+        if d >= usize::from(self.size) * 16 {
+            (None, 512 - d)
+        } else if self.y_zoom == 255 {
+            (Some(d), 16 - d % 16)
+        } else {
+            (self.source(d, first, rows), 1)
+        }
+    }
+
     // Two 16-tile halves are anchored at opposite ends of the 512-line ring.
     // Sizes >32 allow one extra copy inward from each end. A copy begun in
     // the first half of the ring finishes even if it crosses the midpoint;
     // a raster slice beginning past the midpoint starts from the other end.
     fn source(&self, d: usize, first: usize, rows: &[u8; 256]) -> Option<usize> {
-        if d >= usize::from(self.size) * 16 {
-            return None;
-        }
         let h = usize::from(self.y_zoom) + 1;
         let repeat = self.size > 32;
         // The speedhack tries the preceding copy once. If the slice enters
@@ -353,6 +409,78 @@ mod tests {
             &target[15 * 304 + 20..15 * 304 + 24],
             &[0x8ff8, 0x8ff4, 0x8ff2, 0x8ff1]
         );
+    }
+
+    #[test]
+    fn sprite_spans_match_individual_samples_across_tiles_and_slice_edges() {
+        let mut chips = vec![vec![0; 4 * 64]; 2];
+        for (plane, chip) in chips.iter_mut().enumerate() {
+            for (i, byte) in chip.iter_mut().enumerate().skip(64) {
+                *byte = (i * 37 + plane * 19) as u8;
+            }
+        }
+        let sprites = Sprites::new(chips);
+        let palette = palette();
+        let mut vram = vec![0; 65536];
+        for tile in 0..32 {
+            vram[2 * tile] = (tile % 4) as u16;
+            vram[2 * tile + 1] = (tile as u16 * 0x800) | (tile / 4 % 4) as u16;
+        }
+        let mut state = State {
+            banks: 1,
+            ..State::default()
+        };
+        for (width, x, y, size, zoom) in [
+            (320, 304, 107, 33, 0xfff),
+            (304, 8, 497, 9, 0xfff),
+            (304, 4, 26, 32, 0xfff),
+            (320, 311, 17, 31, 0xfff),
+            (320, 15, 95, 33, 0xfbf),
+            (304, 6, 32, 32, 0x9ab),
+        ] {
+            bank(&mut vram, 0, x, y, size, zoom);
+            let mut frame = vec![42; width * 224];
+            let mut expected = frame.clone();
+            let strip = &mut Strip::default();
+            strip.advance(&vram, 0, width);
+            let rows = &sprites.rows[strip.y_zoom as usize];
+            let columns = &sprites.columns[strip.x_zoom as usize][..=strip.x_zoom as usize];
+            for lines in [16..29, 29..30, 30..177, 177..240] {
+                sprites.draw(&mut frame, &mut state, lines.clone(), &vram, 0, &palette);
+                let first = (lines.start + 512 - y as usize) & 511;
+                for line in lines {
+                    let d = (line + 512 - y as usize) & 511;
+                    if d >= usize::from(size) * 16 {
+                        continue;
+                    }
+                    let Some(source) = strip.source(d, first, rows) else {
+                        continue;
+                    };
+                    let address = (source / 16) * 2;
+                    let tile = &sprites.tiles[vram[address] as usize];
+                    let attr = vram[address + 1];
+                    let row = if attr & 2 == 0 {
+                        source % 16
+                    } else {
+                        15 - source % 16
+                    };
+                    for dx in 0..columns.len() {
+                        let screen = (strip.x + dx as i32) as usize;
+                        let col = columns[if attr & 1 == 0 {
+                            dx
+                        } else {
+                            columns.len() - dx - 1
+                        }];
+                        let pen = (tile[row] >> (4 * col)) as usize & 15;
+                        if screen < width && pen != 0 {
+                            expected[(line - 16) * width + screen] =
+                                palette[(attr >> 8) as usize * 16 + pen];
+                        }
+                    }
+                }
+            }
+            assert_eq!(frame, expected);
+        }
     }
 
     #[test]

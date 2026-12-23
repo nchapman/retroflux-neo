@@ -16,6 +16,7 @@ struct Ram {
     bytes: Vec<u8>,
     level: u8,
     hold_irq: bool,
+    stable: bool,
     acknowledged: Option<(usize, u8)>,
     irq_on_write: Option<(u32, u8)>,
     events: Vec<(u64, Access)>,
@@ -64,6 +65,10 @@ impl Bus for Ram {
         self.words(a as usize & 0xfff, &[v]);
     }
 
+    fn stable_word(&self, addr: u32) -> Option<u16> {
+        (self.stable && addr < 0x400 && addr & 1 == 0).then(|| self.word(addr as usize))
+    }
+
     fn irq(&self) -> u8 {
         self.level
     }
@@ -87,6 +92,39 @@ fn setup(program: &[u16]) -> (M68k, Ram) {
     let mut cpu = M68k::default();
     cpu.reset(&mut ram);
     (cpu, ram)
+}
+
+#[test]
+fn polling_slices_preserve_partial_iterations_flags_and_prefetch() {
+    for program in [
+        &[0x4a39, 0, 0x301, 0x67f8][..],
+        &[0x4a79, 0, 0x300, 0x67f8],
+        &[0x4e71, 0x0839, 6, 0, 0x301, 0x67f4],
+        &[0x4a39, 0, 0x501, 0x67f8], // volatile: every read must still occur
+        &[0x4a39, 0, 0x301, 0x61f8], // BSR changes the stack
+    ] {
+        for end in 128..=201 {
+            let (mut cpu, mut bus) = setup(program);
+            let (mut slow, mut traced) = setup(program);
+            bus.stable = true;
+            cpu.run_slice(&mut bus, end);
+            slow.run_slice(&mut traced, end);
+            assert_eq!(
+                (cpu.ticks, cpu.pc, cpu.sr, cpu.r),
+                (slow.ticks, slow.pc, slow.sr, slow.r)
+            );
+            assert_eq!(
+                (cpu.pref_addr, cpu.pref_word),
+                (slow.pref_addr, slow.pref_word)
+            );
+            assert_eq!(bus.bytes, traced.bytes);
+            if program.contains(&0x501) || program.contains(&0x61f8) {
+                assert_eq!(bus.events, traced.events);
+            } else if !cfg!(feature = "diagnostics") {
+                assert!(bus.events.len() < traced.events.len());
+            }
+        }
+    }
 }
 
 #[test]
@@ -584,6 +622,10 @@ fn extension_fetches_stop_at_branch_privilege_and_illegal_boundaries() {
         (0x423a, 0x400, 34), // CLR.B cannot write (d16,PC)
         (0x427b, 0x400, 34), // CLR.W cannot write (d8,PC,Xn)
         (0x42fa, 0x400, 34), // reserved size, not CLR.B
+        (0x50fa, 0x400, 34), // not ST (d16,PC); TRAPT requires 68020
+        (0xe0fb, 0x400, 34), // ASR.W (d8,PC,Xn)
+        (0xd13a, 0x400, 34), // ADD.B D0,(d16,PC)
+        (0x08fb, 0x400, 34), // BSET #n,(d8,PC,Xn)
         (0x4e74, 0x400, 34), // RTD requires 68010
         (0x7100, 0x400, 34), // reserved MOVEQ bit
     ] {

@@ -290,6 +290,18 @@ fn accumulator_rotates_preserve_status_while_cb_recomputes_parity() {
 }
 
 #[test]
+fn last_byte_of_a_full_prefix_run_can_still_dispatch_across_wrap() {
+    let mut bus = TestBus::new(&[]);
+    bus.memory.fill(0xdd);
+    bus.memory[0xfffe] = 0xfd;
+    bus.memory[0xffff] = 0x21; // LD IY,nn; operands wrap to the first two DDs.
+    let mut cpu = Z80::default();
+    cpu.step(&mut bus);
+    assert_eq!((cpu.pc, cpu.ix, cpu.iy), (2, 0xffff, 0xdddd));
+    assert_eq!((cpu.r, cpu.ticks), (0, 65535 * 4 + 10));
+}
+
+#[test]
 fn prefix_only_memory_yields_to_machine() {
     let mut bus = TestBus::new(&[]);
     bus.memory.fill(0xdd);

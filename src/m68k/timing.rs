@@ -6,11 +6,25 @@
 const I: u8 = 255;
 
 pub(super) fn cycles(op: u16) -> Option<u8> {
-    let ea = usize::from(op & 63);
+    static TABLE: [u8; 65536] = {
+        let mut table = [I; 65536];
+        let mut i = 0;
+        while i < table.len() {
+            table[i] = base_cycles(i as u16);
+            i += 1;
+        }
+        table
+    };
+    let value = TABLE[usize::from(op)];
+    (value != I).then_some(value)
+}
+
+const fn base_cycles(op: u16) -> u8 {
+    let ea = (op & 63) as usize;
     let column = if ea < 56 { ea >> 3 } else { ea - 49 };
-    let group = GROUP[usize::from(op >> 6)];
-    let base = ROWS[usize::from(group)][column];
-    let value = match op {
+    let group = GROUP[(op >> 6) as usize];
+    let base = ROWS[group as usize][column];
+    match op {
         0x0280..=0x0287 => 14, // ANDI.L Dn
         0x4e70..=0x4e77 => [0, 4, 4, 20, I, 16, 4, 20][ea & 7],
         0xf620..=0xf627 => 0, // unguarded MOVE16 in the shared dispatcher
@@ -25,8 +39,7 @@ pub(super) fn cycles(op: u16) -> Option<u8> {
             }
         }
         _ => base,
-    };
-    (value != I).then_some(value)
+    }
 }
 
 // Indexed by the high ten bits (each line covers 0x400 opcodes).

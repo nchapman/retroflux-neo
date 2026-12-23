@@ -221,16 +221,12 @@ struct Ports {
     ym: Ym,
 }
 
-impl Bus for Ports {
-    fn irq(&self) -> bool {
-        self.ym.irq()
-    }
-
-    fn read(&mut self, _at: u64, addr: u16) -> u8 {
-        let addr = usize::from(addr);
+impl Ports {
+    // Keep the bank decoder out of the fixed M1 fetch path.
+    #[inline(never)]
+    fn read_mapped(&self, addr: usize) -> u8 {
         let index = match addr {
-            0..0x8000 if self.board_rom => return self.sm1[addr],
-            0..0x8000 => addr,
+            0..0x8000 => return self.sm1[addr],
             0x8000..0xc000 => self.banks[3] + (addr & 0x3fff),
             0xc000..0xe000 => self.banks[2] + (addr & 0x1fff),
             0xe000..0xf000 => self.banks[1] + (addr & 0xfff),
@@ -238,6 +234,21 @@ impl Bus for Ports {
             _ => return self.ram[addr & 0x7ff],
         };
         self.rom[index]
+    }
+}
+
+impl Bus for Ports {
+    fn irq(&self) -> bool {
+        self.ym.irq()
+    }
+
+    #[inline(always)]
+    fn read(&mut self, _at: u64, addr: u16) -> u8 {
+        let addr = usize::from(addr);
+        if addr < 0x8000 && !self.board_rom {
+            return self.rom[addr];
+        }
+        self.read_mapped(addr)
     }
 
     fn write(&mut self, _at: u64, addr: u16, value: u8) {
@@ -419,6 +430,25 @@ mod tests {
         sound.finish(6 * FRAME);
         assert_eq!(sound.audio(), expected);
         assert_eq!(sound.bus.input(2 * FRAME, 6), 1);
+    }
+
+    #[test]
+    fn z80_fetches_operands_across_fixed_and_banked_rom_with_either_mapping() {
+        let mut rom = vec![0; M1_SIZE];
+        rom[..3].copy_from_slice(&[0xc3, 0xfe, 0x7f]); // JP 7FFE
+        rom[0x7ffe..0x8000].copy_from_slice(&[0xc3, 0x34]);
+        rom[0xc000] = 0x12;
+        let mut sm1 = rom[..0x8000].to_vec();
+        sm1[0x7fff] = 0x56;
+        let mut sound = Sound::new(rom, vec![]);
+        sound.mount_sm1(sm1);
+        for (board, target) in [(false, 0x1234), (true, 0x1256)] {
+            sound.reset(0, 0);
+            sound.select_board_rom(board);
+            sound.bus.input(0, 0x030b); // Map C000 at 8000.
+            sound.sync(3 * 11);
+            assert_eq!(sound.position(), (20, target));
+        }
     }
 
     #[test]

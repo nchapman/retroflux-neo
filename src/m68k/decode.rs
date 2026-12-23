@@ -207,6 +207,7 @@ impl M68k {
         Ok(())
     }
 
+    #[inline(always)]
     fn move_data(&mut self, bus: &mut impl Bus, op: u16, size: Size, mode: u8, dst: usize) -> Exec {
         let src = self.source(bus, op, size);
         if mode == 1 {
@@ -253,6 +254,7 @@ impl M68k {
         self.pc = self.pc.wrapping_add(2);
     }
 
+    #[inline(always)]
     fn branch(&mut self, bus: &mut impl Bus, cc: u8, disp: u32) -> Exec {
         let word = disp == 0;
         let link = cc == 1; // BSR occupies the false condition's encoding.

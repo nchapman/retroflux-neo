@@ -33,7 +33,7 @@ impl Z80 {
     }
 
     // FBNeo charges dispatch before any operands or port accesses. An
-    // index prefix contributes four more T-states (already paid by step).
+    // index prefix contributes four more T-states (already paid by prefix).
     // Inline the base helpers so the optimizer sees constant register and
     // operation selectors. Keep the less frequent CB and ED maps compact.
     #[inline(always)]
@@ -185,7 +185,7 @@ impl Z80 {
                 self.wz = (vector << 3) as u16;
                 self.call_wz(bus);
             }
-            _ => unreachable!("prefix consumed before base dispatch"),
+            _ => self.prefix(bus, op),
         }
     }
 
