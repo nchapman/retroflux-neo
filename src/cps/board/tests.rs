@@ -15,6 +15,7 @@ fn machine(index: usize) -> Boot {
     Boot::new(ProgramBus {
         set: set.id,
         wiring: set.wiring,
+        pixels: Vec::new(),
         words,
     })
 }
@@ -73,5 +74,5 @@ fn separate_rom_ram_graphics_and_output_lanes() {
     bus.write16(456, 0x800188, 0x5633);
     assert_eq!(bus.command, Some((123, 0x34)));
     assert_eq!(bus.fade, 0x33);
-    assert_eq!(&bus.registers[0x80..0x82], &[0, 0x12]);
+    assert_eq!(&bus.video.registers[0x80..0x82], &[0, 0x12]);
 }

@@ -34,6 +34,7 @@ fn generated(parent: &Set) -> Set {
         little_endian: parent
             .little_endian
             .map(|m| Member::new(m.size, 0x33c0b213)),
+        tiles: &[],
         other: OTHER,
         optional: PLDS,
     }
@@ -70,6 +71,7 @@ fn parent_manifests_have_distinct_members_and_fill_the_rom_window() {
         let mut members: Vec<_> = set.lanes.iter().flatten().copied().collect();
         members.extend(set.little_endian);
         assert_eq!(members.iter().map(|m| m.size).sum::<usize>(), 0x100000);
+        members.extend_from_slice(set.tiles);
         members.extend_from_slice(set.other);
         assert_eq!(members.len(), required);
         members.extend_from_slice(A_BOARD_PLDS);
@@ -159,6 +161,7 @@ fn reset_rejects_odd_and_unmapped_fetches() {
     for (high, low) in [(0, 1), (0x10, 0)] {
         let bus = ProgramBus {
             set: "fixture",
+            pixels: Vec::new(),
             wiring: SETS[0].wiring,
             words: vec![0, 0, high, low],
         };

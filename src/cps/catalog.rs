@@ -4,6 +4,7 @@ use crate::media::Member;
 
 #[derive(Clone, Copy)]
 pub(super) struct Wiring {
+    pub display: super::video::Layout,
     pub id_port: u16,
     pub board_id: u16,
     pub dip_b: u8,
@@ -16,7 +17,8 @@ pub(super) struct Set {
     // Each pair supplies the high and low bytes of successive 68000 words.
     pub lanes: &'static [[Member; 2]],
     pub little_endian: Option<Member>,
-    // Tiles, Z80 code and OKI samples, all required even for this ROM-only bus.
+    pub tiles: &'static [Member],
+    // Z80 code and OKI samples.
     pub other: &'static [Member],
     pub optional: &'static [Member],
 }
@@ -38,6 +40,7 @@ pub(super) const SETS: &[Set] = &[
     Set {
         id: "ffight",
         wiring: Wiring {
+            display: super::video::Layout::S224B,
             id_port: 0x160,
             board_id: 0x0004,
             dip_b: 0x0b,
@@ -45,11 +48,13 @@ pub(super) const SETS: &[Set] = &[
         },
         lanes: &[pair(0xf9a5ce83, 0x65f11215), pair(0xe1033784, 0x995e968a)],
         little_endian: Some(Member::new(0x80000, 0xc747696e)),
-        other: &[
+        tiles: &[
             Member::new(0x80000, 0x9c284108),
             Member::new(0x80000, 0xa7584dfb),
             Member::new(0x80000, 0x0b605e44),
             Member::new(0x80000, 0x52291cd2),
+        ],
+        other: &[
             Member::new(0x10000, 0xb8367eb5),
             Member::new(0x20000, 0x375c66e7),
             Member::new(0x20000, 0x1ef137f9),
@@ -63,6 +68,7 @@ pub(super) const SETS: &[Set] = &[
     Set {
         id: "sf2",
         wiring: Wiring {
+            display: super::video::Layout::Stf29,
             id_port: 0x172,
             board_id: 0x0401,
             dip_b: 0x03,
@@ -75,7 +81,7 @@ pub(super) const SETS: &[Set] = &[
             pair(0xbb4af315, 0xc02a13eb),
         ],
         little_endian: None,
-        other: &[
+        tiles: &[
             Member::new(0x80000, 0x22c9cc8e),
             Member::new(0x80000, 0x57213be8),
             Member::new(0x80000, 0xba529b4f),
@@ -88,6 +94,8 @@ pub(super) const SETS: &[Set] = &[
             Member::new(0x80000, 0x3e66ad9d),
             Member::new(0x80000, 0xc1befaa8),
             Member::new(0x80000, 0x0627c831),
+        ],
+        other: &[
             Member::new(0x10000, 0xa4823a1b),
             Member::new(0x20000, 0x7f162009),
             Member::new(0x20000, 0xbeade53f),

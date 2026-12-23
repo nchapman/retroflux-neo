@@ -1,0 +1,124 @@
+use super::*;
+use crate::cps::catalog::SETS;
+
+fn set(data: &mut [u8], offset: usize, word: u16) {
+    data[offset..offset + 2].copy_from_slice(&word.to_le_bytes());
+}
+
+fn graphics() -> ProgramBus {
+    ProgramBus {
+        set: "fixture",
+        wiring: SETS[0].wiring,
+        pixels: vec![15; 0x400000],
+        words: Vec::new(),
+    }
+}
+
+#[test]
+fn raw_planes_are_msb_first_with_pen_fifteen_transparent() {
+    let pens = unpack([0x81, 0x41, 0x21, 0x11]);
+    assert_eq!(pens, [1, 2, 4, 8, 0, 0, 0, 15]);
+    let mut out = [99; 8];
+    paint(
+        &mut out,
+        &pens,
+        0,
+        32,
+        &std::array::from_fn::<_, 16, _>(|i| i as u32),
+        0xffff,
+    );
+    assert_eq!(out, [99, 0, 0, 0, 8, 4, 2, 1]);
+}
+
+#[test]
+fn bank_select_depends_on_tile_size_and_layer() {
+    assert_eq!(Layout::S224B.map(0, 0x21ff), Some(0x21ff00));
+    assert_eq!(Layout::S224B.map(0, 0x2200), None);
+    assert_eq!(Layout::S224B.map(1, 0x4400), Some(0x220000));
+    assert_eq!(Layout::Stf29.map(0, 0x8fff), Some(0x8fff00));
+    assert_eq!(Layout::Stf29.map(0, 0x9000), None);
+    assert_eq!(Layout::Stf29.map(3, 0x400), Some(0x900000));
+    assert_eq!(Layout::Stf29.map(2, 0x2800), Some(0xa80000));
+}
+
+#[test]
+fn palette_dma_skips_leading_disabled_pages_but_keeps_interior_gaps() {
+    let mut v = Video::default();
+    set(&mut v.ram, 0, 0xff00);
+    set(&mut v.ram, 0x400, 0xf0f0);
+    set(&mut v.ram, 0x800, 0x000f);
+    v.write(Layout::Stf29, 0x71, 0b1010);
+    v.write(Layout::Stf29, 0x0a, 0x90);
+    assert_eq!(v.palette[PAGE], 0);
+    v.write(Layout::Stf29, 0x0b, 0x03);
+    assert_eq!(v.palette[PAGE], 0xff0000);
+    assert_eq!(v.palette[2 * PAGE], 0);
+    assert_eq!(v.palette[3 * PAGE], 0x55);
+    v.ram.fill(0);
+    v.write(Layout::Stf29, 0x0a, 0x93);
+    v.write(Layout::Stf29, 0x0b, 0);
+    assert_eq!(v.palette[PAGE], 0xff0000);
+}
+
+fn object() -> (Video, ProgramBus) {
+    let mut v = Video::default();
+    let mut p = graphics();
+    p.pixels[..256].fill(1);
+    v.palette[1] = 0xff0000;
+    set(&mut v.registers, 0, 0x9100);
+    set(&mut v.ram, 0x10000, 64);
+    set(&mut v.ram, 0x10002, 16);
+    set(&mut v.ram, 0x1000e, 0xff00);
+    (v, p)
+}
+
+#[test]
+fn missing_object_window_blanks_the_list_instead_of_drawing_stale_objects() {
+    let (mut v, p) = object();
+    v.draw(&p);
+    set(&mut v.registers, 0, 0x9300);
+    v.draw(&p);
+    assert_eq!(v.screen[0], 0);
+}
+
+#[test]
+fn delayed_objects_cover_only_low_priority_pens_of_the_layer_below() {
+    let (mut v, mut p) = object();
+    set(&mut v.registers, 0x6e, 0x6c2); // layers 3, 2, 1, objects
+    set(&mut v.registers, 0x66, 1 << 2);
+    set(&mut v.registers, 2, 0x9000);
+    set(&mut v.ram, tile_offset(8, 2, 8), 0x4400);
+    p.pixels[0x220000..0x220002].copy_from_slice(&[2, 3]);
+    v.palette[PAGE + 2] = 0xff;
+    v.palette[PAGE + 3] = 0xff00;
+    v.draw(&p);
+    assert_eq!(&v.screen[..3], &[0xff, 0xff00, 0]);
+    set(&mut v.ram, 0x10006, 0xff00);
+    v.draw(&p);
+    assert_eq!(&v.screen[..3], &[0xff, 0xff0000, 0xff0000]);
+    v.draw(&p);
+    assert_eq!(&v.screen[..3], &[0xff, 0xff00, 0]);
+}
+
+#[test]
+fn middle_scroll_applies_wrapped_row_offsets_before_fetching_a_flipped_tile() {
+    let mut v = Video::default();
+    let mut p = graphics();
+    set(&mut v.registers, 0x6e, 0x2004);
+    set(&mut v.registers, 4, 0x9000);
+    set(&mut v.registers, 8, 0x9100);
+    set(&mut v.registers, 0x20, 1008);
+    set(&mut v.registers, 0x22, 1);
+    set(&mut v.ram, 0x10000, 16);
+    let tile = tile_offset(5, 1, 16);
+    set(&mut v.ram, tile, 0x3000);
+    set(&mut v.ram, tile + 2, 0x60);
+    p.pixels[0x300000..0x300100].fill(1);
+    p.pixels[0x3000ff] = 2;
+    v.palette[2 * PAGE + 1] = 0xff;
+    v.palette[2 * PAGE + 2] = 0xff00;
+    v.draw(&p);
+    assert_eq!(&v.screen[..2], &[0xff00, 0xff]);
+    assert_eq!(v.screen[WIDTH], 0);
+    assert_eq!(v.screen[WIDTH + 16], 0xff);
+}

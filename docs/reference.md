@@ -242,6 +242,14 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   against the current slice, not the one-cycle MVS dispatch budget.
   Port mirrors, cabinet bits and defaults follow `cps_rw.cpp` and the parent
   input/DIP lists. `burner/libretro/retro_memory.cpp` selects `CpsRamFF`.
+- `src/cps/video.rs`: FBNeo's Capcom driver at the revision above, under
+  the same [FBNeo terms](../LICENSE-FBNeo). Followed `CpsLoadTiles` in
+  `cps.cpp`, the S224B and STF29 ranges in `cps_config.cpp`, the palette
+  strobe in `cps_rw.cpp`, `GetPalette` in `cps.h` and `cps_pal.cpp`.
+  Traced layer and object order through `cps_draw.cpp`, `cps_obj.cpp`,
+  `cps_scr.cpp`, `cpsr.cpp`, `cpsrd.cpp`, `cpst.cpp` and `ctv_do.h`.
+  Rust uses raw pen indices (15 transparent) and clipped scanline spans
+  rather than inverted packed pixels and generated drawing functions.
 - `src/media.rs`: ZIP reading via the MIT-licensed Rust `zip` crate.
   No FBNeo archive library, source tree or binary is linked. No upstream
   source modifications for this diagnostic. Review notices anew before

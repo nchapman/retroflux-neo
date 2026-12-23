@@ -85,14 +85,18 @@ verification build, default DIPs, no firmware, fresh save and system
 directories, 100% CPU speed, native refresh, fixed skip 0, 48 kHz sound
 and patched sets disabled. Leave the cabinet untouched for this probe.
 
-| Parent | Steps | Steps RAM changed | Steps with different RAM |
-| --- | ---: | ---: | ---: |
-| Final Fight | 5,120 | 5,018 | 0 |
-| Street Fighter II | 5,120 | 5,037 | 0 |
+| Parent | Steps | Steps RAM changed | RAM differences | Nonuniform images | Video differences |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Final Fight | 5,120 | 5,018 | 0 | 5,080 | 0 |
+| Street Fighter II | 5,120 | 5,037 | 0 | 5,025 | 0 |
 
-This checks every byte of the 64 KiB work RAM, **not** gameplay, graphics,
-sound or adapter support. The private probe used separate processes per
-parent; neither diagnostic counts as a route.
+The private probe compared every byte of work RAM and every presented
+image. Step 1 has no video callback. For steps 2–5,120, normalize
+`screen()` from XRGB8888 to Lab's 384 × 224 RGBA capture with opaque
+alpha. The oracle reports 4:3, 59.63 Hz and 805 stereo pairs per frame
+(48,002.15 Hz). The diagnostic does **not** establish audio, adapter or
+gameplay parity. Each parent ran in a fresh process without a player;
+neither counts as a route.
 
 ### Metal Slug pilot handoff
 
@@ -128,6 +132,6 @@ parent; neither diagnostic counts as a route.
   disk-backed SRAM. Reset matched FBNeo and both Rust adapters through a
   second full replay. Invalid snapshots are rejected. Never compare opaque
   states between emulators. See [timing results](suites/gameplay/README.md#mvs-gameplay-timing).
-- **Next test:** compare CPS-1 display output. Reuse the frozen MVS inputs for
+- **Next test:** compare CPS-1 sound output. Reuse the frozen MVS inputs for
   regression checks. The model did not defeat an enemy and
   advance past the bridge crate; that coverage remains open.

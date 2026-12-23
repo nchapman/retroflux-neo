@@ -1,6 +1,6 @@
 //! CPS-1 non-raster main board. See docs/reference.md for the FBNeo sources.
 
-use super::ProgramBus;
+use super::{ProgramBus, video::Video};
 use crate::m68k::{Bus, M68k};
 
 // CpsInit truncates once per frame rather than accumulating fractional cycles.
@@ -41,8 +41,7 @@ impl Boot {
         let mut bus = MainBus {
             program,
             ram: vec![0; 0x10000],
-            graphics: vec![0; 0x30000],
-            registers: [0; 256],
+            video: Video::default(),
             input: Inputs::default(),
             command: None,
             fade: 0,
@@ -56,6 +55,11 @@ impl Boot {
     /// CpsRamFF in the same low-byte-first order exposed by the oracle.
     pub fn system_ram(&self) -> &[u8] {
         &self.bus.ram
+    }
+
+    /// Current 384 × 224 RGB display in XRGB8888 order.
+    pub fn screen(&self) -> &[u32] {
+        &self.bus.video.screen
     }
 
     /// Assert the level-2 vblank line and run one display period.
@@ -78,6 +82,7 @@ impl Boot {
                 }
             }
         }
+        self.bus.video.draw(&self.bus.program);
         self.start += FRAME;
         Ok(Boundary {
             cycles: self.cpu.ticks,
@@ -90,8 +95,7 @@ impl Boot {
 struct MainBus {
     program: ProgramBus,
     ram: Vec<u8>,
-    graphics: Vec<u8>,
-    registers: [u8; 256],
+    video: Video,
     input: Inputs,
     command: Option<(u64, u8)>,
     fade: u8,
@@ -127,7 +131,7 @@ impl Bus for MainBus {
         let a = addr & 0xffffff;
         match a {
             0x800000..=0x807fff => self.port((a & 0x1ff) as u16),
-            0x900000..=0x92ffff => self.graphics[(a - 0x900000) as usize ^ 1],
+            0x900000..=0x92ffff => self.video.ram[(a - 0x900000) as usize ^ 1],
             0xf1c000..=0xf1c006 => 0xff,
             0xff0000..=0xffffff => self.ram[(a & 0xffff) as usize ^ 1],
             _ => self.program.read_byte(a).unwrap_or(0),
@@ -148,10 +152,13 @@ impl Bus for MainBus {
             0x800000..=0x807fff => match a & 0x1ff {
                 0x181 => self.command = Some((at, value)),
                 0x189 => self.fade = value,
-                0x100..=0x1ff => self.registers[(a & 0xff) as usize ^ 1] = value,
+                0x100..=0x1ff => {
+                    self.video
+                        .write(self.program.wiring.display, (a & 0xff) as usize, value)
+                }
                 _ => {}
             },
-            0x900000..=0x92ffff => self.graphics[(a - 0x900000) as usize ^ 1] = value,
+            0x900000..=0x92ffff => self.video.ram[(a - 0x900000) as usize ^ 1] = value,
             0xff0000..=0xffffff => self.ram[(a & 0xffff) as usize ^ 1] = value,
             _ => {}
         }

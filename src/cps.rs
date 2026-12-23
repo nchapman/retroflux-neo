@@ -1,10 +1,11 @@
-//! CPS-1 main processor diagnostic. No rendering or sound synthesis.
+//! CPS-1 main processor diagnostic. Video but no sound synthesis.
 //!
 //! Behavioral reference: FBNeo 88e7f4a5, Cps1LoadRoms, CpsMemInit and the
 //! 68000 interface's ReadWord and FetchWord. See docs/reference.md for terms.
 
 mod board;
 mod catalog;
+mod video;
 
 pub use board::{Boot, Boundary, Inputs};
 
@@ -29,11 +30,12 @@ pub struct ProgramBus {
     set: &'static str,
     wiring: catalog::Wiring,
     words: Vec<u16>,
+    pixels: Vec<u8>,
 }
 
 impl ProgramBus {
     /// Validate a self-contained `ffight` or `sf2` parent ZIP by size and CRC.
-    /// Only the 68000 program stays resident. Listed PLDs may be omitted.
+    /// Keep the 68000 program and decoded tiles resident. Listed PLDs may be omitted.
     ///
     /// # Errors
     /// Rejects unsupported, incomplete, ambiguous, mixed or corrupt archives.
@@ -54,8 +56,10 @@ impl ProgramBus {
     }
 
     fn assemble(archive: &mut Archive<'_>, set: &Set) -> Result<Self, String> {
-        let mut expected =
-            set.lanes.len() * 2 + usize::from(set.little_endian.is_some()) + set.other.len();
+        let mut expected = set.lanes.len() * 2
+            + usize::from(set.little_endian.is_some())
+            + set.tiles.len()
+            + set.other.len();
         for &member in A_BOARD_PLDS.iter().chain(set.optional) {
             if archive.contains(member) {
                 archive.read(member)?;
@@ -89,6 +93,7 @@ impl ProgramBus {
         Ok(Self {
             set: set.id,
             wiring: set.wiring,
+            pixels: video::decode(archive, set.tiles)?,
             words,
         })
     }
