@@ -55,8 +55,9 @@ unattended boot traces nor repeat runs of one title fill another slot.
    running while [parallel ports](docs/architecture.md#parallel-subsystem-ports)
    connect CPS-2 and CPS-3 to their board buses, loaders and both hosts.
    The [pinned arcade inventory](docs/arcade-inventory.md) counts 9,237
-   game drivers. Ten have Rust catalog entries; the 585 local sets below
-   are a separate sample, not the denominator.
+   game drivers. Rust catalogs 130 standard MVS cartridges and five CPS-1
+   parents; 125 of those MVS entries lack real boot evidence. The 585 local
+   sets below are a separate sample, not the denominator.
 2. **Validate the board map.** The [pair ledger](docs/board-pairs.md)
    retains every original key and proposed pair. Beyond the four mandatory
    pairs, track 44 source-backed proposals and 19 provisional comparisons;

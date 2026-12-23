@@ -4,7 +4,7 @@ use std::io::{Cursor, Read};
 use zip::{ZipArchive, unstable::read::ZipIterable};
 
 // Allow a stored ZIP of the largest standard cartridges in the catalog
-// (over 43 MiB). Extracted data is bounded separately by each socket size.
+// (over 63 MiB). Extracted data is bounded separately by each socket size.
 const MAX_ARCHIVE: usize = 64 * 1024 * 1024;
 const MAX_ENTRIES: usize = 64;
 
@@ -74,6 +74,10 @@ impl<'a> Archive<'a> {
             self.read(member)?;
         }
         Ok(program)
+    }
+
+    pub(crate) fn members(&self) -> &[Member] {
+        &self.members
     }
 
     pub(crate) fn len(&self) -> usize {

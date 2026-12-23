@@ -74,9 +74,31 @@ same shared function may appear in several translation units. These are
 entry points for tracing board variants, not a transitive inventory of CPU,
 sound, video or peripheral implementations. None implies Rust support.
 
+## Standard MVS cartridges
+
+The Rust loader recognizes 96 parents and 34 clones with standard cartridge
+wiring. It matches **every** socket by size and CRC, regardless of filename
+or order. A clone requires its own self-contained ZIP, not a split archive.
+Three pairs share a first program chip, so that chip alone cannot select a
+set. Five MVS cartridges have [replay evidence](../suites/gameplay/diagnostics/frozen.md#rust-candidate-results);
+the other 125 are catalogued, not boot-verified.
+
+Reproduce the checked-in socket metadata without private inputs:
+
+```sh
+python3 -B tools/test_mvs_catalog.py
+python3 -B tools/mvs_catalog.py --source "$FBNEO_REPO" | cmp - src/catalog/sets.rs
+```
+
+The generator joins literal socket roles to the ordered DAT and requires
+the standard two-player controls, MVS DIP table, board callbacks and linear
+or P1 half-exchange wiring. It skips other layouts, including separate
+Delta-T ROMs. The generated Rust table is data only; no upstream checkout
+is needed to build or run the emulator.
+
 ## Catalog input contract
 
-By default the tool reads literal `SETS` in `src/catalog.rs` (MVS program's
+By default the tool reads literal `SETS` in `src/catalog/sets.rs` (MVS program's
 first member) and `src/cps/catalog.rs` (CPS-1 first high lane, size from
 `pair`). These are narrow text adapters, not a Rust evaluator. If syntax
 changes or new boards land, use `--catalog target/catalog.tsv` to **replace

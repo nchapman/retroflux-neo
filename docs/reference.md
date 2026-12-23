@@ -169,8 +169,10 @@ the upstream notices, including Team FB Neo © 2004–2025, Final Burn ©
 2001 Dave and the MAME notices. Preserve the original file bytes.
 This is a local, noncommercial diagnostic, not distribution clearance.
 
-- `src/catalog.rs`: factual sizes and CRCs checked against
-  `d_neogeo.cpp` (the two parent definitions and board indices 0, 37, 38).
+- `src/catalog.rs` and `src/catalog/sets.rs`: board indices 0, 37, 38
+  and factual cartridge socket sizes, roles and CRCs from `d_neogeo.cpp`.
+  [Generation](arcade-inventory.md#standard-mvs-cartridges) cross-checks
+  the DAT and registration flags at the same pin. No ROM bytes included.
 - `src/arcade.rs`: SDK and export startup, Classic pad wiring and opposing
   directions from `retro_input.cpp`, `retro_common.cpp`, `devices/joyprocess.h`
   and `neo_run.cpp`. Timing and startup video behavior from `libretro.cpp`.

@@ -22,7 +22,7 @@ const VECTOR_BYTES: u32 = 0x80;
 /// 68000 registers and first instruction word observed on the reset bus.
 #[derive(Debug, PartialEq, Eq)]
 pub struct ResetFetch {
-    /// Parent set ID from the validated cartridge, not the archive filename.
+    /// Set ID from the validated cartridge, not the archive filename.
     pub set: &'static str,
     /// Initial supervisor stack pointer.
     pub stack: u32,
@@ -89,10 +89,7 @@ impl ProgramBus {
     /// Rejects unsupported, incomplete, ambiguous or corrupt media.
     pub fn load(parent: &[u8], firmware: &[u8]) -> Result<Self, String> {
         let mut game = Archive::open(parent).map_err(|e| format!("parent: {e}"))?;
-        let set = catalog::identify(&game)?;
-        if game.len() != set.program.len() + set.sprites.len() + set.samples.len() + 2 {
-            return Err(format!("{}: unexpected parent member count", set.id));
-        }
+        let set = catalog::identify(game.members())?;
         let sound = game.read(set.sound)?;
         let samples = Self::read_samples(&mut game, set.samples)?;
         let cart = set

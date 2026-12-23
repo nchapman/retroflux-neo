@@ -136,7 +136,7 @@ def rust_entries(text, board):
 
 def catalog_entries(path):
     if path is None:
-        for board, file in [('mvs', 'src/catalog.rs'), ('cps1', 'src/cps/catalog.rs')]:
+        for board, file in [('mvs', 'src/catalog/sets.rs'), ('cps1', 'src/cps/catalog.rs')]:
             yield from rust_entries((ROOT / file).read_text(encoding='utf-8'), board)
         return
     for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
