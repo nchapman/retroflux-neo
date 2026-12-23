@@ -1,5 +1,7 @@
 # CPS-2 and CPS-3 reference boots and device media
 
+> Historical arcade work. For current scope and coverage see [Neo Geo MVS](mvs.md#cartridge-coverage).
+
 The reference runs games. The Rust probes below run generated programs with
 device media. See the [CPS-2](cps2.md) and [CPS-3](cps3.md) comparisons.
 

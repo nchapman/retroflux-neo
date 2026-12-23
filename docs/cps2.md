@@ -1,7 +1,9 @@
 # CPS-2 board and device comparisons
 
+> Historical arcade work. For current scope and coverage see [Neo Geo MVS](mvs.md#cartridge-coverage).
+
 These probes exercise devices and a generated program, not a game boot.
-See the [reference baselines](capcom-baselines.md) and [integration milestone](../ROADMAP.md#1-cps-2).
+See the [reference baselines](capcom-baselines.md).
 
 ## CPS-2 dual-CPU board diagnostic
 

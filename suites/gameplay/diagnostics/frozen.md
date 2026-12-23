@@ -1,4 +1,7 @@
-# Frozen arcade gameplay
+# Historical arcade recording ledger
+
+For current work use the [five MVS suites](../../../docs/lab-diagnostics.md).
+The complete ledger remains here to verify original locks and review history.
 
 **20 distinct games, 76,762 steps.** A fresh offline FBNeo self-replay of
 all 20 locks passed: five games each on MVS, CPS-1, CPS-2 and CPS-3.

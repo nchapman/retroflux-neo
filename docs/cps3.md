@@ -1,7 +1,9 @@
 # CPS-3 processor, board and device comparisons
 
+> Historical arcade work. For current scope and coverage see [Neo Geo MVS](mvs.md#cartridge-coverage).
+
 These probes exercise devices and a generated program, not a game boot.
-See the [reference baselines](capcom-baselines.md) and [integration milestone](../ROADMAP.md#2-cps-3).
+See the [reference baselines](capcom-baselines.md).
 
 ## CPS-3 SH-2 board comparison
 

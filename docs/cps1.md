@@ -1,5 +1,7 @@
 # CPS-1 board and lifecycle evidence
 
+> Historical arcade work. For current scope and coverage see [Neo Geo MVS](mvs.md#cartridge-coverage).
+
 See the [layout inventory](arcade-inventory.md#standard-cps-1-revisions) for
 revisions beyond the original parent probes.
 

@@ -1,9 +1,9 @@
 # MVS recording runbook
 
-**Verification build only; no acceptance suite.** `mise run lab -- suite list` should
-show [20 frozen diagnostics](../../docs/lab-diagnostics.md). A diagnostic or
-preset isn't acceptance. Check first for an existing
-approved lock and exact inputs. If found, skip generation and replay offline.
+**Verification build only; no acceptance suite.** Start with the
+[five MVS diagnostics](../../docs/lab-diagnostics.md). Reuse the approved
+locks and exact inputs offline. The first two pilots below document the
+recording process; do not regenerate them.
 The [SDK and Lab](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/docs/projects.md)
 are pinned to `b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032`.
 

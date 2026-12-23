@@ -1,9 +1,47 @@
-# MVS boot, banking and pilot evidence
+# Neo Geo MVS cartridge and boot evidence
 
-These are separate checks of the reset vector, running machine and frozen routes.
-For current coverage see the [arcade inventory](arcade-inventory.md).
+## Cartridge coverage
 
-## First experiment: Neo Geo MVS
+The pinned arcade DAT joined to the game list has **675 non-BIOS drivers**
+labeled `Neo Geo MVS`. Count each short name once, including clones.
+
+| MVS drivers | Total | Catalogued | Missing |
+| --- | ---: | ---: | ---: |
+| Parents | 245 | 96 | 149 |
+| Clones | 430 | 30 | 400 |
+| Total | 675 | 126 | 549 |
+
+The 130 layouts in the Rust table include four AES-labeled clones. Do not
+count those as MVS drivers or infer AES support. The label is a reproducible
+inventory filter, not an electrical compatibility test. Review ambiguous
+registrations in `d_neogeo.cpp` against their actual hardware before changing
+the scope. The BIOS is a dependency, not a game.
+
+Five catalogued MVS drivers have [frozen gameplay evidence](lab-diagnostics.md).
+The other 121 have no such evidence. Match every socket by size and CRC,
+not just the first program chip. Clones require self-contained ZIPs.
+The generator covers standard two-player wiring and linear or P1 half-exchange
+placement. It excludes layouts such as separate Delta-T ROMs.
+
+To reproduce, set `FBNEO_REPO` to a checkout of the [pinned source](reference.md).
+No game files or firmware are required.
+
+```sh
+python3 -B tools/test_mvs_catalog.py
+python3 -B tools/mvs_catalog.py --source "$FBNEO_REPO" | cmp - src/catalog/sets.rs
+mkdir -p target
+python3 -B tools/arcade_inventory.py --source "$FBNEO_REPO" --json > target/inventory.json
+python3 - <<'PY'
+from collections import Counter
+import json
+with open("target/inventory.json") as report:
+    entries = json.load(report)["entries"]
+print(Counter((row["kind"], row["rust_catalog"]) for row in entries
+              if row["family"] == "Neo Geo MVS" and row["kind"] != "bios"))
+PY
+```
+
+## Power-on contract
 
 Match the pinned software FBNeo core, including its quirks, from cold boot
 through a reviewed event. Follow [port verification](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/docs/port-verification.md).
@@ -69,9 +107,8 @@ the patched build; regular loads sample host UTC at startup.
 
 ## Additional parent layouts
 
-The [frozen diagnostics](../suites/gameplay/diagnostics/frozen.md#rust-candidate-results)
-exercise standard MVS program banking, multi-socket assembly, and the
-extended CPS-1 graphics layouts. MVS saves the active bank in former
+The [five routes](lab-diagnostics.md) exercise standard MVS program banking
+and multi-socket assembly. MVS saves the active bank in former
 zero padding. The first Blazing Star run stopped at step 262 on watchdog
 expiry; replay now continues through step 6,384. The board test covers
 the strict eight-frame threshold and distinguishes host reset from an
@@ -111,6 +148,6 @@ internal restart.
   disk-backed SRAM. Reset matched FBNeo and both Rust adapters through a
   second full replay. Invalid snapshots are rejected. Never compare opaque
   states between emulators. See [timing results](../suites/gameplay/README.md#mvs-gameplay-timing).
-- **Next test:** reuse the frozen MVS and CPS-1 inputs for
+- **Next test:** reuse the five frozen MVS routes for
   regression checks. The model did not defeat an enemy and
   advance past the bridge crate; that coverage remains open.

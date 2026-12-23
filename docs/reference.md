@@ -1,4 +1,8 @@
-# FBNeo reference and rights review
+# Neo Geo MVS reference and rights review
+
+Start with the [MVS source map](#source-map-paths-under-src) and
+[device provenance](#board-diagnostic-provenance). Notices for historical
+boards remain applicable to their code; they do not define project scope.
 
 Read directly from a temporary checkout of
 [libretro/FBNeo at 88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab](https://github.com/libretro/FBNeo/tree/88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab).
@@ -171,7 +175,7 @@ This is a local, noncommercial diagnostic, not distribution clearance.
 
 - `src/catalog.rs` and `src/catalog/sets.rs`: board indices 0, 37, 38
   and factual cartridge socket sizes, roles and CRCs from `d_neogeo.cpp`.
-  [Generation](arcade-inventory.md#standard-mvs-cartridges) cross-checks
+  [Generation](mvs.md#cartridge-coverage) cross-checks
   the DAT and registration flags at the same pin. No ROM bytes included.
 - `src/arcade.rs`: SDK and export startup, Classic pad wiring and opposing
   directions from `retro_input.cpp`, `retro_common.cpp`, `devices/joyprocess.h`
@@ -235,6 +239,9 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   (Couriersud, BSD-3-Clause) and `resnet.cpp`. No upstream tables or
   resistor library imported. Both pilots enable `fbneo-allow-depth-32`
   (`burner/libretro/retro_common.cpp`, `libretro.cpp`).
+
+### Historical Capcom components
+
 - `src/cps.rs`, `src/cps/`: CPS-1 parent and revision listings and lane placement
   from `capcom/d_cps1.cpp` and `cps_config.cpp`; read/fetch aperture from
   `cps_mem.cpp`, `cps_run.cpp`, `burn/load.cpp` and `cpu/m68000_intf.cpp`.

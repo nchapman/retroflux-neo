@@ -1,5 +1,7 @@
 # Arcade first-pair ledger
 
+> Historical arcade work. For current scope and coverage see [Neo Geo MVS](mvs.md#cartridge-coverage).
+
 **Source review, not support.** The inventory matched 585 game set names plus one BIOS (not a game). Its 231 keys comprise 81 multi-set buckets (435 sets) and 150 singletons. These are hardware-flag or driver-file heuristics, not 231 boards. The tables preserve the original proposals even where the review rejects them. Other unselected parents in multi-set buckets remain depth candidates, not automatic members of the chosen profile.
 
 **Decision:** 4 mandatory pairs, 44 further source-backed family proposals, 19 provisional comparisons, 6 parent gaps and 8 split holds. Plus 150 singleton holds. Only the first two categories are recommended starting points. No count here measures boot, recording, acceptance or parity.
@@ -8,7 +10,7 @@
 
 ## How to read the decisions
 
-- **M — mandatory:** retain the original reference pairs for MVS (#25), CPS-1 (#1), CPS-2 (#3) and CPS-3 (#4). Their order is for comparison, not a prerequisite for [subsystem work](../ROADMAP.md).
+- **M — mandatory:** retain the original reference pairs for MVS (#25), CPS-1 (#1), CPS-2 (#3) and CPS-3 (#4). These priorities belonged to the former arcade plan.
 - **F — family:** source confirms a shared implementation path for these parents, not identical physical PCBs or every variant in the bucket.
 - **P — provisional:** two parents worth comparing, but the indicated boundary or title independence needs review before counting a pair.
 - **C — clone gap / S — split:** no qualifying pair proposed. Keep the two original probes visible for investigation only. Parent names in the clone register are not substitutes.

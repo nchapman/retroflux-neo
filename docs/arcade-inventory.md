@@ -1,5 +1,7 @@
 # Arcade driver inventory
 
+> Historical arcade work. For current scope and coverage see [Neo Geo MVS](mvs.md#cartridge-coverage).
+
 The [pinned FBNeo source](reference.md) contains **9,237 non-BIOS arcade
 drivers**: 2,914 parents and 6,323 clones. Count each short name separately,
 including the 82 drivers with upstream status `preliminary`. Another 32 BIOS
@@ -145,7 +147,7 @@ demonstrated driver. None of the added revisions has a reviewed replay.
 
 ## Standard MVS cartridges
 
-The Rust loader recognizes 96 parents and 34 clones with standard cartridge
+The Rust loader recognizes 96 parents and 34 clones (including four labeled AES) with standard cartridge
 wiring. It matches **every** socket by size and CRC, regardless of filename
 or order. A clone requires its own self-contained ZIP, not a split archive.
 Three pairs share a first program chip, so that chip alone cannot select a

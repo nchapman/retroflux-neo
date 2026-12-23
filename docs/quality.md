@@ -4,7 +4,7 @@ The SDK adapter in `src/arcade.rs` owns host callbacks; `libretro/` exports
 it. No content runs generated programs on the MVS machine. The moving bar
 in `src/machine.rs` and `src/fixture.rs` is a separate benchmark. Compare
 it only against bases with the `Fixture` API, not the former synthetic
-`Core` export. It measures no arcade work.
+`Core` export. It measures no MVS emulation.
 
 ## Public checks
 
@@ -25,6 +25,22 @@ window and at the first event that must stop it.
   [the policy](../deny.toml) on lockfile changes. The license check excludes
   unpublished packages, including this workspace and the pinned SDK. Review
   those manually and resolve distribution rights separately.
+
+## Check the export
+
+After `mise run build:export`, exercise the trusted library and generate
+metadata with the pinned Lab (Linux: use `.so`):
+
+```sh
+core=target/release/libretroflux_neo_libretro.dylib
+mise run lab -- conformance --core "$core"
+mise run lab -- core-info --core "$core" --metadata libretro/core-info.toml --output-dir target
+```
+
+These run native code in-process. They don't establish gameplay parity or
+RetroArch compatibility. For actual MVS timing, use the
+[authorized replay setup](lab-diagnostics.md#private-replay) and
+`mise run bench:suite -- --suite mvs-pilot-04 --trials 3`.
 
 ## Comparing throughput
 
