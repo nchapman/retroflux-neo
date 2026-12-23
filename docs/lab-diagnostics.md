@@ -3,6 +3,7 @@
 The Rust export matched all five frozen routes from cold power-on:
 **5 matched, 0 differing, 0 blocked** on video, PCM, AV metadata and
 system RAM. These are diagnostic results, not an acceptance run.
+See the [hardware audit, current lifecycle results and paired benchmarks](mvs-milestone.md).
 
 | Game | Suite and lock manifest | Steps |
 | --- | --- | ---: |

@@ -1,9 +1,10 @@
 # Neo Geo MVS roadmap
 
-**Next: audit the 68000 and Z80 against the pinned MVS execution paths.**
-The machine already runs five [frozen routes](docs/lab-diagnostics.md).
-Use them to catch regressions, not to decide which instructions or device
-modes matter. Apply the [port and verification criteria](PLAN.md) throughout.
+**Current milestone:** [MVS hardware audit and five-route results](docs/mvs-milestone.md).
+Keep these five [frozen routes](docs/lab-diagnostics.md) as regression
+checks. New games and recordings await approval. The checklist below
+applies when extending coverage; it does not replace the broader
+[port and verification criteria](PLAN.md).
 
 ## 1. Processor and interrupt coverage
 
@@ -12,7 +13,7 @@ Start with the [CPU traces](docs/cpu-traces.md) and the bus in
 addressing modes, flags, exception entry and cycle counts to the pinned
 backends. Mark untested paths separately from missing behavior.
 
-First test: issue a sound command across a timer deadline. Compare the
+Boundary test: issue a sound command across a timer deadline. Compare the
 68000 write, Z80 NMI, timer IRQ, reply visibility and both CPUs' cycle carry
 through the next frame. Exercise a pending command across snapshot restore.
 Extend the generated traces for discrepancies and keep the production bus
@@ -42,8 +43,8 @@ checkpoint with active voices, preserving interpolation history and phase.
 
 ## 5. Cabinet, persistence and compatibility
 
-Extend the one-slot verification profile only when the hardware and controls
-are identified. Cover memory cards, backup RAM retention, clock initialization
+Extend the [slot and firmware profiles](docs/mvs-slots.md) only when the
+hardware and controls are identified. Cover memory cards, backup RAM retention, clock initialization
 and cabinet variants. Distinguish a fresh launch with saved bytes from a
 volatile state restore. Repeat lifecycle checks on every new path.
 
