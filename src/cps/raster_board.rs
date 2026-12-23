@@ -3,14 +3,66 @@
 
 use super::{
     CPS2_MAIN_CYCLES as CYCLES,
-    cps2::{Controller, Display, Event, Ports},
+    cps2::{Controller, Display, Event, Graphics, Ports, graphics},
     eeprom::Eeprom,
-    qsound::{self, SoundBoard},
+    qsound::{self, SoundBoard, SoundRoms, roms},
 };
-use crate::m68k::{Bus, M68k};
+use crate::{
+    m68k::{Bus, M68k},
+    media::Archive,
+};
 
 #[cfg(test)]
 mod tests;
+
+/// Immutable graphics and sound devices for a generated diagnostic program.
+/// The layout ID identifies only these regions, not a game revision.
+pub struct Media {
+    graphics: Graphics,
+    sound: SoundRoms,
+}
+
+impl Media {
+    /// Read graphics, Z80 and sample chips from one ZIP. Other members are ignored.
+    ///
+    /// # Errors
+    /// Rejects unknown, incomplete, ambiguous, corrupt or mismatched device regions.
+    pub fn load(parent: &[u8]) -> Result<Self, String> {
+        Self::load_from(parent, graphics::LAYOUTS, roms::AUDIO)
+    }
+
+    fn load_from(
+        parent: &[u8],
+        video: &[graphics::Layout],
+        audio: &[roms::Layout],
+    ) -> Result<Self, String> {
+        let mut archive = Archive::open(parent)?;
+        let sound = SoundRoms::load_from(&mut archive, audio)?;
+        let graphics = Graphics::load_from(&mut archive, video)?;
+        if graphics.id() != sound.id() {
+            return Err("mismatched CPS-2 graphics and sound layouts".into());
+        }
+        Ok(Self { graphics, sound })
+    }
+
+    /// Short name common to both device layouts.
+    pub fn id(&self) -> &'static str {
+        self.graphics.id()
+    }
+
+    /// Attach a generated diagnostic program in native words and a raw EEPROM.
+    /// Each board shares only the immutable media and program.
+    ///
+    /// # Errors
+    /// Returns the same startup errors as [`Board::new`].
+    pub fn power_on<'a>(
+        &'a self,
+        program: &'a [u16],
+        image: [u8; 128],
+    ) -> Result<Board<'a>, &'static str> {
+        Board::with_sound(program, self.graphics.pens(), self.sound.power_on()?, image)
+    }
+}
 
 /// Active-high cabinet lines sampled once per interval, after direction filtering.
 #[derive(Clone, Copy, Default)]
@@ -76,6 +128,15 @@ impl<'a> Board<'a> {
         samples: &'a [u8],
         image: [u8; 128],
     ) -> Result<Self, &'static str> {
+        Self::with_sound(program, pens, SoundBoard::new(z80, samples)?, image)
+    }
+
+    fn with_sound(
+        program: &'a [u16],
+        pens: &'a [u8],
+        sound: SoundBoard<'a>,
+        image: [u8; 128],
+    ) -> Result<Self, &'static str> {
         if !(4..=0x200000).contains(&program.len()) {
             return Err("invalid CPS-2 diagnostic program length");
         }
@@ -98,7 +159,7 @@ impl<'a> Board<'a> {
             irq: 0,
             input: Cabinet::default(),
             eeprom: Eeprom::power_on(image),
-            sound: SoundBoard::new(z80, samples)?,
+            sound,
             start: 0,
         };
         let mut board = Self {

@@ -27,8 +27,18 @@ pub(crate) struct Archive<'a> {
 
 impl<'a> Archive<'a> {
     pub fn open(bytes: &'a [u8]) -> Result<Self, String> {
-        if bytes.len() > MAX_ARCHIVE {
-            return Err("ROM archive exceeds 64 MiB".into());
+        Self::bounded(bytes, MAX_ARCHIVE)
+    }
+
+    // A stored CPS-3 ZIP can contain forty 2 MiB SIMMs plus firmware.
+    #[cfg(any(test, feature = "diagnostics"))]
+    pub(crate) fn cps3(bytes: &'a [u8]) -> Result<Self, String> {
+        Self::bounded(bytes, 81 * 1024 * 1024)
+    }
+
+    fn bounded(bytes: &'a [u8], limit: usize) -> Result<Self, String> {
+        if bytes.len() > limit {
+            return Err(format!("ROM archive exceeds {} MiB", limit >> 20));
         }
         // Check the count before building an index from the central directory.
         let reader = Cursor::new(bytes);

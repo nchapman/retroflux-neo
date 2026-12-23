@@ -218,6 +218,19 @@ pub(in crate::cps3) fn test_bus(program: &[u32]) -> Bus<'_> {
     }
 }
 
+// Device apertures, including the driver's stub graphics flash and CD
+// ports. Keep the diagnostic fail-closed outside these data mappings.
+fn is_device(address: u32) -> bool {
+    matches!(
+        address,
+        0x0400_0000..=0x043f_ffff
+            | 0x0500_0000..=0x0505_ffff
+            | 0x0510_0000..=0x0510_0003
+            | 0x0511_0000..=0x0511_0003
+            | 0x0514_0000..=0x0514_0003
+    )
+}
+
 impl Bus<'_> {
     pub fn level(&self) -> u32 {
         if self.pending & (1 << 12) != 0 {
@@ -233,6 +246,9 @@ impl Bus<'_> {
         if address & 1 != 0 {
             return Err("unaligned SH-2 instruction");
         }
+        if !matches!(address & 0xc7ff_ffff, 0..=0x7ffff | WORK..=LAST) {
+            return Err("SH-2 instruction outside diagnostic memory");
+        }
         let value = self.long(address & !3)?;
         Ok(if address & 2 == 0 {
             (value >> 16) as u16
@@ -246,9 +262,8 @@ impl Bus<'_> {
             return Ok((self.on_chip.read(address)? >> ((3 - (address & 3)) * 8)) as u8);
         }
         let a = address & 0xc7ff_ffff;
-        // Never synthesize a byte read from a device word with side effects.
-        if !matches!(a, 0..=0x7ffff | WORK..=LAST) {
-            return Err("unmapped SH-2 byte read");
+        if is_device(a) {
+            return Ok(self.devices.read_byte(a));
         }
         Ok(self.long(a & !3)?.to_be_bytes()[(a & 3) as usize])
     }
@@ -263,7 +278,7 @@ impl Bus<'_> {
         }
         match a {
             0..=0x7ffff | WORK..=LAST => self.fetch(a),
-            0x0400_0000..=0x041f_ffff | 0x0500_0000..=0x0505_ffff => Ok(self.devices.read_word(a)),
+            _ if is_device(a) => Ok(self.devices.read_word(a)),
             _ => Err("unmapped SH-2 word read"),
         }
     }
@@ -278,6 +293,7 @@ impl Bus<'_> {
         let a = address & 0xc7ff_ffff;
         match a {
             WORK..=LAST => Ok(self.work[((a - WORK) / 4) as usize]),
+            _ if is_device(a) => Ok(self.devices.read_long(a)),
             _ => self
                 .program
                 .get((a / 4) as usize)
@@ -302,7 +318,14 @@ impl Bus<'_> {
             return self.on_chip.write(address, value, u32::MAX);
         }
         let a = address & 0xc7ff_ffff;
-        if a & 3 != 0 || !(WORK..=LAST).contains(&a) {
+        if a & 3 != 0 {
+            return Err("unaligned SH-2 longword");
+        }
+        if is_device(a) || matches!(a, 0x07ff_000c | 0x07ff_0048) {
+            self.devices.write_long(a, value);
+            return Ok(());
+        }
+        if !(WORK..=LAST).contains(&a) {
             return Err("invalid SH-2 longword write");
         }
         self.work[((a - WORK) / 4) as usize] = value;
@@ -317,6 +340,10 @@ impl Bus<'_> {
                 .write(address, u32::from(value) << shift, 0xff << shift);
         }
         let a = address & 0xc7ff_ffff;
+        if is_device(a) {
+            self.devices.write_byte(a, value);
+            return Ok(());
+        }
         if !(WORK..=LAST).contains(&a) {
             return Err("invalid SH-2 byte write");
         }
@@ -345,16 +372,14 @@ impl Bus<'_> {
             }
             0x0510_0000 => self.pending &= !(1 << 12),
             0x0511_0000 => self.pending &= !(1 << 10),
-            0x0400_0000..=0x041f_ffff | 0x0500_0000..=0x0505_ffff => {
-                match self.devices.write_word(a, value)? {
-                    Some(Dma::Irq10) => self.pending |= 1 << 10,
-                    Some(Dma::Yield(delay)) => {
-                        self.transfers += 1;
-                        self.delay = Some(delay);
-                    }
-                    None => (),
+            _ if is_device(a) => match self.devices.write_word(a, value)? {
+                Some(Dma::Irq10) => self.pending |= 1 << 10,
+                Some(Dma::Yield(delay)) => {
+                    self.transfers += 1;
+                    self.delay = Some(delay);
                 }
-            }
+                None => (),
+            },
             _ => return Err("unmapped SH-2 word write"),
         }
         Ok(())

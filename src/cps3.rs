@@ -1,12 +1,13 @@
 //! CPS-3 device and generated-program diagnostics, not a game loader.
 //!
-//! Word addresses are on the SH-2 bus. PCM and video DMA share the
+//! Data addresses are on the SH-2 bus. PCM and video DMA share the
 //! assembled graphics/sample region, but see different byte lanes.
 //! Reference: FBNeo 88e7f4a5, cps3run.cpp and cps3snd.cpp; see docs/reference.md.
 
 mod board;
 mod characters;
 mod io;
+mod media;
 mod palette;
 mod pcm;
 mod sh2;
@@ -14,6 +15,7 @@ mod video;
 
 pub use board::{Board, Output};
 pub use io::Cabinet;
+pub use media::Media;
 pub use video::{Display, Frame};
 
 /// Refresh in hundredths of a hertz, truncated by BurnSetRefreshRate.
@@ -23,6 +25,7 @@ pub const PAIRS: usize = (4_800_000 + FPS_100 / 2) / FPS_100;
 /// SH-2 cycles requested by a palette transfer before IRQ10.
 pub const PALETTE_CYCLES: u32 = 2500;
 
+const FLASH: u32 = 0x0420_0000;
 const COLORS: u32 = 0x0408_0000;
 const DMA_STATUS: u32 = 0x040c_000c;
 const DMA: u32 = 0x040c_00a0;
@@ -87,19 +90,70 @@ impl<'a> Devices<'a> {
         self.config.reset();
     }
 
+    // Only compose narrower or wider accesses from direct memory. Handler
+    // words can have side effects (e.g. selecting an EEPROM word or DMA).
+    fn memory_word(&self, address: u32) -> u16 {
+        match address {
+            COLORS..=0x040b_fffe => self.palette.word(((address - COLORS) / 2) as usize),
+            WINDOW..=0x041f_fffe => self.characters.read((address - WINDOW) as usize),
+            _ => self.video.read(address),
+        }
+    }
+
+    fn write_ram_word(&mut self, address: u32, value: u16) {
+        match address {
+            WINDOW..=0x041f_fffe => self.characters.write((address - WINDOW) as usize, value),
+            _ => self.video.write_ram(address, value),
+        }
+    }
+
+    /// Read one bus byte. Palette RAM is directly mapped for reads only.
+    pub fn read_byte(&self, address: u32) -> u8 {
+        self.memory_word(address & 0xc7ff_fffe).to_be_bytes()[(address & 1) as usize]
+    }
+
+    /// Read a longword. The graphics aperture reports a fixed ID, not a
+    /// linear view of the sample bytes. Its bank affects only driver logs.
+    pub fn read_long(&self, address: u32) -> u32 {
+        let a = address & 0xc7ff_fffc;
+        if a == FLASH {
+            return 0x0404_adad;
+        }
+        (u32::from(self.memory_word(a)) << 16) | u32::from(self.memory_word(a + 2))
+    }
+
     /// Read a mapped word. Unimplemented registers return zero.
     /// Selecting an EEPROM word updates the separate data latch.
     pub fn read_word(&mut self, address: u32) -> u16 {
         let address = address & 0xc7ff_fffe;
         match address {
-            COLORS..=0x040b_fffe => self.palette.word(((address - COLORS) / 2) as usize),
             DMA_STATUS => self.palette.status(),
-            WINDOW..=0x041f_fffe => self.characters.read((address - WINDOW) as usize),
-            SOUND..=0x040e_02fe => self.sound.read(((address - SOUND) / 2) as usize),
+            // Sh2MapHandler rounds the 0x300-byte mapping up to a 64 KiB
+            // page. cps3SndReadWord/WriteWord then mask to ten address bits.
+            SOUND..=0x040e_ffff => self.sound.read(((address & 0x3ff) / 2) as usize),
             0x0500_0000..=0x0500_0ffe => self.cabinet.read(address),
             0x0500_1000..=0x0500_1202 => self.config.read(address),
-            _ => self.video.read(address),
+            _ => self.memory_word(address),
         }
+    }
+
+    /// Write a byte to RAM or the score plane controls.
+    pub fn write_byte(&mut self, address: u32, value: u8) {
+        let a = address & 0xc7ff_ffff;
+        if (0x0505_0020..=0x0505_0025).contains(&a) {
+            self.video.write_byte(a, value);
+        } else {
+            let mut pair = self.memory_word(a & !1).to_be_bytes();
+            pair[(a & 1) as usize] = value;
+            self.write_ram_word(a & !1, u16::from_be_bytes(pair));
+        }
+    }
+
+    /// Write a RAM longword. Handler-backed ports ignore long stores.
+    pub fn write_long(&mut self, address: u32, value: u32) {
+        let a = address & 0xc7ff_fffc;
+        self.write_ram_word(a, (value >> 16) as u16);
+        self.write_ram_word(a + 2, value as u16);
     }
 
     /// Write a mapped word and report any DMA action to the scheduler.
@@ -120,16 +174,18 @@ impl<'a> Devices<'a> {
                     .execute(value, self.data)?
                     .then_some(Dma::Irq10));
             }
-            WINDOW..=0x041f_fffe => self.characters.write((address - WINDOW) as usize, value),
             DMA..=0x040c_00ae => {
                 return self
                     .palette
                     .command(((address - DMA) / 2) as usize, value, self.data)
                     .map(|delay| delay.map(Dma::Yield));
             }
-            SOUND..=0x040e_02fe => self.sound.write(((address - SOUND) / 2) as usize, value),
+            SOUND..=0x040e_ffff => self.sound.write(((address & 0x3ff) / 2) as usize, value),
             0x0500_1080..=0x0500_10fe => self.config.write(address, value),
-            _ => self.video.write(address, value)?,
+            0x040c_0000..=0x040c_00ff | 0x0505_0020..=0x0505_0025 => {
+                self.video.write(address, value)?
+            }
+            _ => self.write_ram_word(address, value),
         }
         Ok(None)
     }

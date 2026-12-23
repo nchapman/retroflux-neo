@@ -161,3 +161,92 @@ fn reject_incomplete_devices_before_executing() {
     main[3] = 1;
     assert!(check(&main, &[0; 256], &[0; 32768]));
 }
+
+#[test]
+fn frozen_device_layouts_match_by_id_and_capacity() {
+    for (id, pens_mib, z80_chips, sample_mib) in [
+        ("avsp", 24, 1, 4),
+        ("sfa3", 64, 2, 8),
+        ("19xx", 32, 1, 4),
+        ("ddsom", 48, 2, 4),
+        ("spf2t", 8, 2, 4),
+    ] {
+        let video = graphics::LAYOUTS.iter().find(|v| v.id == id).unwrap();
+        let audio = roms::AUDIO.iter().find(|a| a.id == id).unwrap();
+        assert_eq!(video.pen_count(), pens_mib << 20);
+        assert_eq!(audio.program.len(), z80_chips);
+        assert!(audio.program.iter().all(|chip| chip.size == 0x20000));
+        assert_eq!(
+            audio.samples.iter().map(|m| m.size).sum::<usize>(),
+            sample_mib << 20
+        );
+    }
+}
+
+#[test]
+fn generated_device_zip_drives_independent_boards() {
+    use crate::media::Member;
+    use std::io::{Cursor, Write};
+    use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
+
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    let mut write = |name: &str, data: &[u8]| {
+        zip.start_file(name, SimpleFileOptions::default()).unwrap();
+        zip.write_all(data).unwrap();
+    };
+    write("unused", b"ignored");
+    write("sample2", &[42; 65536]);
+    write("audio", &qsound::test_program());
+    write("sample1", &[63; 65536]);
+    // The second bank has twice the chip size. Mark the first longword
+    // in each block to check both interleave passes and the bank gap.
+    for i in 0..8 {
+        let mut chip = vec![0; if i < 4 { 0x80000 } else { 0x100000 }];
+        chip[0] = 0x80 >> i;
+        chip[3] = 1 << i;
+        if i >= 4 {
+            chip[0x80000] = 1 << i;
+        }
+        write(&format!("chip{i}"), &chip);
+    }
+    let bytes = zip.finish().unwrap().into_inner();
+    let mut directory = ZipArchive::new(Cursor::new(&bytes)).unwrap();
+    let mut member = |i| {
+        let f = directory.by_index(i).unwrap();
+        Member::new(f.size() as usize, f.crc32())
+    };
+    let mut audio = [roms::Layout {
+        id: "test",
+        program: &[member(2)],
+        samples: [member(3), member(1)],
+    }];
+    let video = [graphics::Layout {
+        id: "test",
+        banks: &[
+            (0x80000, std::array::from_fn(|i| member(i + 4).crc)),
+            (0x100000, std::array::from_fn(|i| member(i + 8).crc)),
+        ],
+    }];
+    let media = Media::load_from(&bytes, &video, &audio).unwrap();
+    assert_eq!(media.id(), "test");
+    let pens = media.graphics.pens();
+    assert_eq!(pens.len(), 0x1000000);
+    assert_eq!(&pens[..2], &[1, 4]);
+    assert_eq!(&pens[10..12], &[1, 4]);
+    assert_eq!(&pens[0x200006..0x200008], &[8, 2]);
+    assert!(pens[0x400000..0x800000].iter().all(|&p| p == 15));
+    assert_eq!(&pens[0x800004..0x800006], &[1, 4]);
+    assert_eq!(&pens[0xc00002..0xc00004], &[4, 1]);
+    let main = program();
+    let mut board = media.power_on(&main, [255; 128]).unwrap();
+    let other = media.power_on(&main, [0; 128]).unwrap();
+    board.advance(Cabinet::default()).unwrap();
+    let output = board.advance(Cabinet::default()).unwrap();
+    assert_eq!(output.screen[0], 0xff0000);
+    assert!(output.stereo.iter().flatten().any(|&v| v != 0));
+    assert_eq!(board.sound().shared()[15], 2);
+    assert_eq!(other.sound().shared()[15], 0);
+    assert_eq!(other.configuration(), &[0; 128]);
+    audio[0].id = "different";
+    assert!(matches!(Media::load_from(&bytes, &video, &audio), Err(e) if e.contains("mismatched")));
+}

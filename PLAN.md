@@ -211,6 +211,24 @@ with just that save directory restored. For each parent, two independent
 chains produced identical saves and identical relaunch traces, but the
 relaunch differed from cold boot. Keep this as a separate persistence test.
 
+### Capcom device media
+
+The diagnostics feature exposes `cps::raster_board::Media` and
+`cps3::Media`. Both take the parent ZIP with `Media::load` and attach it
+to a generated test program with `media.power_on(program, configuration)`.
+Neither selects nor executes a game's main program. The layout ID names
+the device regions only. These are **not** additional playable catalog entries.
+
+Private checks validated each of the ten CPS-2/3 locks and recording
+content IDs, then ran the associated device regions for 64 frames, resetting
+before frame 33. On CPS-2 a 68000 loop incremented work RAM with interrupts
+masked; every board produced 384 × 224 and 805 stereo pairs per step and
+visited six or seven distinct end-of-frame Z80 PCs. On CPS-3 the SH-2
+requested a 256-color DMA from the beginning of the interleaved region and
+started the looping voice from the generated board test, then spun with
+interrupts masked. Every layout completed two transfers and produced nonzero
+PCM in all 64 frames. These are execution checks, not oracle comparisons.
+
 ### CPS-2 dual-CPU board diagnostic
 
 The [raster board](src/cps/raster_board.rs) runs a generated, linear 68000
@@ -360,9 +378,14 @@ uses the existing sound, video, configuration and cabinet devices.
 **Not a game loader or an adapter.** The CPU executes canonical integer,
 divide, multiply/accumulate, transfer, control and exception instructions.
 The [on-chip subsystem](src/cps3/sh2/on_chip.rs) adds the free-running
-and watchdog timers, vectored interrupts and two DMA channels. Byte access
-covers ROM reads, work RAM and implemented internal registers, not board
-peripheral ports. Cache and unrelated internal registers remain unsupported.
+and watchdog timers, vectored interrupts and two DMA channels. The
+[bus tests](src/cps3/board/tests/memory.rs) exercise mixed-width RAM,
+score controls, sound mirrors and width-specific register side effects.
+The 58,176-byte transaction trace matched isolated pinned handlers across
+eight address mirrors and all eight character banks (BLAKE3
+`5f2cdc825b286bcce1d011b82f2c8ea769ef9604377d34009f00a8e4d9b2ec08`).
+Graphics flash returns the reference's fixed ID; CD ports remain stubs.
+Cache and unrelated internal registers remain unsupported.
 The diagnostic deliberately rejects reserved words and undocumented aliases
 even where FBNeo dispatches a NOP or ignores bits. This is not parity on
 arbitrary instruction streams.

@@ -4,13 +4,13 @@
 use super::SoundBoard;
 use crate::media::{Archive, Member};
 
-struct Layout {
-    id: &'static str,
-    program: &'static [Member],
-    samples: [Member; 2],
+pub struct Layout<'a> {
+    pub id: &'static str,
+    pub program: &'a [Member],
+    pub samples: [Member; 2],
 }
 
-const AUDIO: &[Layout] = &[
+pub const AUDIO: &[Layout] = &[
     Layout {
         id: "avsp",
         program: &[Member::new(0x20000, 0x2d3b4220)],
@@ -30,6 +30,36 @@ const AUDIO: &[Layout] = &[
             Member::new(0x400000, 0xf392b13a),
         ],
     },
+    Layout {
+        id: "19xx",
+        program: &[Member::new(0x20000, 0xef55195e)],
+        samples: [
+            Member::new(0x200000, 0xd38beef3),
+            Member::new(0x200000, 0xd47c96e2),
+        ],
+    },
+    Layout {
+        id: "ddsom",
+        program: &[
+            Member::new(0x20000, 0x99d657e5),
+            Member::new(0x20000, 0x117a3824),
+        ],
+        samples: [
+            Member::new(0x200000, 0x98d0c325),
+            Member::new(0x200000, 0x5ea2e7fa),
+        ],
+    },
+    Layout {
+        id: "spf2t",
+        program: &[
+            Member::new(0x20000, 0x600fb2a3),
+            Member::new(0x20000, 0x496076e0),
+        ],
+        samples: [
+            Member::new(0x200000, 0x78442743),
+            Member::new(0x200000, 0x399d2c7b),
+        ],
+    },
 ];
 
 /// Validated Z80 and sample regions for one sound board. This is not an
@@ -41,17 +71,19 @@ pub struct SoundRoms {
 }
 
 impl SoundRoms {
-    /// Read the audio members of an Alien vs. Predator or Street Fighter
-    /// Alpha 3 parent ZIP, identified by size and CRC. Ignore non-audio data.
+    /// Read the audio members of a supported parent ZIP, identified by
+    /// size and CRC. Ignore non-audio data.
     ///
     /// # Errors
     /// Rejects incomplete, ambiguous, mixed or corrupt sound regions.
     pub fn load(parent: &[u8]) -> Result<Self, String> {
-        Self::load_from(parent, AUDIO)
+        Self::load_from(&mut Archive::open(parent)?, AUDIO)
     }
 
-    fn load_from(parent: &[u8], layouts: &[Layout]) -> Result<Self, String> {
-        let mut archive = Archive::open(parent)?;
+    pub(in crate::cps) fn load_from(
+        archive: &mut Archive<'_>,
+        layouts: &[Layout],
+    ) -> Result<Self, String> {
         let mut candidates = layouts.iter().filter(|layout| {
             layout
                 .program
@@ -125,7 +157,10 @@ mod tests {
                 .unwrap();
             zip.write_all(data.as_bytes()).unwrap();
         }
-        SoundRoms::load_from(&zip.finish().unwrap().into_inner(), TEST)
+        SoundRoms::load_from(
+            &mut Archive::open(&zip.finish().unwrap().into_inner())?,
+            TEST,
+        )
     }
 
     #[test]

@@ -1,27 +1,66 @@
-//! Nonlinear four-chip banks in the two CPS-2 parent layouts.
+//! Nonlinear four-chip banks in standard CPS-2 parent layouts.
 //! FBNeo 88e7f4a5 d_cps2.cpp and cps.cpp. See docs/reference.md.
 
 use super::super::unpack;
 use crate::media::{Archive, Member};
 
-struct Layout {
-    id: &'static str,
-    banks: [(usize, [u32; 4]); 2],
+pub struct Layout<'a> {
+    pub id: &'static str,
+    pub banks: &'a [(usize, [u32; 4])],
 }
-const LAYOUTS: &[Layout] = &[
+
+impl Layout<'_> {
+    // CpsGetROMs uses the largest chip as the stride for ascending
+    // sizes (19xx), but packs decreasing banks together (avsp, ddsom).
+    fn stride(&self) -> usize {
+        if self.banks.is_sorted_by_key(|&(size, _)| size) {
+            self.banks.last().map_or(0, |&(size, _)| size * 8)
+        } else {
+            0
+        }
+    }
+
+    pub fn pen_count(&self) -> usize {
+        let stride = self.stride();
+        self.banks
+            .iter()
+            .map(|(size, _)| stride.max(size * 8))
+            .sum()
+    }
+}
+
+pub const LAYOUTS: &[Layout] = &[
     Layout {
         id: "avsp",
-        banks: [
+        banks: &[
             (0x200000, [0x8f8b5ae4, 0xb00280df, 0x94403195, 0xe1981245]),
             (0x100000, [0x39933b1e, 0x85412860, 0x2e2beb06, 0xe4798d1a]),
         ],
     },
     Layout {
         id: "sfa3",
-        banks: [
+        banks: &[
             (0x400000, [0x0f7a60d9, 0x8e933741, 0xd6e98147, 0xf31a728a]),
             (0x400000, [0x5ff98297, 0x52b5bdee, 0x40631ed5, 0x763409b4]),
         ],
+    },
+    Layout {
+        id: "19xx",
+        banks: &[
+            (0x080000, [0x427aeb18, 0x63bdbf54, 0x2dfe18b5, 0xcbef9579]),
+            (0x200000, [0xe916967c, 0x6e75f3db, 0x2213e798, 0xab9d5b96]),
+        ],
+    },
+    Layout {
+        id: "ddsom",
+        banks: &[
+            (0x400000, [0xa46b4e6e, 0xd5fc50fc, 0x837c0867, 0xbb0ec21c]),
+            (0x200000, [0x6d824ce2, 0x79682ae5, 0xacddd149, 0x117fb0c0]),
+        ],
+    },
+    Layout {
+        id: "spf2t",
+        banks: &[(0x100000, [0x2d4881cb, 0x4b0fd1be, 0xe43aac33, 0x7f536ff1])],
     },
 ];
 
@@ -39,8 +78,14 @@ impl Graphics {
     /// # Errors
     /// Rejects incomplete, mixed, duplicate and corrupt graphics sets.
     pub fn load(bytes: &[u8]) -> Result<Self, String> {
-        let mut archive = Archive::open(bytes)?;
-        let mut found = LAYOUTS.iter().filter(|layout| {
+        Self::load_from(&mut Archive::open(bytes)?, LAYOUTS)
+    }
+
+    pub(in crate::cps) fn load_from(
+        archive: &mut Archive<'_>,
+        layouts: &[Layout],
+    ) -> Result<Self, String> {
+        let mut found = layouts.iter().filter(|layout| {
             layout.banks.iter().any(|&(size, crcs)| {
                 crcs.iter()
                     .any(|&crc| archive.contains(Member::new(size, crc)))
@@ -50,8 +95,9 @@ impl Graphics {
         if found.next().is_some() {
             return Err("mixed CPS-2 graphics banks".into());
         }
-        let mut pens = Vec::with_capacity(layout.banks.iter().map(|(size, _)| size * 8).sum());
-        for (size, crcs) in layout.banks {
+        let stride = layout.stride();
+        let mut pens = Vec::with_capacity(layout.pen_count());
+        for &(size, crcs) in layout.banks {
             let [a, b, c, d] = crcs.map(|crc| Member::new(size, crc));
             let chips = [
                 archive.read(a)?,
@@ -64,6 +110,10 @@ impl Graphics {
                     chips.each_ref().map(|chip| &chip[start..start + 0x80000]),
                     &mut pens,
                 );
+            }
+            // A zero-filled packed gap is transparent in raw pen order.
+            if size * 8 < stride {
+                pens.resize(pens.len() + stride - size * 8, 15);
             }
         }
         Ok(Self {

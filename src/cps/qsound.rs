@@ -5,7 +5,7 @@
 
 mod board;
 mod calibration;
-mod roms;
+pub(super) mod roms;
 mod spatial;
 mod voices;
 

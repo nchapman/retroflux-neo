@@ -1,5 +1,6 @@
 use super::*;
 
+mod memory;
 mod on_chip;
 
 struct Program {

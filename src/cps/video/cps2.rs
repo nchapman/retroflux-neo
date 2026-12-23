@@ -2,7 +2,7 @@
 //! pinned Capcom video paths. This device does not schedule the CPU.
 
 mod controller;
-mod graphics;
+pub(in crate::cps) mod graphics;
 pub use controller::{Controller, Event, Ports};
 #[cfg(test)]
 mod tests;

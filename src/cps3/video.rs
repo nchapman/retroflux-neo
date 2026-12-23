@@ -107,26 +107,49 @@ impl Video {
         half(word, address)
     }
 
-    pub fn write(&mut self, address: u32, value: u16) -> Result<(), &'static str> {
+    pub fn write_byte(&mut self, address: u32, value: u8) {
+        match address {
+            0x0505_0020..=0x0505_0023 => {
+                let mut bytes = self.score_bank.to_be_bytes();
+                bytes[(address & 3) as usize] = value;
+                self.score_bank = u32::from_be_bytes(bytes);
+            }
+            0x0505_0024..=0x0505_0025 => {
+                let mut bytes = self.score_page.to_be_bytes();
+                bytes[(address & 1) as usize] = value;
+                self.score_page = u16::from_be_bytes(bytes);
+            }
+            _ => (),
+        }
+    }
+
+    pub fn write_ram(&mut self, address: u32, value: u16) {
         match address {
             0x0400_0000..=0x0407_ffff => put(
                 &mut self.ram[(address as usize & 0x7ffff) / 4],
                 address,
                 value,
             ),
-            0x040c_0000..=0x040c_007f => put(
-                &mut self.registers[(address as usize & 255) / 4],
+            0x0504_0000..=0x0504_ffff => put(
+                &mut self.score[(address as usize & 0xffff) / 4],
                 address,
                 value,
             ),
+            _ => (),
+        }
+    }
+
+    pub fn write(&mut self, address: u32, value: u16) -> Result<(), &'static str> {
+        match address {
+            0x040c_0080 | 0x040c_0084 | 0x040c_0088 => (),
             0x040c_0082 => {
                 let previous = std::mem::replace(&mut self.strobe, value);
                 if previous & 9 == 9 && value & 9 == 8 {
                     self.latch()?;
                 }
             }
-            0x0504_0000..=0x0504_ffff => put(
-                &mut self.score[(address as usize & 0xffff) / 4],
+            0x040c_0000..=0x040c_00ff => put(
+                &mut self.registers[(address as usize & 255) / 4],
                 address,
                 value,
             ),

@@ -56,7 +56,13 @@ fn byte_lanes_respect_bus_aliases_and_stop_at_map_boundaries() {
     }
     assert_eq!(bus.long(0x0207_fffc), Ok(0x0123_4567));
     assert!(bus.store_byte(3, 8).is_err());
-    for address in [4, 0x0208_0000, 0x040c_000c, 0x0500_0001, 0x0510_0000] {
+    // The board's fallback byte handlers are mapped but never access the
+    // corresponding DMA status, cabinet word or interrupt acknowledge.
+    for address in [0x040c_000c, 0x0500_0001, 0x0510_0000] {
+        assert_eq!(bus.byte(address), Ok(0));
+        assert_eq!(bus.store_byte(address, 1), Ok(()));
+    }
+    for address in [4, 0x0208_0000, 0x0440_0000, 0x0506_0000, 0x0510_0004] {
         assert!(bus.byte(address).is_err());
         assert!(bus.store_byte(address, 1).is_err());
     }

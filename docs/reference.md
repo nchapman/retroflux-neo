@@ -262,7 +262,9 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   Rust uses raw pen indices (15 transparent) and clipped scanline spans
   rather than inverted packed pixels and generated drawing functions.
 - `src/cps/video/cps2.rs` and `src/cps/video/cps2/`: same FBNeo license,
-  authors and revision as above. Graphics identities from `d_cps2.cpp`,
+  authors and revision as above. The [device media](../PLAN.md#capcom-device-media)
+  loader joins the five reviewed graphics and sound layouts using
+  `CpsGetROMs` and device identities from `d_cps2.cpp`. Graphics use
   nonlinear bank placement from `Cps2LoadTiles` and `Cps2LoadOne` in
   `cps.cpp`. Traced `CPS_B_21_DEF` in `cps_config.cpp`, the register
   snapshots in `cps_run.cpp`, `Cps2Layers` in `cps_draw.cpp` and
@@ -358,6 +360,11 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   notice and marks the port; see the [generated trace](../PLAN.md#cps-3-sh-2-board-comparison).
   No upstream instruction source or generated dispatch tables imported.
   This is a Neo-local diagnostic, not a general processor in the SDK.
+- `src/cps3/media.rs`: graphics and sound SIMM sizes and CRCs checked
+  against `cps3/d_cps3.cpp` and the arcade DAT for the five reviewed layouts.
+  Followed the paired `RomUser` loads in `cps3run.cpp` at the same revision
+  and under the same terms. Device-only ZIP limit: 81 MiB (forty 2 MiB
+  SIMMs plus firmware and directory). No change to the host's 64 MiB limit.
 - `src/cps3/board.rs`: [FBNeo terms](../LICENSE-FBNeo), same pin.
   See `CPU_RUN_SYNCINT` in `burn.h`, `cps3Frame`, `cps3WriteWord`
   and SH-2 mapping in `cps3/cps3run.cpp` for frame deadlines, interrupts,
