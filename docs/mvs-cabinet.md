@@ -29,6 +29,14 @@ The generic input descriptors advertise the default two pads. Host device
 availability and binding support vary. The generated tests drive the bus
 and the SDK; they are not gameplay verification for these panels.
 
+## Cabinet output latch
+
+`WriteIO1` stores the complement of each byte written to `380041`.
+`NeoScan` preserves it and `neogeoReset` leaves it alone. It occupies
+one byte of trailing snapshot padding (zero for older states). The pin
+comments out the display transfers and feedback at `380031`, so this
+does not advertise a host-visible marquee or numeric display.
+
 ## Gambling cartridge wiring
 
 This panel changes the **save size and cartridge map**. Keep its saves

@@ -85,6 +85,32 @@ fn extra_sram_long_spills_into_card_allocation_even_without_a_mounted_card() {
 }
 
 #[test]
+fn led_latch_is_inverted_scanned_and_not_cleared_by_reset_or_display_strobe() {
+    fn snapshot(board: &Boot) -> Vec<u8> {
+        let mut bytes = vec![0; 240 * 1024];
+        board.save(&mut Writer::new(&mut bytes)).unwrap();
+        bytes
+    }
+    let mut board = machine(Panel::Standard);
+    let cold = snapshot(&board);
+    board.bus.write8(0, 0x380041, 0x35);
+    let latched = snapshot(&board);
+    let changes: Vec<_> = cold.iter().zip(&latched).filter(|(a, b)| a != b).collect();
+    assert_eq!(changes, [(&0, &0xca)]);
+    board.bus.write8(0, 0x380041, 0xff);
+    assert!(snapshot(&board) == cold);
+    board
+        .restore(Reader::new(&latched), latched.len(), false)
+        .unwrap();
+    board.bus.write8(0, 0x380031, 0);
+    assert!(snapshot(&board) == latched);
+    board.reset();
+    let reset = snapshot(&board);
+    board.bus.write8(0, 0x380041, 0x35);
+    assert!(snapshot(&board) == reset);
+}
+
+#[test]
 fn lockout_strobes_switch_the_entire_second_cabinet() {
     let mut board = machine(Panel::FourPlayer);
     board.mount_card(Card::Wide);

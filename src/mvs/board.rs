@@ -77,6 +77,7 @@ impl Boot {
         if self.panel() == Panel::Gambling && self.bus.card == Card::Absent {
             w.write(&self.bus.unmounted_head)?;
         }
+        w.write(&self.bus.led_latch)?;
         Ok(())
     }
 
@@ -125,6 +126,7 @@ impl Boot {
         } else {
             0
         };
+        let led_latch = r.read()?;
         if !self
             .bus
             .cartridge(resident)
@@ -145,6 +147,7 @@ impl Boot {
         self.cpu = cpu;
         self.bus.cabinet = cabinet;
         self.bus.unmounted_head = unmounted_head;
+        self.bus.led_latch = led_latch;
         self.bus.writable = writable;
         self.bus.watchdog = watchdog;
         self.bus.reply_reads = reply_reads;
@@ -329,6 +332,7 @@ struct MainBus {
     writable: bool,
     input: Inputs,
     cabinet: Cabinet,
+    led_latch: u8,
     video: Video,
     calendar: Calendar,
     sound: output::SoundLane,
@@ -362,6 +366,7 @@ impl MainBus {
             writable: false,
             input: Inputs::default(),
             cabinet: Cabinet::default(),
+            led_latch: 0,
             video: Video::new(width),
             calendar: Calendar::verification(),
             command: None,
@@ -624,6 +629,9 @@ impl Bus for MainBus {
             0x380000..=0x38ffff if addr & 0xff == 0x21 => {
                 self.select_slot(at, value);
             }
+            // WriteIO1 latches the inverted byte. The pin disables the
+            // separate display strobe and does not clear the latch on reset.
+            0x380000..=0x38ffff if addr & 0xff == 0x41 => self.led_latch = !value,
             0x380000..=0x38ffff if addr & 0x7f == 0x51 => self.calendar.write(at, value),
             0x380000..=0x38ffff => self.cabinet.write(addr as u8, value),
             0x3a0000..=0x3affff => self.strobe(addr, value),
