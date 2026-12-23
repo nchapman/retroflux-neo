@@ -32,6 +32,25 @@ fn every_counter_mirror_decodes_to_the_same_three_registers() {
 }
 
 #[test]
+fn only_the_six_counter_bytes_respond_and_each_mirror_can_reload() {
+    let mut ports = Ports::default();
+    for address in 0x800000..0x808000 {
+        let responds = (0x14e..=0x153).contains(&(address % 512));
+        assert_eq!(ports.read(address, 0).is_some(), responds, "{address:x}");
+    }
+    for mirror in 0..64 {
+        let base = 0x800000 + mirror * 512;
+        for (reg, seed) in [(0x150, 0x100), (0x152, 0x80)] {
+            let value = seed + mirror as u16;
+            write(&mut ports, base + reg, 0x8000 | value);
+            let high = ports.read(0x800000 + reg, 0).unwrap();
+            let low = ports.read(0x807e01 + reg, 0).unwrap();
+            assert_eq!(u16::from_be_bytes([high, low]), value);
+        }
+    }
+}
+
+#[test]
 fn counter_reads_and_register_splits_match_pinned_raster_frame() {
     // CpsRunRasterFrame(2) with no instruction overshoot.
     let mut ctl = Controller::default();

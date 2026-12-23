@@ -22,6 +22,32 @@ pub enum Event {
     Interrupt(u8),
 }
 
+enum Counter {
+    Horizontal,
+    FirstLine,
+    SecondLine,
+}
+
+impl Counter {
+    // Each 512-byte mirror contains the same three word registers.
+    fn decode(address: u32) -> Option<Self> {
+        match address & 0x1ff {
+            0x14e | 0x14f => Some(Self::Horizontal),
+            0x150 | 0x151 => Some(Self::FirstLine),
+            0x152 | 0x153 => Some(Self::SecondLine),
+            _ => None,
+        }
+    }
+
+    fn line(self) -> Option<usize> {
+        match self {
+            Self::Horizontal => None,
+            Self::FirstLine => Some(0),
+            Self::SecondLine => Some(1),
+        }
+    }
+}
+
 struct Beam {
     reload: [u16; 2],
     count: [u16; 2],
@@ -54,21 +80,20 @@ impl Beam {
         self.count.contains(&0)
     }
 
-    fn write(&mut self, offset: usize, value: u16) {
-        if offset == 0x4e {
-            self.delay = (value >> 1) as u8;
-        } else {
-            let i = (offset - 0x50) / 2;
+    fn write(&mut self, counter: Counter, value: u16) {
+        if let Some(i) = counter.line() {
             self.reload[i] = value & 511;
             if value & 0x8000 != 0 {
                 self.count[i] = self.reload[i];
             }
+        } else {
+            self.delay = (value >> 1) as u8;
         }
     }
 
-    fn read(&self, offset: usize, now: u32, low_bit: u8) -> u16 {
-        if offset != 0x4e {
-            return self.count[(offset - 0x50) / 2];
+    fn read(&self, counter: Counter, now: u32, low_bit: u8) -> u16 {
+        if let Some(i) = counter.line() {
+            return self.count[i];
         }
         let elapsed = now.saturating_sub(self.origin).min(LINE_CYCLES);
         let ticks = (elapsed * 256 / LINE_CYCLES).min(255) as u8;
@@ -112,11 +137,12 @@ impl Ports {
         match address {
             0x900000..=0x92ffff => Some(self.ram[(i - 0x900000) ^ 1]),
             0x708000..=0x70ffff => Some(self.objects[self.bank][(i & 0x1fff) ^ 1]),
-            0x800000..=0x807fff if (0x14e..=0x153).contains(&(i & 511)) => {
+            0x800000..=0x807fff => {
+                let counter = Counter::decode(address)?;
                 if i & 1 != 0 {
                     return Some(self.low);
                 }
-                let value = self.beam.read(i & 0xfe, now, self.registers[0x4e]);
+                let value = self.beam.read(counter, now, self.registers[0x4e]);
                 self.low = value as u8;
                 Some((value >> 8) as u8)
             }
@@ -137,12 +163,12 @@ impl Ports {
                 0x100..=0x1ff => {
                     let reg = i & 255;
                     self.registers[reg ^ 1] = data;
-                    match reg {
-                        0x0b => self.palette.transfer(&self.ram, &self.registers),
-                        0x4f | 0x51 | 0x53 => {
-                            self.beam.write(reg - 1, word(&self.registers, reg - 1))
-                        }
-                        _ => (),
+                    if reg == 0x0b {
+                        self.palette.transfer(&self.ram, &self.registers);
+                    } else if reg & 1 != 0
+                        && let Some(counter) = Counter::decode(address)
+                    {
+                        self.beam.write(counter, word(&self.registers, reg - 1));
                     }
                 }
                 _ => return false,
