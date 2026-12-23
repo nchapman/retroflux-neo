@@ -53,9 +53,9 @@ Update the declarations as your core changes. These commands execute native
 code in-process and do not qualify a release or prove RetroArch support.
 
 Read [PLAN.md](PLAN.md) and [ROADMAP.md](ROADMAP.md) before implementing devices.
-The `mvs` mode requires the approved model player. Once suites are configured, `mise run doctor:public` checks public plans and
-pins without local files. CI skips this step while there are no suites; the
-task itself fails on an empty project. Neither CI nor `check` proves parity.
+The `mvs` mode requires the approved model player. Run
+`mise run doctor:public` to check the [20 frozen diagnostics](docs/lab-diagnostics.md)
+and their pins without local files. Neither CI nor `check` proves parity.
 
 For acceptance, copy `retroflux.local.example.toml` to `retroflux.local.toml`
 and review every path before authorizing it. After `build:export`, run

@@ -1,4 +1,4 @@
-//! Retroflux arcade core. MVS and standard CPS-1 parents.
+//! Retroflux arcade core. MVS, standard CPS-1 and Namco maze boards.
 #![forbid(unsafe_code)]
 
 // Declare each scalar register list once, in wire order. Compound devices
@@ -27,6 +27,7 @@ mod m68k;
 mod machine;
 mod media;
 pub mod mvs;
+pub mod pac;
 #[cfg(feature = "profile")]
 pub mod profile;
 mod yamaha;

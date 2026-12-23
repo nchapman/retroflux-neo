@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "reference_options": [
+    "fbneo-cpu-speed-adjust=100%",
+    "fbneo-force-60hz=disabled",
+    "fbneo-fixed-frameskip=0",
+    "fbneo-samplerate=48000",
+    "fbneo-allow-patched-romsets=disabled"
+  ],
+  "required_tags": [],
+  "cases": [
+    {
+      "id": "sfa3-gameplay",
+      "recording": "recordings/sfa3-gameplay.rfr",
+      "content": "roms/sfa3.zip",
+      "goal": "You are Ryu on the left fighting Dan. Close the gap and damage Dan by punching with right+L or kicking with R. Move toward him between hits.",
+      "choices": [
+        "right+l",
+        "right",
+        "r",
+        "b",
+        "left+l",
+        "down+r"
+      ],
+      "decisions": 128,
+      "hold": 35,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 3500,
+          "label": "Round 1 Fight: Ryu versus Dan"
+        },
+        {
+          "frame": 3745,
+          "label": "Dan kicks Ryu with a three-hit indicator"
+        },
+        {
+          "frame": 4095,
+          "label": "Ryu tumbles to the ground in front of the swings"
+        }
+      ]
+    }
+  ]
+}

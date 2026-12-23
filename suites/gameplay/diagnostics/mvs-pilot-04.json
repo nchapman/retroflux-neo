@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "reference_options": [
+    "fbneo-neogeo-mode=MVS_EUR",
+    "fbneo-memcard-mode=disabled",
+    "fbneo-cpu-speed-adjust=100%",
+    "fbneo-force-60hz=disabled",
+    "fbneo-fixed-frameskip=0",
+    "fbneo-samplerate=48000",
+    "fbneo-allow-patched-romsets=disabled"
+  ],
+  "firmware": {
+    "neogeo.zip": {
+      "size": 1950045,
+      "blake3": "c55f62372396577b15f987f30a28b101dd94c07e6c48fd582513087022516c41"
+    }
+  },
+  "required_tags": [],
+  "cases": [
+    {
+      "id": "mslug-mission1",
+      "recording": "recordings/mslug-mission1.rfr",
+      "content": "roms/mslug.zip",
+      "goal": "Play Metal Slug Mission 1 as P1. Select inserts a coin. At PUSH P1 START choose Start. HOW TO PLAY means you already started: try B or A to skip the tutorial, not Select. Use right+b to advance and fire as soon as possible. During Mission 1 keep moving right, defeat an enemy and scroll past it. B fires, A jumps; release B between bursts. Avoid idle when you can advance. Do not insert more coins during the tutorial or gameplay.",
+      "choices": [
+        "idle",
+        "select",
+        "start",
+        "right",
+        "b",
+        "right+b",
+        "a",
+        "right+a"
+      ],
+      "decisions": 128,
+      "hold": 40,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 2321,
+          "label": "P1 Start consumes the credit"
+        },
+        {
+          "frame": 2600,
+          "label": "Mission 1 Start banner"
+        },
+        {
+          "frame": 3010,
+          "label": "P1 has advanced to the bridge crate beside soldiers"
+        },
+        {
+          "frame": 3050,
+          "label": "A soldier strikes P1 at the crate"
+        },
+        {
+          "frame": 3230,
+          "label": "P1 returns with one fewer life"
+        }
+      ]
+    }
+  ]
+}

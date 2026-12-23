@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "reference_options": [
+    "fbneo-neogeo-mode=MVS_EUR",
+    "fbneo-memcard-mode=disabled",
+    "fbneo-cpu-speed-adjust=100%",
+    "fbneo-force-60hz=disabled",
+    "fbneo-fixed-frameskip=0",
+    "fbneo-samplerate=48000",
+    "fbneo-allow-patched-romsets=disabled"
+  ],
+  "firmware": {
+    "neogeo.zip": {
+      "size": 1950045,
+      "blake3": "c55f62372396577b15f987f30a28b101dd94c07e6c48fd582513087022516c41"
+    }
+  },
+  "required_tags": [],
+  "cases": [
+    {
+      "id": "blazstar-gameplay",
+      "recording": "recordings/blazstar-gameplay.rfr",
+      "content": "roms/blazstar.zip",
+      "goal": "Stage 1 is underway. Fly your ship and shoot with B. Release and fire again for a charge shot. Dodge enemies up or down while shooting.",
+      "choices": [
+        "b",
+        "up+b",
+        "down+b",
+        "right",
+        "a",
+        "left"
+      ],
+      "decisions": 114,
+      "hold": 56,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 4312,
+          "label": "Stage 1 The Desert title"
+        },
+        {
+          "frame": 5656,
+          "label": "P1 faces the incoming red formation with the shot gauge charged"
+        },
+        {
+          "frame": 5936,
+          "label": "P1 ship explodes amid the yellow formation"
+        },
+        {
+          "frame": 6008,
+          "label": "Get Ready appears for the next ship; score still zero"
+        }
+      ]
+    }
+  ]
+}

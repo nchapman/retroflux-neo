@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "reference_options": [
+    "fbneo-cpu-speed-adjust=100%",
+    "fbneo-force-60hz=disabled",
+    "fbneo-fixed-frameskip=0",
+    "fbneo-samplerate=48000",
+    "fbneo-allow-patched-romsets=disabled"
+  ],
+  "required_tags": [],
+  "cases": [
+    {
+      "id": "avsp-gameplay",
+      "recording": "recordings/avsp-gameplay.rfr",
+      "content": "roms/avsp.zip",
+      "goal": "Select pays for P1. When the intro or demo plays, try inserting a coin then Start. Do NOT repeat Start or Select on consecutive turns: this holds the button down instead of pressing it. Use B to release them and confirm a character. In Alien vs Predator, walk right to engage enemies, shoot with B and melee with A.",
+      "choices": [
+        "b",
+        "select",
+        "start",
+        "right+a",
+        "right",
+        "right+b"
+      ],
+      "decisions": 105,
+      "hold": 32,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 1216,
+          "label": "Major Schaefer begins Round 1 at the coffee shop"
+        },
+        {
+          "frame": 2496,
+          "label": "Schaefer is down beside the barrels with 1400 points"
+        },
+        {
+          "frame": 2816,
+          "label": "Continue prompt with 20 seconds remaining"
+        },
+        {
+          "frame": 3008,
+          "label": "P1 resumes as Predator Hunter near the police car"
+        }
+      ]
+    }
+  ]
+}

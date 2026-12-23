@@ -396,6 +396,26 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   source modifications for this diagnostic. Review notices anew before
   extracting code or distributing builds.
 
+### Standard Namco maze hardware
+
+- At the pin above, `src/burn/drv/pre90s/d_pacman.cpp` (MAME work by Nicola
+  Salmoria and others): `puckmanInit`, `StandardMap`, socket order,
+  `DrvDoReset`, `DrvFrame`, `DrvDraw`, `DrvScan`. Only registrations sharing
+  the standard inputs and DIP table. The Z80 receives the output-port
+  vector on IRQ acknowledge (one-byte IM0 and IM2); IM1 still uses RST 38.
+- `devices/joyprocess.cpp` (dink and iq_132), `snd/namco_snd.cpp`
+  (Nicola Salmoria and Aaron Giles) and `tiles_generic.cpp` under
+  `src/burn`: four-way gate, buffered three-voice WSG, PROM colours,
+  sprite priority and clipping. Attribution and terms in `src/pac.rs`,
+  `src/z80.rs` and the license files above. No reference code imported.
+- `src/pac/trace.rs` generates its own program, tables, graphics and PROMs.
+  Reference digests cover 48 cold intervals plus 48 following a hidden
+  reset step, using the driver's default DIPs, 288 × 224 little-endian
+  XRGB8888, 800 signed stereo pairs at 48 kHz and the 0x1815-byte All Ram
+  scan area. They come from an independent object-linked driver harness
+  with synthetic socket data, not the pinned libretro binary or a game
+  recording. This does not establish real-set boot or acceptance parity.
+
 ## Source map (paths under `src/`)
 
 - `burn/drv/neogeo/d_neogeo.cpp`: `BurnDrvMslug` is Nazca's 1996 parent

@@ -1,10 +1,10 @@
-//! MVS and standard CPS-1 adapter for both hosts. FBNeo 88e7f4a5: retro_input.cpp (Classic),
+//! MVS, standard CPS-1 and Namco maze-board adapter for both hosts. FBNeo 88e7f4a5: retro_input.cpp (Classic),
 //! joyprocess.h (SOCD 3), libretro.cpp (AV, startup reallocation), neo_run.cpp.
 
 mod snapshot;
 
-use crate::cps;
 use crate::mvs::{Boot, Inputs, ProgramBus};
+use crate::{catalog, cps, media::Archive, pac};
 use retroflux_sdk::{
     AvInfo, Content, Control, CoreError, CoreInfo, CoreOption, Device, Emulator, Firmware,
     FirmwareRequirement, FrameContext, Geometry, InputDescriptor, Step,
@@ -16,6 +16,7 @@ const CLOCK: &str = "retroflux_neo_clock";
 enum Board {
     Mvs(Box<Boot>),
     Cps(Box<cps::Boot>),
+    Pac(Box<pac::Boot>),
 }
 
 /// Native arcade emulator and the implementation behind the libretro export.
@@ -29,15 +30,29 @@ pub struct Core {
 }
 
 impl Core {
-    fn cps(game: &[u8]) -> Result<Self, CoreError> {
-        let program = cps::ProgramBus::load(game)?;
-        program.reset_fetch()?;
-        Ok(Self::from_cps(cps::Boot::new(program)))
+    fn load_zip(game: &[u8], bios: Option<&[u8]>, verification: bool) -> Result<Self, CoreError> {
+        let mut archive = Archive::open(game)?;
+        if let Some(program) = cps::ProgramBus::try_load(&mut archive)? {
+            program.reset_fetch()?;
+            return Ok(Self::from_cps(cps::Boot::new(program)));
+        }
+        if let Some(board) = pac::Boot::try_load(&mut archive)? {
+            return Ok(Self::standalone(Board::Pac(Box::new(board))));
+        }
+        let set = catalog::identify(archive.members())
+            .map_err(|_| "unsupported or incomplete arcade set")?;
+        let bios = bios.ok_or("MVS requires neogeo.zip")?;
+        let program = ProgramBus::load_cartridge(&mut archive, set, bios)?;
+        Self::start(program, verification, true)
     }
 
     fn from_cps(board: cps::Boot) -> Self {
+        Self::standalone(Board::Cps(Box::new(board)))
+    }
+
+    fn standalone(board: Board) -> Self {
         Self {
-            board: Board::Cps(Box::new(board)),
+            board,
             sticks: Default::default(),
             cartridge: false,
             skip_image: true,
@@ -121,7 +136,7 @@ impl Emulator for Core {
     fn load(content: Content<'_>) -> Result<Self, CoreError> {
         match content {
             Content::None => Self::start(ProgramBus::self_test(), false, false),
-            Content::Bytes(game) => Self::cps(game),
+            Content::Bytes(game) => Self::load_zip(game, None, false),
         }
     }
 
@@ -130,24 +145,17 @@ impl Emulator for Core {
         options: &[(&str, &str)],
         firmware: Firmware<'_>,
     ) -> Result<Self, CoreError> {
-        let program = match content {
-            Content::None => ProgramBus::self_test(),
-            Content::Bytes(game) if cps::ProgramBus::recognizes(game)? => return Self::cps(game),
-            Content::Bytes(game) => {
-                ProgramBus::load(game, firmware.get(BIOS).ok_or("MVS requires neogeo.zip")?)?
-            }
-        };
-        Self::start(
-            program,
-            options.contains(&(CLOCK, "verification")),
-            matches!(content, Content::Bytes(_)),
-        )
+        let verification = options.contains(&(CLOCK, "verification"));
+        match content {
+            Content::None => Self::start(ProgramBus::self_test(), verification, false),
+            Content::Bytes(game) => Self::load_zip(game, firmware.get(BIOS), verification),
+        }
     }
 
     fn save_ram_bytes(&self) -> usize {
         match self.board {
             Board::Mvs(_) => Self::SAVE_RAM_BYTES,
-            Board::Cps(_) => 0,
+            Board::Cps(_) | Board::Pac(_) => 0,
         }
     }
 
@@ -155,6 +163,7 @@ impl Emulator for Core {
         match self.board {
             Board::Mvs(_) => Self::STATE_BYTES,
             Board::Cps(_) => snapshot::CPS_SIZE,
+            Board::Pac(_) => snapshot::PAC_SIZE,
         }
     }
 
@@ -164,6 +173,7 @@ impl Emulator for Core {
         let (width, fps, pairs, vertical) = match &self.board {
             Board::Mvs(board) => (board.screen().0, 59.18, 811.0, false),
             Board::Cps(board) => (384, 59.63, 805.0, board.is_vertical()),
+            Board::Pac(_) => (288, 60.0, 800.0, true),
         };
         AvInfo {
             geometry: Geometry {
@@ -180,6 +190,7 @@ impl Emulator for Core {
         match &self.board {
             Board::Mvs(board) => board.system_ram(),
             Board::Cps(board) => board.system_ram(),
+            Board::Pac(board) => board.system_ram(),
         }
     }
 
@@ -209,6 +220,11 @@ impl Emulator for Core {
 
                 board.screen()
             }
+            Board::Pac(board) => {
+                board.advance(maze_contacts(|port, id| frame.input(port, pad(id)) != 0))?;
+                frame.write_audio_pairs(board.audio())?;
+                (288, board.screen())
+            }
             Board::Cps(board) => {
                 let input = cabinet(sticks, board.kick_harness(), |port, id| {
                     frame.input(port, pad(id)) != 0
@@ -235,9 +251,25 @@ impl Emulator for Core {
                 board.advance(Inputs::default()).err()
             }
             Board::Cps(board) => board.reset().err(),
+            Board::Pac(board) => {
+                board.reset();
+                board.advance(Default::default()).err()
+            }
         };
-        self.skip_image = self.cartridge || matches!(self.board, Board::Cps(_));
+        self.skip_image = self.cartridge || !matches!(self.board, Board::Mvs(_));
     }
+}
+
+// DrvFrame handles these contacts with ProcessJoystick, not the
+// eight-way SOCD filter used by MVS and CPS. Preserve simultaneous presses.
+fn maze_contacts(read: impl Fn(u32, u32) -> bool) -> pac::Inputs {
+    let mut input = pac::Inputs::default();
+    for (port, player) in input.players.iter_mut().enumerate() {
+        for (bit, id) in [4, 5, 6, 7, 2, 3].into_iter().enumerate() {
+            *player |= u8::from(read(port as u32, id)) << bit;
+        }
+    }
+    input
 }
 
 fn cabinet(sticks: &mut [Stick; 2], harness: bool, read: impl Fn(u32, u32) -> bool) -> cps::Inputs {
@@ -343,6 +375,15 @@ mod tests {
             (portrait.geometry.width, portrait.geometry.height),
             (384, 224)
         );
+    }
+
+    #[test]
+    fn maze_cabinet_leaves_diagonals_and_reversals_to_the_board() {
+        let input = maze_contacts(|port, id| match port {
+            0 => matches!(id, 0 | 2 | 4 | 6 | 7),
+            _ => matches!(id, 3 | 5 | 7 | 8),
+        });
+        assert_eq!(input.players, [0x1d, 0x2a]);
     }
 
     #[test]

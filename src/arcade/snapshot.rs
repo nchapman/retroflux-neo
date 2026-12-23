@@ -7,6 +7,7 @@ use retroflux_state::{Reader, Writer};
 // buffer fixed even though the actual interpolation tail varies by frame.
 pub(super) const SIZE: usize = 240 * 1024;
 pub(super) const CPS_SIZE: usize = 320 * 1024;
+pub(super) const PAC_SIZE: usize = 16 * 1024;
 const VERSION: u16 = 1;
 const MAGIC: &[u8] = b"NEO-MVS\0";
 
@@ -17,6 +18,7 @@ impl Core {
         match &self.board {
             Board::Mvs(board) => (MAGIC, &Self::FIRMWARE_BLAKE3[0].1, board.set()),
             Board::Cps(board) => (b"NEO-CPS1", &[], board.set()),
+            Board::Pac(board) => (b"NEO-PAC1", &[], board.set()),
         }
     }
 
@@ -41,6 +43,7 @@ impl Core {
         match &self.board {
             Board::Mvs(board) => board.save(&mut w)?,
             Board::Cps(board) => board.save(&mut w)?,
+            Board::Pac(board) => board.save(&mut w)?,
         }
         digest.copy_from_slice(blake3::hash(body).as_bytes());
         Ok(())
@@ -74,7 +77,8 @@ impl Core {
         let mut sticks = [Stick::default(), Stick::default()];
         for stick in &mut sticks {
             [stick.last_single, stick.previous] = r.read()?;
-            if stick.last_single > 15
+            if (matches!(self.board, Board::Pac(_)) && (stick.last_single | stick.previous) != 0)
+                || stick.last_single > 15
                 || (matches!(self.board, Board::Cps(_)) && stick.previous > 15)
                 || [3, 12]
                     .into_iter()
@@ -87,6 +91,7 @@ impl Core {
         match &mut self.board {
             Board::Mvs(board) => board.restore(r, body.len(), self.cartridge && !skip_image)?,
             Board::Cps(board) => board.restore(r, body.len(), !skip_image)?,
+            Board::Pac(board) => board.restore(r, body.len(), !skip_image)?,
         }
         self.sticks = sticks;
         self.skip_image = skip_image;
@@ -98,6 +103,39 @@ impl Core {
 mod tests {
     use super::*;
     use retroflux_sdk::Content;
+
+    #[test]
+    fn maze_reset_steps_once_and_preserves_the_presentation_boundary() {
+        let mut core = Core::standalone(Board::Pac(Box::new(crate::pac::trace::board())));
+        let info = core.av_info();
+        assert_eq!((info.geometry.width, info.geometry.height), (288, 224));
+        assert_eq!(info.geometry.aspect_ratio, Some(3.0 / 4.0));
+        assert_eq!(
+            (info.frames_per_second, info.sample_rate_hz),
+            (60.0, 48000.0)
+        );
+        assert_eq!(core.save_ram_bytes(), 0);
+        assert_eq!(core.state_bytes(), PAC_SIZE);
+        let mut cold = vec![0; PAC_SIZE];
+        core.serialize(&mut cold).unwrap();
+        core.skip_image = false;
+        core.reset();
+        assert!(core.skip_image);
+        assert_eq!(core.system_ram()[0x1001], 120);
+        let mut reset = cold.clone();
+        core.serialize(&mut reset).unwrap();
+        core.unserialize(&cold).unwrap();
+        assert_eq!(core.system_ram()[0x1001], 0);
+        core.unserialize(&reset).unwrap();
+        assert_eq!(core.system_ram()[0x1001], 120);
+        let mut bad = cold.clone();
+        bad[PAC_SIZE - 1] = 1;
+        let (digest, body) = bad.split_at_mut(32);
+        digest.copy_from_slice(blake3::hash(body).as_bytes());
+        assert!(core.unserialize(&bad).is_err());
+        core.serialize(&mut bad).unwrap();
+        assert!(bad == reset);
+    }
 
     #[test]
     fn cps_restore_retains_work_ram_and_rejects_foreign_or_invalid_states_atomically() {

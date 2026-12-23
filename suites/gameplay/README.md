@@ -1,8 +1,8 @@
 # MVS recording runbook
 
 **Verification build only; no acceptance suite.** `mise run lab -- suite list` should
-show this project and no suites. `doctor:public` intentionally fails on an
-empty selection; a preset isn't acceptance. Check first for an existing
+show [20 frozen diagnostics](../../docs/lab-diagnostics.md). A diagnostic or
+preset isn't acceptance. Check first for an existing
 approved lock and exact inputs. If found, skip generation and replay offline.
 The [SDK and Lab](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/docs/projects.md)
 are pinned to `b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032`.

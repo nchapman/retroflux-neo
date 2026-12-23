@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "reference_options": [
+    "fbneo-cpu-speed-adjust=100%",
+    "fbneo-force-60hz=disabled",
+    "fbneo-fixed-frameskip=0",
+    "fbneo-samplerate=48000",
+    "fbneo-allow-patched-romsets=disabled"
+  ],
+  "required_tags": [],
+  "cases": [
+    {
+      "id": "sfiii3-gameplay",
+      "recording": "recordings/sfiii3-gameplay.rfr",
+      "content": "roms/sfiii3.zip",
+      "goal": "Play Street Fighter III Third Strike. If INSERT 1 MORE COIN, use Select to pay for P1. Two coins needed; release between coins. Start on PRESS START, confirm any fighter and super art with B and Y. Advance and hit your opponent with right+L.",
+      "choices": [
+        "b",
+        "select",
+        "start",
+        "y",
+        "right+l",
+        "right"
+      ],
+      "decisions": 105,
+      "hold": 18,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 1170,
+          "label": "Round 1 Fight: Twelve versus Alex"
+        },
+        {
+          "frame": 1332,
+          "label": "Twelve strikes Alex with 1900 points showing"
+        },
+        {
+          "frame": 1764,
+          "label": "Twelve hits Alex from the right; score reaches 2600"
+        }
+      ]
+    }
+  ]
+}

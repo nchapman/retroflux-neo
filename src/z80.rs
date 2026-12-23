@@ -202,6 +202,10 @@ pub(crate) trait Bus {
     fn input(&mut self, at: u64, port: u16) -> u8;
     fn output(&mut self, at: u64, port: u16, value: u8);
     fn irq(&self) -> bool;
+    /// Byte supplied by the interrupting device, or an undriven bus.
+    fn irq_vector(&self) -> u8 {
+        0xff
+    }
     /// A held interrupt drops on acceptance; level sources remain asserted.
     fn acknowledge_irq(&mut self) {}
 }
@@ -358,9 +362,6 @@ impl Z80 {
     /// the first handler instruction. The caller carries overshoot via `ticks`.
     pub(crate) fn step(&mut self, bus: &mut impl Bus) {
         if self.pending_nmi || (self.iff1 && !self.after_ei && bus.irq()) {
-            if !self.pending_nmi {
-                bus.acknowledge_irq();
-            }
             self.interrupt(bus);
         }
         self.after_ei = false;
@@ -413,8 +414,15 @@ impl Z80 {
             self.pc = self.pc.wrapping_add(1);
         }
         self.iff1 = false;
-        // Stack and vector callbacks precede the ISR charge. The reset
-        // vector byte 0xff means RST 38 in IM0 and selects I:ff in IM2.
+        // Sample the data bus before acknowledging a held source. Neither
+        // the stack writes nor a later handler fetch can change this byte.
+        let vector = if self.pending_nmi {
+            0
+        } else {
+            let byte = bus.irq_vector();
+            bus.acknowledge_irq();
+            byte
+        };
         self.push(bus, self.pc);
         if std::mem::take(&mut self.pending_nmi) {
             self.pc = 0x66;
@@ -423,10 +431,14 @@ impl Z80 {
             self.iff2 = false;
             self.refresh();
             if self.im == 2 {
-                self.pc = self.read_word(bus, u16::from_be_bytes([self.i, 0xff]));
+                self.pc = self.read_word(bus, u16::from_be_bytes([self.i, vector]));
                 self.wait(19);
             } else {
-                self.pc = 0x38;
+                self.pc = if self.im == 1 {
+                    0x38
+                } else {
+                    u16::from(vector & 0x38)
+                };
                 self.wait(13);
             }
         }

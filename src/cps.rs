@@ -60,21 +60,26 @@ impl ProgramBus {
         Self::load_from(parent, SETS)
     }
 
-    pub(crate) fn recognizes(game: &[u8]) -> Result<bool, String> {
-        let archive = Archive::open(game)?;
-        Ok(SETS.iter().any(|s| archive.contains(s.lanes[0][0])))
-    }
-
     fn load_from(parent: &[u8], sets: &[Set]) -> Result<Self, String> {
         let mut archive = Archive::open(parent).map_err(|e| format!("parent: {e}"))?;
+        Self::select(&mut archive, sets)?.ok_or_else(|| "unsupported CPS-1 parent program".into())
+    }
+
+    pub(crate) fn try_load(archive: &mut Archive<'_>) -> Result<Option<Self>, String> {
+        Self::select(archive, SETS)
+    }
+
+    fn select(archive: &mut Archive<'_>, sets: &[Set]) -> Result<Option<Self>, String> {
         let mut candidates = sets.iter().filter(|s| archive.contains(s.lanes[0][0]));
-        let set = candidates
-            .next()
-            .ok_or("unsupported CPS-1 parent program")?;
+        let Some(set) = candidates.next() else {
+            return Ok(None);
+        };
         if candidates.next().is_some() {
             return Err("multiple CPS-1 parent programs".into());
         }
-        Self::assemble(&mut archive, set).map_err(|e| format!("{}: {e}", set.id))
+        Self::assemble(archive, set)
+            .map(Some)
+            .map_err(|e| format!("{}: {e}", set.id))
     }
 
     fn assemble(archive: &mut Archive<'_>, set: &Set) -> Result<Self, String> {

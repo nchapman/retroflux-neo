@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "reference_options": [
+    "fbneo-neogeo-mode=MVS_EUR",
+    "fbneo-memcard-mode=disabled",
+    "fbneo-cpu-speed-adjust=100%",
+    "fbneo-force-60hz=disabled",
+    "fbneo-fixed-frameskip=0",
+    "fbneo-samplerate=48000",
+    "fbneo-allow-patched-romsets=disabled"
+  ],
+  "firmware": {
+    "neogeo.zip": {
+      "size": 1950045,
+      "blake3": "c55f62372396577b15f987f30a28b101dd94c07e6c48fd582513087022516c41"
+    }
+  },
+  "required_tags": [],
+  "cases": [
+    {
+      "id": "wjammers-gameplay",
+      "recording": "recordings/wjammers-gameplay.rfr",
+      "content": "roms/wjammers.zip",
+      "goal": "P1: Select inserts a coin. Once credited use Start. If no response, release then retry. Confirm menus promptly; release buttons between presses. No more coins during play. Play Windjammers. Confirm player and stage with B; Start or A skips instructions. During the match move up or down to catch the disc, then throw to the right with right+B. Score against the opponent.",
+      "choices": [
+        "idle",
+        "select",
+        "start",
+        "b",
+        "a",
+        "up",
+        "down",
+        "right+b"
+      ],
+      "decisions": 88,
+      "hold": 56,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 3976,
+          "label": "Round 1, Korea versus Italy on the sand court"
+        },
+        {
+          "frame": 4200,
+          "label": "P1 has the disc on the left side of the court"
+        },
+        {
+          "frame": 4704,
+          "label": "Italy scores a three-point goal; Korea trails 00-03"
+        }
+      ]
+    }
+  ]
+}

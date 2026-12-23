@@ -90,8 +90,16 @@ impl ProgramBus {
     pub fn load(parent: &[u8], firmware: &[u8]) -> Result<Self, String> {
         let mut game = Archive::open(parent).map_err(|e| format!("parent: {e}"))?;
         let set = catalog::identify(game.members())?;
+        Self::load_cartridge(&mut game, set, firmware)
+    }
+
+    pub(crate) fn load_cartridge(
+        game: &mut Archive<'_>,
+        set: &catalog::Set,
+        firmware: &[u8],
+    ) -> Result<Self, String> {
         let sound = game.read(set.sound)?;
-        let samples = Self::read_samples(&mut game, set.samples)?;
+        let samples = Self::read_samples(game, set.samples)?;
         let cart = set
             .program
             .iter()

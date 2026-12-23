@@ -12,6 +12,7 @@ revision = "88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab"
 sha256 = "f3f431af71d1b5146498ea911cac12df4b09d6975c3b3f9e4915b890d9dd9b64"
 
 [modes.mvs]
+candidate_options = ["retroflux_neo_clock=verification"]
 content = "mvs"
 presets = "suites/gameplay/presets/mvs.json"
 player = "model"
@@ -20,6 +21,11 @@ player = "model"
 content = "cps1"
 presets = "suites/gameplay/presets/cps1.json"
 player = "model"
+
+# Replay only; no content roots or generation presets.
+[modes.cps2]
+
+[modes.cps3]
 
 [transitions]
 replay_memory = ["system"]
@@ -31,3 +37,145 @@ replay_memory = ["system"]
 # plan = "suites/gameplay/acceptance/mvs-v1.json"
 # workspace = "gameplay/mvs-v1"
 # pins = "suites/gameplay/acceptance/mvs-v1.sha256"
+
+# Reviewed frozen diagnostics only. See docs/lab-diagnostics.md.
+
+[suites.mvs-pilot-04]
+mode = "mvs"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/mvs-pilot-04.json"
+workspace = "trials/mvs-pilot-04"
+pins = "suites/gameplay/diagnostics/mvs-pilot-04.sha256"
+
+[suites.puzzle-pilot-01]
+mode = "mvs"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/puzzle-pilot-01.json"
+workspace = "trials/puzzle-pilot-01"
+pins = "suites/gameplay/diagnostics/puzzle-pilot-01.sha256"
+
+[suites.wjammers-pilot-01]
+mode = "mvs"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/wjammers-pilot-01.json"
+workspace = "trials/wjammers-pilot-01"
+pins = "suites/gameplay/diagnostics/wjammers-pilot-01.sha256"
+
+[suites.samsho2-pilot-01]
+mode = "mvs"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/samsho2-pilot-01.json"
+workspace = "trials/samsho2-pilot-01"
+pins = "suites/gameplay/diagnostics/samsho2-pilot-01.sha256"
+
+[suites.blazstar-pilot-02]
+mode = "mvs"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/blazstar-pilot-02.json"
+workspace = "trials/blazstar-pilot-02"
+pins = "suites/gameplay/diagnostics/blazstar-pilot-02.sha256"
+
+[suites.ffight-pilot-01]
+mode = "cps1"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/ffight-pilot-01.json"
+workspace = "trials/ffight-pilot-01"
+pins = "suites/gameplay/diagnostics/ffight-pilot-01.sha256"
+
+[suites.sf2-pilot-01]
+mode = "cps1"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/sf2-pilot-01.json"
+workspace = "trials/sf2-pilot-01"
+pins = "suites/gameplay/diagnostics/sf2-pilot-01.sha256"
+
+[suites.ghouls-pilot-01]
+mode = "cps1"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/ghouls-pilot-01.json"
+workspace = "trials/ghouls-pilot-01"
+pins = "suites/gameplay/diagnostics/ghouls-pilot-01.sha256"
+
+[suites.1941-pilot-02]
+mode = "cps1"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/1941-pilot-02.json"
+workspace = "trials/1941-pilot-02"
+pins = "suites/gameplay/diagnostics/1941-pilot-02.sha256"
+
+[suites.strider-pilot-03]
+mode = "cps1"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/strider-pilot-03.json"
+workspace = "trials/strider-pilot-03"
+pins = "suites/gameplay/diagnostics/strider-pilot-03.sha256"
+
+[suites.avsp-pilot-03]
+mode = "cps2"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/avsp-pilot-03.json"
+workspace = "trials/avsp-pilot-03"
+pins = "suites/gameplay/diagnostics/avsp-pilot-03.sha256"
+
+[suites.19xx-pilot-01]
+mode = "cps2"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/19xx-pilot-01.json"
+workspace = "trials/19xx-pilot-01"
+pins = "suites/gameplay/diagnostics/19xx-pilot-01.sha256"
+
+[suites.spf2t-pilot-01]
+mode = "cps2"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/spf2t-pilot-01.json"
+workspace = "trials/spf2t-pilot-01"
+pins = "suites/gameplay/diagnostics/spf2t-pilot-01.sha256"
+
+[suites.ddsom-pilot-01]
+mode = "cps2"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/ddsom-pilot-01.json"
+workspace = "trials/ddsom-pilot-01"
+pins = "suites/gameplay/diagnostics/ddsom-pilot-01.sha256"
+
+[suites.sfa3-pilot-03]
+mode = "cps2"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/sfa3-pilot-03.json"
+workspace = "trials/sfa3-pilot-03"
+pins = "suites/gameplay/diagnostics/sfa3-pilot-03.sha256"
+
+[suites.redearth-pilot-03]
+mode = "cps3"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/redearth-pilot-03.json"
+workspace = "trials/redearth-pilot-03"
+pins = "suites/gameplay/diagnostics/redearth-pilot-03.sha256"
+
+[suites.sfiii3-pilot-03]
+mode = "cps3"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/sfiii3-pilot-03.json"
+workspace = "trials/sfiii3-pilot-03"
+pins = "suites/gameplay/diagnostics/sfiii3-pilot-03.sha256"
+
+[suites.jojo-pilot-03]
+mode = "cps3"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/jojo-pilot-03.json"
+workspace = "trials/jojo-pilot-03"
+pins = "suites/gameplay/diagnostics/jojo-pilot-03.sha256"
+
+[suites.sfiii2-pilot-03]
+mode = "cps3"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/sfiii2-pilot-03.json"
+workspace = "trials/sfiii2-pilot-03"
+pins = "suites/gameplay/diagnostics/sfiii2-pilot-03.sha256"
+
+[suites.sfiii-pilot-01]
+mode = "cps3"
+group = "diagnostics"
+plan = "suites/gameplay/diagnostics/sfiii-pilot-01.json"
+workspace = "trials/sfiii-pilot-01"
+pins = "suites/gameplay/diagnostics/sfiii-pilot-01.sha256"

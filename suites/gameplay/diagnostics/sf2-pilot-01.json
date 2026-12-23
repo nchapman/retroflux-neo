@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "reference_options": [
+    "fbneo-cpu-speed-adjust=100%",
+    "fbneo-force-60hz=disabled",
+    "fbneo-fixed-frameskip=0",
+    "fbneo-samplerate=48000",
+    "fbneo-allow-patched-romsets=disabled"
+  ],
+  "required_tags": [],
+  "cases": [
+    {
+      "id": "sf2-gameplay",
+      "recording": "recordings/sf2-gameplay.rfr",
+      "content": "roms/sf2.zip",
+      "goal": "Play Street Fighter II as P1. Select inserts a coin. When credited press Start, then B to confirm a fighter. If a menu remains, release B then press B again. In the fight approach your opponent, land punches or kicks to drain their health. Use right+L for a strong punch advancing from the left. Alternate attacks with walking to repeat hits. Do not insert more coins during the match.",
+      "choices": [
+        "idle",
+        "select",
+        "start",
+        "b",
+        "right",
+        "right+l",
+        "r",
+        "left+r"
+      ],
+      "decisions": 90,
+      "hold": 48,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 2688,
+          "label": "Round 1 begins: Ryu versus Blanka"
+        },
+        {
+          "frame": 3024,
+          "label": "Blanka lands an airborne kick on Ryu"
+        },
+        {
+          "frame": 4044,
+          "label": "Ryu punches Blanka; impact spark and 500 points for P1"
+        }
+      ]
+    }
+  ]
+}

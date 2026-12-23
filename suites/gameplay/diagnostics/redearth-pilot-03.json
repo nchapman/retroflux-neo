@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "reference_options": [
+    "fbneo-cpu-speed-adjust=100%",
+    "fbneo-force-60hz=disabled",
+    "fbneo-fixed-frameskip=0",
+    "fbneo-samplerate=48000",
+    "fbneo-allow-patched-romsets=disabled"
+  ],
+  "required_tags": [],
+  "cases": [
+    {
+      "id": "redearth-gameplay",
+      "recording": "recordings/redearth-gameplay.rfr",
+      "content": "roms/redearth.zip",
+      "goal": "Select pays for P1. Use it to interrupt the Red Earth movie. Start once credited. If you just used Select or Start, always switch actions to release it. Y confirms a fighter and menu choices. During battle approach with right and attack using right+L or B.",
+      "choices": [
+        "y",
+        "select",
+        "start",
+        "b",
+        "right",
+        "right+l"
+      ],
+      "decisions": 94,
+      "hold": 45,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 1620,
+          "label": "Leo faces Hauzer at No Mercy"
+        },
+        {
+          "frame": 2925,
+          "label": "Hauzer is knocked down and Leo has 1100 EXP"
+        },
+        {
+          "frame": 3240,
+          "label": "Leo is caught in flames beside Hauzer"
+        }
+      ]
+    }
+  ]
+}

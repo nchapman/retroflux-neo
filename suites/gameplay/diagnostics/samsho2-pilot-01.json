@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "reference_options": [
+    "fbneo-neogeo-mode=MVS_EUR",
+    "fbneo-memcard-mode=disabled",
+    "fbneo-cpu-speed-adjust=100%",
+    "fbneo-force-60hz=disabled",
+    "fbneo-fixed-frameskip=0",
+    "fbneo-samplerate=48000",
+    "fbneo-allow-patched-romsets=disabled"
+  ],
+  "firmware": {
+    "neogeo.zip": {
+      "size": 1950045,
+      "blake3": "c55f62372396577b15f987f30a28b101dd94c07e6c48fd582513087022516c41"
+    }
+  },
+  "required_tags": [],
+  "cases": [
+    {
+      "id": "samsho2-gameplay",
+      "recording": "recordings/samsho2-gameplay.rfr",
+      "content": "roms/samsho2.zip",
+      "goal": "P1: Select inserts a coin. Once credited use Start. If no response, release then retry. Confirm menus promptly; release buttons between presses. No more coins during play. Play Samurai Shodown II. Confirm a fighter with B, skip instructions with Start. Approach the opponent on the right and alternate slashes B and A or use B+A for a strong slash. Land a hit.",
+      "choices": [
+        "idle",
+        "select",
+        "start",
+        "b",
+        "a",
+        "right",
+        "right+b",
+        "b+a"
+      ],
+      "decisions": 88,
+      "hold": 56,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 2184,
+          "label": "Haohmaru versus Charlotte begins with 99 on the timer"
+        },
+        {
+          "frame": 3528,
+          "label": "Charlotte lunges toward Haohmaru at the left edge"
+        },
+        {
+          "frame": 4928,
+          "label": "Haohmaru is in POW with 500 points and 31 on the timer"
+        }
+      ]
+    }
+  ]
+}
