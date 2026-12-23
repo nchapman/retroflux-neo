@@ -59,19 +59,19 @@ impl MainBus {
             let mut next = self.slots.parked[usize::from(resident)]
                 .take()
                 .expect("occupied slot");
-            self.sound.exchange_roms(&mut self.program);
+            self.sound.access().exchange_roms(&mut self.program);
             std::mem::swap(&mut next, &mut self.program);
             std::mem::swap(&mut next.bios, &mut self.program.bios);
             std::mem::swap(&mut next.bios_index, &mut self.program.bios_index);
             self.program.graphics.swap_board_text(&mut next.graphics);
-            self.sound.exchange_roms(&mut self.program);
+            self.sound.access().exchange_roms(&mut self.program);
             self.slots.parked[usize::from(self.slots.resident)] = Some(next);
             self.slots.resident = resident;
         }
         self.slots.selected = selected;
         let empty = selected != resident;
         self.program.empty = empty;
-        self.sound.set_bus_request(empty);
+        self.sound.access().set_bus_request(empty);
         self.video.set_empty_slot(empty);
     }
 
@@ -81,7 +81,7 @@ impl MainBus {
         } else {
             0
         };
-        self.sound.sync(at);
+        self.sound.access().sync(at);
         if self.cartridge(slot).is_none() {
             self.bind(slot, self.slots.resident);
             self.program.board_vectors = true;
@@ -92,7 +92,7 @@ impl MainBus {
         self.bind(slot, slot);
         self.program.board_vectors = vectors;
         self.program.bank = 0;
-        self.sound.remap(at);
+        self.sound.access().remap(at);
         self.video.remap();
     }
 

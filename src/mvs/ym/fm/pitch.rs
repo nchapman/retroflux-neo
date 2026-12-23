@@ -54,7 +54,7 @@ impl Pitch {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Lfo {
     phase: u32,
     increment: u32,

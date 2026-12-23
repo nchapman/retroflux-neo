@@ -68,8 +68,17 @@ pub(super) fn sample(
         Panel::Gambling => {
             input.coins |= u8::from(read(0, pad(13)) != 0) << 4;
             input.coins |= u8::from(read(0, pad(14)) != 0) << 5;
+            input.coins |= u8::from(read(0, pad(15)) != 0) << 7;
         }
         _ => (),
     }
     input
+}
+
+#[test]
+fn hopper_contact_is_independent_of_operator_and_clear_credit() {
+    let input = sample(Panel::Gambling, &mut Default::default(), |port, control| {
+        i16::from(port == 0 && control == pad(15))
+    });
+    assert_eq!(input.coins, 0x80);
 }

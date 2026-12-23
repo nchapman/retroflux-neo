@@ -16,6 +16,7 @@ const STEP: usize = (INTERNAL << 16) / REQUEST;
 const HISTORY: usize = 4;
 const FILL: usize = FRAMES * INTERNAL / REQUEST + 1;
 
+#[derive(Clone)]
 pub(super) struct Stream {
     pub(super) fm: Fm,
     pub(super) adpcm: Adpcm,

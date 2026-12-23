@@ -1,0 +1,211 @@
+//! Run the sound board concurrently with the display interval. Until
+//! the next bus interaction the Z80 and YM have no shared mutable state
+//! with the 68000. At the first interaction, discard the independent
+//! result and resume from the exact (possibly overshot) sound checkpoint.
+
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::thread::{Builder, JoinHandle};
+
+use super::Sound;
+
+pub(super) struct SoundLane {
+    board: Box<Sound>,
+    worker: Option<Output>,
+    pending: bool,
+}
+
+impl SoundLane {
+    pub(super) fn new(board: Sound) -> Self {
+        Self {
+            board: Box::new(board),
+            worker: Output::new(),
+            pending: false,
+        }
+    }
+
+    pub(super) fn begin(&mut self, end: u64) {
+        debug_assert!(!self.pending);
+        // Clone only mutable state. Shared ROMs and waveform tables stay
+        // available to the serial path even if the worker exits mid-job.
+        if let Some(worker) = &self.worker {
+            self.pending = worker
+                .send
+                .as_ref()
+                .unwrap()
+                .send((self.board.clone(), end))
+                .is_ok();
+            if !self.pending {
+                self.worker = None;
+            }
+        }
+    }
+
+    pub(super) fn access(&mut self) -> &mut Sound {
+        // A mapping change can move ROMs to another slot. Join first so
+        // that the board owns their buffers exclusively again.
+        drop(self.receive());
+        &mut self.board
+    }
+
+    fn receive(&mut self) -> Option<Box<Sound>> {
+        if !std::mem::take(&mut self.pending) {
+            return None;
+        }
+        let result = self.worker.as_ref()?.done.recv().ok();
+        if result.is_none() {
+            self.worker = None;
+        }
+        result
+    }
+
+    pub(super) fn finish(&mut self, end: u64) {
+        if let Some(board) = self.receive() {
+            self.board = board;
+        } else {
+            self.board.finish(end);
+        }
+    }
+
+    pub(super) fn ready(&self) -> &Sound {
+        assert!(!self.pending);
+        &self.board
+    }
+}
+
+struct Output {
+    send: Option<SyncSender<(Box<Sound>, u64)>>,
+    done: Receiver<Box<Sound>>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Output {
+    fn new() -> Option<Self> {
+        let (send, work) = sync_channel::<(Box<Sound>, u64)>(1);
+        let (finished, done) = sync_channel(1);
+        let thread = Builder::new()
+            .name("mvs-sound".into())
+            .spawn(move || {
+                while let Ok((mut sound, end)) = work.recv() {
+                    sound.finish(end);
+                    if finished.send(sound).is_err() {
+                        break;
+                    }
+                }
+            })
+            .ok()?;
+        Some(Self {
+            send: Some(send),
+            done,
+            thread: Some(thread),
+        })
+    }
+}
+
+impl Drop for Output {
+    fn drop(&mut self) {
+        // Close the queue and join before the libretro host unloads the core.
+        drop(self.send.take());
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mvs::video::FRAME;
+    use retroflux_state::Writer;
+
+    fn board() -> Sound {
+        // Program ADPCM-A, start timer A and echo commands from the latch.
+        let mut rom = Vec::new();
+        for (port, reg, value) in [
+            (6, 1, 63),
+            (6, 8, 0xdf),
+            (6, 0x20, 0xff),
+            (6, 0, 1),
+            (4, 0x24, 255),
+            (4, 0x25, 3),
+            (4, 0x27, 1),
+        ] {
+            rom.extend([0x3e, reg, 0xd3, port, 0x3e, value, 0xd3, port + 1]);
+        }
+        rom.extend([0xdb, 0, 0xd3, 12, 0x18, 0xfa]);
+        let mut sound = Sound::with_sample_roms(rom, vec![0x77; 65536], Some(vec![0xff; 256]));
+        sound.mount_sm1(vec![0x76]);
+        sound
+    }
+
+    fn state(sound: &Sound) -> Vec<u8> {
+        let mut bytes = vec![0; 65536];
+        sound.save(&mut Writer::new(&mut bytes)).unwrap();
+        bytes
+    }
+
+    #[test]
+    fn a_disconnected_worker_keeps_the_original_roms_and_finishes_serially() {
+        for accept_job in [false, true] {
+            let (send, work) = sync_channel(1);
+            let (_, done) = sync_channel(1);
+            let thread = if accept_job {
+                Some(std::thread::spawn(move || {
+                    drop(work.recv());
+                }))
+            } else {
+                drop(work);
+                None
+            };
+            let mut lane = SoundLane {
+                board: Box::new(board()),
+                worker: Some(Output {
+                    send: Some(send),
+                    done,
+                    thread,
+                }),
+                pending: false,
+            };
+            lane.begin(FRAME);
+            lane.finish(FRAME);
+            assert!(lane.worker.is_none());
+            let mut serial = board();
+            serial.finish(FRAME);
+            assert_eq!(lane.ready().audio(), serial.audio());
+            assert!(state(lane.ready()) == state(&serial));
+        }
+    }
+
+    #[test]
+    fn complete_and_interrupted_intervals_match_serial_sound_and_continuation() {
+        let mut lane = SoundLane::new(board());
+        let mut serial = board();
+        for frame in 0..8 {
+            let end = (frame + 1) * FRAME;
+            let at = end - FRAME / 2;
+            if frame == 6 {
+                // Hosts that cannot spawn a worker execute the same path.
+                lane.worker = None;
+            }
+            lane.begin(end);
+            if frame == 1 || frame == 6 {
+                for sound in [lane.access(), &mut serial] {
+                    sound.command(at, 0x4a);
+                    assert_eq!(sound.reply(at + 512), 0x4a);
+                }
+            } else if frame == 3 || frame == 4 {
+                // A ROM strobe does not sync, unlike the latch. Restoring
+                // to the strobe time instead of the checkpoint is incorrect.
+                lane.access().select_board_rom(frame == 3);
+                serial.select_board_rom(frame == 3);
+            } else if frame == 5 {
+                lane.access().ram_head()[0] = 42;
+                serial.ram_head()[0] = 42;
+            }
+            serial.finish(end);
+            lane.finish(end);
+            assert_eq!(lane.ready().audio(), serial.audio());
+            assert_eq!(lane.ready().position(), serial.position());
+            assert!(state(lane.ready()) == state(&serial), "frame {frame}");
+        }
+    }
+}

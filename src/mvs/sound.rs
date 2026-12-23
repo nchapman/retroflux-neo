@@ -2,12 +2,15 @@
 //! neogeoZ80In/Out, SendSoundCommand and neogeoSynchroniseZ80. The selected
 //! MVS Europe/Asia v6 board (BIOS index 0) never maps the SM1 sound BIOS.
 
+use std::sync::Arc;
+
 use retroflux_sdk::CoreError;
 use retroflux_state::{Reader, Writer};
 
 use super::ym::Ym;
 use crate::z80::{Bus, Z80};
 
+#[derive(Clone)]
 pub(super) struct Sound {
     cpu: Z80,
     bus: Ports,
@@ -19,8 +22,8 @@ impl Ports {
 
     fn new(rom: Vec<u8>, ym: Ym) -> Self {
         Self {
-            rom,
-            sm1: Vec::new(),
+            rom: Arc::new(rom),
+            sm1: Arc::default(),
             board_rom: false,
             banks: INITIAL_BANKS,
             ram: [0; 0x800],
@@ -107,7 +110,7 @@ impl Sound {
         if !program.sound.is_empty() && program.sound.len() < M1_SIZE {
             program.sound.resize(M1_SIZE, 0);
         }
-        std::mem::swap(&mut self.bus.rom, &mut program.sound);
+        std::mem::swap(Arc::make_mut(&mut self.bus.rom), &mut program.sound);
         self.bus
             .ym
             .exchange_roms(&mut program.samples, &mut program.delta);
@@ -117,7 +120,7 @@ impl Sound {
         if !rom.is_empty() {
             rom.resize(0x8000, 0);
         }
-        self.bus.sm1 = rom;
+        self.bus.sm1 = Arc::new(rom);
     }
 
     pub(super) fn select_board_rom(&mut self, enabled: bool) {
@@ -208,9 +211,10 @@ const M1_SIZE: usize = 0x80000;
 // Ascending port order: 2, 4, 8 and 16 KiB windows.
 const INITIAL_BANKS: [usize; 4] = [0xf000, 0xe000, 0xc000, 0x8000];
 
+#[derive(Clone)]
 struct Ports {
-    rom: Vec<u8>,
-    sm1: Vec<u8>,
+    rom: Arc<Vec<u8>>,
+    sm1: Arc<Vec<u8>>,
     board_rom: bool,
     banks: [usize; 4],
     ram: [u8; 0x800],

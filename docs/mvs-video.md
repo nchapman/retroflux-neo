@@ -131,8 +131,10 @@ here. `bstars2` uses all 381 banks. The optional path is device-tested only.
   for `HARDWARE_SNK_ALTERNATE_TEXT`; otherwise it uses row commands.
   This does not implement CMC extraction or add cartridge registrations.
 - External blending tables and debug layer masks are not implemented.
-  The `0x0085` Neo CD sprite-order workaround is not modeled. Repeated
-  `SekRunAdjust` calls within a single segment lack parity evidence.
+  The `0x0085` Neo CD sprite-order workaround is not modeled.
+- Repeated `SekRunAdjust` calls in a segment have generated board coverage
+  (`a_second_relative_reload_subtracts_from_the_already_shortened_budget`),
+  not a dedicated compiled-reference comparison.
 
 ## ROM-free checks
 

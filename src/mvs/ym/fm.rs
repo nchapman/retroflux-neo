@@ -20,9 +20,10 @@ use envelope::Envelope;
 use operator::Wave;
 use pitch::{Lfo, Pitch};
 
+#[derive(Clone)]
 pub(super) struct Fm {
     channels: [Channel; 4],
-    wave: Wave,
+    wave: std::sync::Arc<Wave>,
     lfo: Lfo,
     high: u16,
     split_high: u16,
@@ -96,7 +97,7 @@ impl Fm {
     pub(super) fn new() -> Self {
         Self {
             channels: std::array::from_fn(|_| Channel::new()),
-            wave: Wave::new(),
+            wave: std::sync::Arc::new(Wave::new()),
             lfo: Lfo::default(),
             high: 0,
             split_high: 0,
@@ -228,6 +229,7 @@ impl Fm {
     }
 }
 
+#[derive(Clone)]
 struct Channel {
     // Physical register order: operators 1, 3, 2, 4. Also the EG clock order.
     ops: [Operator; 4],
@@ -329,7 +331,7 @@ impl Channel {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Operator {
     phase: u32,
     step: u32,

@@ -33,11 +33,29 @@ integer guest clocks, not the rounded frontend refresh rate.
    and visible drawing, then to the end of the interval. Stop at raster deadlines
    and, for line-rendered displays, each visible scanline. A register write
    can shorten a run. Preserve instruction overshoot across deadlines.
-3. Finish the [display](../src/mvs/video.rs), account for watchdog kicks,
-   advance the frame origin and signal vblank.
-4. Finish [sound](../src/mvs/sound.rs) and advance the [calendar](../src/mvs/calendar.rs).
+3. Finish the [display](../src/mvs/video.rs) and [sound](../src/mvs/sound.rs)
+   for this interval. Account for watchdog kicks, advance the frame origin
+   and signal vblank.
+4. Advance the [calendar](../src/mvs/calendar.rs).
    The adapter decides whether to present the image. A skipped presentation
    does not mean the CPUs stood still.
+
+### Parallel sound without changing guest clocks
+
+After the line-40 stop, [SoundLane](../src/mvs/board/output.rs) gives a
+worker a copy of the current Z80, YM, bus and stream state. Immutable ROMs
+and FM tables are shared. The worker finishes the interval assuming no more
+68000 accesses to the sound board. If that holds, join it and use its result.
+If not, the **first** such access joins and discards that result. Continue
+from the untouched board, including its instruction overshoot. This rule
+covers slot and SM1 switches and even a long crossing from work RAM into
+Z80 RAM. Do not synchronize to a strobe that doesn't itself advance sound.
+
+No worker invokes the frontend, runs across a snapshot boundary or supplies
+state to a later frame before the join. If creation or communication fails,
+finish serially. Drop closes the queue and joins before library unload.
+Generated tests compare audio, positions and serialized state to serial
+execution, including intervening commands, mapping changes, and worker loss.
 
 ### A sound write crosses both clocks
 

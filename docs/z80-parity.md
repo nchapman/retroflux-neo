@@ -83,9 +83,9 @@ ends at T62; RETI skips the reply and ends at T51.
   `Sound::sync` advances YM after each step. Separate sound tests exercise
   command/reply and timer crossing. CPU tests alone do not verify a combined
   command/deadline collision through a frame and restore on the real board.
-- No additional CPU bus hook identified for this one-slot configuration.
-  Other BIOS/slot support must handle board ROM selection and empty-slot
-  BUSREQ idling in the board scheduler, not fabricate HALTs. Separate opcode
+- [BIOS and slot selection](mvs-slots.md) switch the fixed M1/SM1
+  window. Empty-slot BUSREQ idles the Z80 in the board scheduler while
+  YM timers keep running; it does not fabricate HALTs. Separate opcode
   encryption maps, contention and other boards' interrupt devices are not
   MVS requirements. Prefix-only memory deliberately yields after 64 KiB
   rather than following unbounded recursive dispatch.

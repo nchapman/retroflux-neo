@@ -60,6 +60,31 @@ fn gambling_connector_has_independent_backup_ram_and_word_input_handlers() {
 }
 
 #[test]
+fn extra_sram_long_spills_into_card_allocation_even_without_a_mounted_card() {
+    for card in [Card::Absent, Card::Wide] {
+        let mut board = machine(Panel::Gambling);
+        board.mount_card(card);
+        board.bus.write32(0, 0x201ffe, 0x1234_5678);
+        assert_eq!(board.bus.read32(0, 0x201ffe), 0x1234_5678);
+        assert_eq!(board.bus.read16(0, 0x202000), 0xffff);
+        if card == Card::Wide {
+            assert_eq!(board.bus.read16(0, 0x800000), 0x7856);
+        } else {
+            assert_eq!(board.bus.read16(0, 0x800000), 0xffff);
+            assert_eq!(board.storage_bytes(), 0x12000);
+            let mut bytes = vec![0; 240 * 1024];
+            board.save(&mut Writer::new(&mut bytes)).unwrap();
+            board.bus.write32(0, 0x201ffe, 0xabcd_0000);
+            board
+                .restore(Reader::new(&bytes), bytes.len(), false)
+                .unwrap();
+            // Backup bytes remain host-owned; unmounted scratch is volatile.
+            assert_eq!(board.bus.read32(0, 0x201ffe), 0xabcd_5678);
+        }
+    }
+}
+
+#[test]
 fn lockout_strobes_switch_the_entire_second_cabinet() {
     let mut board = machine(Panel::FourPlayer);
     board.mount_card(Card::Wide);

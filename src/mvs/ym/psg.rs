@@ -31,7 +31,7 @@ const LEVEL: [u64; 32] = {
     table
 };
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Divider {
     period: u64,
     left: u64,
@@ -54,7 +54,7 @@ impl Divider {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Tone {
     divider: Divider,
     high: bool,
@@ -79,7 +79,7 @@ impl Tone {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Envelope {
     divider: Divider,
     phase: u8,
@@ -120,6 +120,7 @@ impl Envelope {
     }
 }
 
+#[derive(Clone)]
 pub(super) struct Psg {
     tone: [Tone; 3],
     noise: Divider,

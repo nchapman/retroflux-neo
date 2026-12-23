@@ -15,6 +15,7 @@ enum Stage {
     Off,
 }
 
+#[derive(Clone)]
 pub(super) struct Envelope {
     pub(super) keyed: bool,
     stage: Stage,

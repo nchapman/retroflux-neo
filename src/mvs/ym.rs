@@ -23,6 +23,7 @@ use stream::Stream;
 // 144 clocks at 8 MHz per OPN count, expressed in 4 MHz Z80 cycles.
 const COUNT: u64 = 72;
 
+#[derive(Clone)]
 pub(super) struct Ym {
     address: u8,
     upper_bank: bool,
@@ -77,13 +78,17 @@ impl Ym {
 
     pub(super) fn swap_rom(&mut self, other: &mut Self) {
         let other = &mut other.stream.adpcm;
-        self.exchange_roms(&mut other.rom, &mut other.delta_rom);
+        let adpcm = &mut self.stream.adpcm;
+        std::mem::swap(&mut adpcm.rom, &mut other.rom);
+        std::mem::swap(&mut adpcm.delta_rom, &mut other.delta_rom);
     }
 
     pub(super) fn exchange_roms(&mut self, samples: &mut Vec<u8>, delta: &mut Option<Vec<u8>>) {
         let adpcm = &mut self.stream.adpcm;
-        std::mem::swap(&mut adpcm.rom, samples);
-        std::mem::swap(&mut adpcm.delta_rom, delta);
+        use std::sync::Arc;
+        std::mem::swap(Arc::make_mut(&mut adpcm.rom), samples);
+        let incoming = delta.take().map(Arc::new);
+        *delta = std::mem::replace(&mut adpcm.delta_rom, incoming).map(Arc::unwrap_or_clone);
     }
 }
 
@@ -95,7 +100,7 @@ impl Ym {
 
     pub(super) fn with_sample_roms(rom: Vec<u8>, delta_rom: Option<Vec<u8>>) -> Self {
         let mut ym = Self::with_rom(rom);
-        ym.stream.adpcm.delta_rom = delta_rom;
+        ym.stream.adpcm.delta_rom = delta_rom.map(Into::into);
         ym
     }
 

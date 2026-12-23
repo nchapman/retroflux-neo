@@ -324,18 +324,39 @@ impl M68k {
         }
     }
 
+    #[inline(always)]
     fn condition(&self, cc: u8) -> bool {
-        let negative = self.sr & N != 0;
-        let overflow = self.sr & V != 0;
+        // One bit per condition for each combination of N/Z/V/C.
+        const TAKEN: [u16; 16] = {
+            let mut masks = [0; 16];
+            let mut flags = 0;
+            while flags < 16 {
+                let mut cc = 0;
+                while cc < 16 {
+                    if M68k::condition_true(flags, cc) {
+                        masks[flags as usize] |= 1 << cc;
+                    }
+                    cc += 1;
+                }
+                flags += 1;
+            }
+            masks
+        };
+        TAKEN[usize::from(self.sr & 15)] & (1 << cc) != 0
+    }
+
+    const fn condition_true(flags: u16, cc: u8) -> bool {
+        let negative = flags & N != 0;
+        let overflow = flags & V != 0;
         let yes = match (cc >> 1) & 7 {
             0 => true,
-            1 => self.sr & (C | Z) == 0,
-            2 => self.sr & C == 0,
-            3 => self.sr & Z == 0,
+            1 => flags & (C | Z) == 0,
+            2 => flags & C == 0,
+            3 => flags & Z == 0,
             4 => !overflow,
             5 => !negative,
             6 => negative == overflow,
-            _ => negative == overflow && self.sr & Z == 0,
+            _ => negative == overflow && flags & Z == 0,
         };
         yes ^ (cc & 1 != 0)
     }

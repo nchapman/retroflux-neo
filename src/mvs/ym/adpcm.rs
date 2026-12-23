@@ -17,9 +17,10 @@ use retroflux_state::{Reader, Writer};
 const A_INCREMENT: u16 = 21845;
 const CENTER: u8 = 0xc0;
 
+#[derive(Clone)]
 pub(super) struct Adpcm {
-    pub(super) rom: Vec<u8>,
-    pub(super) delta_rom: Option<Vec<u8>>,
+    pub(super) rom: std::sync::Arc<Vec<u8>>,
+    pub(super) delta_rom: Option<std::sync::Arc<Vec<u8>>>,
     voices: [Voice; 6],
     attenuation: u8,
     delta: Delta,
@@ -113,7 +114,7 @@ impl Adpcm {
 impl Adpcm {
     pub(super) fn new(rom: Vec<u8>) -> Self {
         let mut chip = Self {
-            rom,
+            rom: rom.into(),
             delta_rom: None,
             voices: Default::default(),
             attenuation: 0,
@@ -270,7 +271,7 @@ fn difference(code: u8, step: i32) -> i32 {
     if code & 8 == 0 { magnitude } else { -magnitude }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Voice {
     pages: Pages,
     playing: bool,
@@ -324,7 +325,7 @@ impl Voice {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Delta {
     pages: Pages,
     playing: bool,

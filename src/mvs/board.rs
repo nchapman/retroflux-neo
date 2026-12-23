@@ -13,6 +13,7 @@ use super::{
 };
 use crate::m68k::{Bus, M68k};
 
+mod output;
 mod slots;
 #[cfg(test)]
 mod tests;
@@ -64,7 +65,7 @@ impl Boot {
         w.bytes(&self.bus.ram)?;
         self.bus.calendar.save(w)?;
         self.bus.video.save(w)?;
-        self.bus.sound.save(w)?;
+        self.bus.sound.ready().save(w)?;
         // Use one byte of trailing padding. A non-switchable window always
         // encodes zero, preserving the original fixed-size snapshots.
         w.write(&self.bus.program.bank)?;
@@ -73,6 +74,9 @@ impl Boot {
         self.bus.save_slots(w)?;
         w.write(&self.bus.program.bios_index)?;
         self.bus.video.save_extra(w)?;
+        if self.panel() == Panel::Gambling && self.bus.card == Card::Absent {
+            w.write(&self.bus.unmounted_head)?;
+        }
         Ok(())
     }
 
@@ -116,6 +120,11 @@ impl Boot {
             return Err("MVS BIOS mismatch".into());
         }
         video.load_extra(&mut r)?;
+        let unmounted_head = if self.panel() == Panel::Gambling && self.bus.card == Card::Absent {
+            r.read()?
+        } else {
+            0
+        };
         if !self
             .bus
             .cartridge(resident)
@@ -135,6 +144,7 @@ impl Boot {
         self.start = start;
         self.cpu = cpu;
         self.bus.cabinet = cabinet;
+        self.bus.unmounted_head = unmounted_head;
         self.bus.writable = writable;
         self.bus.watchdog = watchdog;
         self.bus.reply_reads = reply_reads;
@@ -143,9 +153,12 @@ impl Boot {
         self.bus.ram.copy_from_slice(ram);
         self.bus.calendar = calendar;
         self.bus.video = video;
-        self.bus.sound.install(sound);
+        self.bus.sound.access().install(sound);
         self.bus.bind(selected, resident);
-        self.bus.sound.select_board_rom(self.bus.video.board_text);
+        self.bus
+            .sound
+            .access()
+            .select_board_rom(self.bus.video.board_text);
         self.bus.program.board_vectors = vectors;
         self.bus.program.bank = bank;
         Ok(())
@@ -205,7 +218,10 @@ impl Boot {
         self.bus.program.reset_mapping();
         self.bus.writable = false;
         self.bus.video.reset();
-        self.bus.sound.reset(self.start / 3, self.cpu.ticks);
+        self.bus
+            .sound
+            .access()
+            .reset(self.start / 3, self.cpu.ticks);
         self.bus.command = None;
         self.bus.reply_reads = 0;
         self.bus.watchdog = 0;
@@ -228,7 +244,7 @@ impl Boot {
 
     /// Latest stereo segment at the verification profile's requested 48 kHz.
     pub fn audio(&self) -> &[[i16; 2]] {
-        self.bus.sound.audio()
+        self.bus.sound.ready().audio()
     }
 
     /// Run a full 264-line interval, carrying excess cycles across boundaries.
@@ -247,8 +263,13 @@ impl Boot {
         self.bus.video.line_zero();
         self.run_to(self.start + 40 * LINE)?;
         self.bus.video.begin_frame(&self.bus.program.graphics);
-        self.run_to(self.start + FRAME)?;
+        self.bus.sound.begin(self.start + FRAME);
+        if let Err(error) = self.run_to(self.start + FRAME) {
+            self.bus.sound.access();
+            return Err(error);
+        }
         self.bus.video.finish(&self.bus.program.graphics);
+        self.bus.sound.finish(self.start + FRAME);
         // The pin accumulates SekTotalCycles (including carry), but a kick
         // subtracts the elapsed part of this frame before it is charged.
         if let Some(kick) = self.bus.kick.take() {
@@ -258,8 +279,7 @@ impl Boot {
         }
         self.start += FRAME;
         self.bus.video.vblank(self.start);
-        self.bus.sound.finish(self.start);
-        let (sound_cycles, sound_pc) = self.bus.sound.position();
+        let (sound_cycles, sound_pc) = self.bus.sound.ready().position();
         self.bus.calendar.advance(self.cpu.ticks);
         Ok(Boundary {
             watchdog_reset,
@@ -302,13 +322,16 @@ struct MainBus {
     ram: Vec<u8>,
     // Host-owned save region: SRAM, optional 8 KiB extension, then card.
     backup: Vec<u8>,
+    // RAMIndex reserves the card even when its connector is disabled.
+    // Only the first word is reachable by an aligned long past NeoNVRAM2.
+    unmounted_head: u16,
     card: Card,
     writable: bool,
     input: Inputs,
     cabinet: Cabinet,
     video: Video,
     calendar: Calendar,
-    sound: Sound,
+    sound: output::SoundLane,
     command: Option<(u64, u8)>,
     reply_reads: u64,
     watchdog: u64,
@@ -329,11 +352,12 @@ impl MainBus {
         );
         sound.mount_sm1(std::mem::take(&mut program.sm1));
         Self {
-            sound,
+            sound: output::SoundLane::new(sound),
             program,
             slots: slots::Slots::default(),
             ram: vec![0; 65536],
             backup: vec![0; Card::Absent.storage_bytes()],
+            unmounted_head: 0,
             card: Card::Absent,
             writable: false,
             input: Inputs::default(),
@@ -383,7 +407,7 @@ impl MainBus {
             }
             11 | 27 => {
                 self.video.board_text = addr & 16 == 0;
-                self.sound.select_board_rom(self.video.board_text);
+                self.sound.access().select_board_rom(self.video.board_text);
             }
             13 | 29 => self.writable = addr & 16 != 0,
             15 | 31 => self.video.select(usize::from(addr & 16 == 0)),
@@ -440,7 +464,7 @@ impl Bus for MainBus {
             },
             0x320000..=0x33ffff if high => {
                 self.reply_reads += 1;
-                self.sound.reply(at)
+                self.sound.access().reply(at)
             }
             0x320000..=0x33ffff => {
                 (self.calendar.read(at) << 6) | self.cabinet.coins(&self.input, self.capacity())
@@ -531,13 +555,17 @@ impl Bus for MainBus {
 
     fn read32(&mut self, at: u64, addr: u32) -> u32 {
         let addr = addr & 0xffffff;
+        if (0x100000..=0x1fffff).contains(&addr) && addr & 1 == 0 && addr & 0xffff != 0xfffe {
+            let i = addr as usize & 0xffff;
+            return u32::from_le_bytes(self.ram[i..i + 4].try_into().unwrap()).rotate_left(16);
+        }
         if (0x200000..=0x2fffff).contains(&addr) && self.gambling() {
             let hi = self.read16(at, addr);
             let lo = match addr {
                 0x201ffe => self
                     .backup
                     .get(0x12000..0x12002)
-                    .map_or(0, |b| u16::from_le_bytes([b[0], b[1]])),
+                    .map_or(self.unmounted_head, |b| u16::from_le_bytes([b[0], b[1]])),
                 0x2ffffe..=0x2fffff => 0xffff,
                 _ => self.read16(at, addr + 2),
             };
@@ -556,7 +584,7 @@ impl Bus for MainBus {
         let hi = self.read16(at, addr);
         let lo = match addr {
             0x100000..=0x1fffff if addr & 0xffff == 0xfffe => {
-                let bytes = self.sound.ram_head();
+                let bytes = self.sound.access().ram_head();
                 u16::from_le_bytes([bytes[0], bytes[1]])
             }
             0xd00000..=0xdfffff if addr & 0xffff == 0xfffe => self
@@ -591,7 +619,7 @@ impl Bus for MainBus {
             0x300000..=0x30ffff if addr & 1 != 0 => self.kick = Some(at),
             0x320000..=0x32ffff if addr & 1 == 0 => {
                 self.command = Some((at, value));
-                self.sound.command(at, value);
+                self.sound.access().command(at, value);
             }
             0x380000..=0x38ffff if addr & 0xff == 0x21 => {
                 self.select_slot(at, value);
@@ -639,6 +667,11 @@ impl Bus for MainBus {
 
     fn write32(&mut self, at: u64, addr: u32, value: u32) {
         let addr = addr & 0xffffff;
+        if (0x100000..=0x1fffff).contains(&addr) && addr & 1 == 0 && addr & 0xffff != 0xfffe {
+            let i = addr as usize & 0xffff;
+            self.ram[i..i + 4].copy_from_slice(&value.rotate_left(16).to_le_bytes());
+            return;
+        }
         if (0x800000..=0xbfffff).contains(&addr) {
             for (i, byte) in value.to_be_bytes().into_iter().enumerate() {
                 self.card.write(&mut self.backup, addr + i as u32, byte);
@@ -648,12 +681,16 @@ impl Bus for MainBus {
         self.write16(at, addr, (value >> 16) as u16);
         let lo = value as u16;
         match addr {
-            0x100000..=0x1fffff if addr & 0xffff == 0xfffe => {
-                self.sound.ram_head().copy_from_slice(&lo.to_le_bytes())
-            }
+            0x100000..=0x1fffff if addr & 0xffff == 0xfffe => self
+                .sound
+                .access()
+                .ram_head()
+                .copy_from_slice(&lo.to_le_bytes()),
             0x201ffe if self.gambling() => {
                 if let Some(bytes) = self.backup.get_mut(0x12000..0x12002) {
                     bytes.copy_from_slice(&lo.to_le_bytes());
+                } else {
+                    self.unmounted_head = lo;
                 }
             }
             0x2ffffe..=0x2fffff if !self.program.empty && self.program.cart.len() > super::BANK => {

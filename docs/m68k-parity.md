@@ -102,7 +102,15 @@ word calls as in `m68k_in.c`, despite generic PD simulation being off.
   actual PC-relative CLR destinations (`423a`, `427b`) take vector 4 in
   34 cycles before operand dispatch. MOVE destinations are validated by
   the high ten bits (`GROUP[op >> 6]`), not the low source column. The
-  extension-fetch boundary test also checks `35c0` and `37c0`.
+  extension-fetch boundary test also checks `35c0` and `37c0`, as well as
+  `50fa`, `e0fb`, `d13a` and `08fb` (condition, shift, add and bit families).
+  The review concern about reaching `store(Ea::Value)` overlooks the
+  `timing::cycles` guard **before** `execute` in `M68k::dispatch`. The pin's
+  `m68k_in.c` alterable masks exclude the two PC-relative forms. The
+  regression checks vector 4, the 34-cycle charge and no extension refill,
+  not just the absence of a panic. `every_encoding_executes_or_vectors_and_advances_time`
+  also checks all 65,536 opcodes against the illegal-vector bus sequence.
+  Making those operands writable would break the pinned behavior.
 - `m68000_intf.cpp` (ReadLong, FetchLong, WriteLong) selects one mapping
   for an even long. `MainBus` follows contiguous physical bytes across the
   P-ROM window, two vector copies, BIOS padding, palette, work RAM and
