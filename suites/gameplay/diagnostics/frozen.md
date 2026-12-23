@@ -1,7 +1,7 @@
 # Frozen arcade gameplay
 
-**19 distinct games, 74,674 steps.** A fresh offline FBNeo self-replay of
-all 19 locks passed: five games each on MVS, CPS-1 and CPS-2, four on CPS-3.
+**20 distinct games, 76,762 steps.** A fresh offline FBNeo self-replay of
+all 20 locks passed: five games each on MVS, CPS-1, CPS-2 and CPS-3.
 These are private, reviewed recordings, not project acceptance suites.
 For Metal Slug and Puzzle Bobble, see the [MVS review and checksums](../README.md).
 The table below tracks subsequent titles. Each row represents one parent,
@@ -44,6 +44,7 @@ A hit is not a round clear; the replay may continue after the event.
 | CPS-3 | `sfiii3-pilot-03` | 1,890 | Twelve hits Alex for 1,900 total (1,332), crosses sides and reaches 2,600 points (1,764). |
 | CPS-3 | `jojo-pilot-03` | 2,088 | P1 lands a kick (1,368) and activates Stand (1,620); the opponent answers with a three-hit combo (2,034). |
 | CPS-3 | `sfiii2-pilot-03` | 2,088 | Alex earns a 1,000-point Tech Bonus against Necro (1,008) and attacks from the right (1,710). |
+| CPS-3 | `sfiii-pilot-01` | 2,088 | Dudley is down as Ken fires a projectile (1,116), then knocks out Ken with a punch at 3,700 points (1,962). |
 
 **Separate candidate result:** The Rust export matched `ffight` and `sf2`
 on all four channels through the final frame. Reference self-replay
@@ -95,6 +96,7 @@ content, options, milestones and expected observations.
 | `sfiii3` | `14312d3c2409fe87b6c73fa0110c4e09d1ffbcf618f5903bcf975b2f6b45c3c6` |
 | `jojo` | `0e2e1caf271c03655716b31c53c94c3a5f2695fadeef358d6db49c9bc1e57db1` |
 | `sfiii2` | `4e6282bc88541cdce7cded848527451791bccc0b6b8b6f80f3829243eca6264b` |
+| `sfiii` | `e92acdf97ac12c0cccef1bf6cf93ed0a78cbd280b1e71fbc9b07097430ad3f42` |
 
 ## Offline replay
 

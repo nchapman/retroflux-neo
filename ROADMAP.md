@@ -35,10 +35,11 @@ not acceptance or Rust parity. A driver in the queue does not authorize play.
 | MVS | `mslug`, `pbobblen`, `blazstar`, `wjammers`, `samsho2` | Complete |
 | CPS-1 | `ffight`, `sf2`, `ghouls`, `strider`, `1941` | Complete |
 | CPS-2 | `avsp`, `sfa3`, `19xx`, `spf2t`, `ddsom` | Complete |
-| CPS-3 | `redearth`, `sfiii3`, `jojo`, `sfiii2` | `jojoba` blocked |
+| CPS-3 | `redearth`, `sfiii3`, `jojo`, `sfiii2`, `sfiii` | Complete |
 
-The available `jojoba` ZIP differs from the pinned parent in five members.
-Do not load it as the parent or count a regional clone in its place.
+Street Fighter III: New Generation (`sfiii`, Europe 970204) fills the fifth
+CPS-3 slot. We excluded `jojoba` because five archive members differed from
+the pinned parent.
 
 See the [reviewed recordings and lock digests](suites/gameplay/diagnostics/frozen.md).
 Inspect and watch the first pilot before batching. For each game, record an observed gameplay event
