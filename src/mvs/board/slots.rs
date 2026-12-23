@@ -41,6 +41,10 @@ impl Boot {
 }
 
 impl MainBus {
+    pub(super) fn resident(&self) -> u8 {
+        self.slots.resident
+    }
+
     pub(super) fn capacity(&self) -> usize {
         self.slots.parked.len().max(1)
     }

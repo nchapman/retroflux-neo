@@ -51,7 +51,9 @@ mise run lab -- profile report --input target/profiles/drift-131/capture.json \
   runs a separate full replay from cold, hashing the native-bench.v1 output
   transcript, state and persistent bytes. Different digests stop comparison.
 - A separate `profile` build drains counters once per step, including idle
-  buckets. `m68k.dispatch` counts fetched opcodes including illegal ones;
+  buckets. `m68k.dispatch` counts executed opcodes including illegal ones;
+  `m68k.traced` is its predecoded subset. That subset bypasses the ordinary
+  family and EA decoders; its RAM transfers still count as bus accesses.
   `m68k.folded_cycles` and `z80.folded_cycles` record skipped polling
   cycles in the respective CPU's clock units. `z80.dispatch` counts executed
   steps, including HALT fetches but not folded iterations. The grouped

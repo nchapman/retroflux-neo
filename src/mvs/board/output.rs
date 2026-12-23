@@ -12,6 +12,16 @@ pub(super) struct SoundLane {
     board: Box<Sound>,
     worker: Option<Output>,
     pending: bool,
+    // Scheduling hint only: predict the last pre-display interaction.
+    touched: bool,
+    start: Start,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Start {
+    Frame,
+    LineZero,
+    Display,
 }
 
 impl SoundLane {
@@ -20,10 +30,40 @@ impl SoundLane {
             board: Box::new(board),
             worker: Output::new(),
             pending: false,
+            touched: false,
+            start: Start::Frame,
         }
     }
 
-    pub(super) fn begin(&mut self, end: u64) {
+    pub(super) fn start_frame(&mut self, end: u64) {
+        self.touched = false;
+        if self.start == Start::Frame {
+            self.begin(end);
+        }
+    }
+
+    pub(super) fn after_blank(&mut self, end: u64) {
+        let wait = self.start == Start::Display;
+        self.start = if std::mem::take(&mut self.touched) {
+            Start::LineZero
+        } else {
+            Start::Frame
+        };
+        if !wait && !self.pending {
+            self.begin(end);
+        }
+    }
+
+    pub(super) fn at_display(&mut self, end: u64) {
+        if self.touched {
+            self.start = Start::Display;
+        }
+        if !self.pending {
+            self.begin(end);
+        }
+    }
+
+    fn begin(&mut self, end: u64) {
         debug_assert!(!self.pending);
         // Clone only mutable state. Shared ROMs and waveform tables stay
         // available to the serial path even if the worker exits mid-job.
@@ -41,6 +81,7 @@ impl SoundLane {
     }
 
     pub(super) fn access(&mut self) -> &mut Sound {
+        self.touched = true;
         // A mapping change can move ROMs to another slot. Join first so
         // that the board owns their buffers exclusively again.
         if let Some(_job) = self.receive() {
@@ -199,6 +240,8 @@ mod tests {
                     thread,
                 }),
                 pending: false,
+                touched: false,
+                start: Start::Frame,
             };
             lane.begin(FRAME);
             lane.finish(FRAME);
@@ -248,6 +291,33 @@ mod tests {
                 .collect();
             assert_eq!(counts, expected);
             assert!(take_mvs().all(|(_, n)| n == 0));
+        }
+    }
+
+    #[test]
+    fn changing_command_phases_match_serial_sound_across_restarts() {
+        let mut lane = SoundLane::new(board());
+        let mut serial = board();
+        for (frame, mask) in [0, 1, 1, 3, 2, 2, 0, 7, 4, 0].into_iter().enumerate() {
+            let start = frame as u64 * FRAME;
+            let end = start + FRAME;
+            lane.start_frame(end);
+            for (phase, offset) in [(1, 1200), (2, 16000), (4, 64000)] {
+                if mask & phase != 0 {
+                    let value = frame as u8 + phase;
+                    lane.access().command(start + offset, value);
+                    serial.command(start + offset, value);
+                }
+                match phase {
+                    1 => lane.after_blank(end),
+                    2 => lane.at_display(end),
+                    _ => {}
+                }
+            }
+            serial.finish(end);
+            lane.finish(end);
+            assert_eq!(lane.ready().audio(), serial.audio());
+            assert!(state(lane.ready()) == state(&serial), "frame {frame}");
         }
     }
 

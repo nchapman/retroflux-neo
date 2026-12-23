@@ -17,6 +17,7 @@ struct Ram {
     level: u8,
     hold_irq: bool,
     stable: bool,
+    mapping: u8,
     acknowledged: Option<(usize, u8)>,
     irq_on_write: Option<(u32, u8)>,
     events: Vec<(u64, Access)>,
@@ -69,6 +70,18 @@ impl Bus for Ram {
         (self.stable && addr < 0x400 && addr & 1 == 0).then(|| self.word(addr as usize))
     }
 
+    fn trace_key(&self) -> Option<u8> {
+        self.stable.then_some(self.mapping)
+    }
+
+    fn trace_word(&self, addr: u32) -> Option<u16> {
+        self.stable_word(addr)
+    }
+
+    fn trace_data(&self, addr: u32, bytes: u32) -> bool {
+        self.stable && addr >= 0x400 && addr <= 0x1000 - bytes && (bytes == 1 || addr & 1 == 0)
+    }
+
     fn irq(&self) -> u8 {
         self.level
     }
@@ -92,6 +105,91 @@ fn setup(program: &[u16]) -> (M68k, Ram) {
     let mut cpu = M68k::default();
     cpu.reset(&mut ram);
     (cpu, ram)
+}
+
+#[test]
+fn predecoded_loops_match_stepwise_ram_flags_stack_and_prefetch() {
+    for program in [
+        // Subtract and compare on RAM, leaving by a short branch after underflow.
+        &[0x5339, 0, 0x401, 0x0c39, 250, 0, 0x401, 0x62f0][..],
+        // Balanced call with a stack spill, arithmetic and rotation.
+        &[
+            0x4eba, 6, 0x60fa, 0, 0x3f03, 0x3639, 0, 0x400, 0xe65b, 0x0643, 0x1234, 0xd779, 0,
+            0x402, 0x361f, 0x4e75,
+        ],
+        // Forward word branch, clear, quick add, then backward word branch.
+        &[
+            0x0c79, 2, 0, 0x402, 0x6700, 16, 0x4279, 0, 0x404, 0x5279, 0, 0x402, 0x6000, 0xffe6,
+        ],
+        // A subroutine may overwrite its own return address. Exit at the real RTS.
+        &[0x4eba, 6, 0x60fa, 0, 0x5279, 0, 0x7fe, 0x4e75],
+    ] {
+        for budget in (1..800).step_by(3) {
+            let (mut fast, mut bus) = setup(program);
+            bus.stable = true;
+            bus.words(0x400, &[0x8300, 0, 0x7777]);
+            fast.r[3] = 0x1234_ffff;
+            let (mut slow, _) = setup(program);
+            slow.r = fast.r;
+            let mut reference = bus.clone();
+            let end = fast.ticks + budget;
+            fast.run_trace(&mut bus, end, &mut BackEdge::default())
+                .expect("eligible loop");
+            while slow.ticks < fast.ticks {
+                slow.step(&mut reference);
+            }
+            assert_eq!(
+                (fast.pc, fast.ticks, fast.sr, fast.pref_addr, fast.pref_word),
+                (slow.pc, slow.ticks, slow.sr, slow.pref_addr, slow.pref_word)
+            );
+            assert_eq!(fast.r, slow.r);
+            assert_eq!(bus.bytes, reference.bytes);
+        }
+    }
+}
+
+#[test]
+fn cached_loop_rechecks_rom_mapping_and_stack_bounds() {
+    let (mut cpu, mut bus) = setup(&[0x3f02, 0x301f, 0x60fa]);
+    cpu.r[2] = 7;
+    bus.stable = true;
+    let mut hot = BackEdge::default();
+    let end = cpu.ticks + 26;
+    cpu.run_trace(&mut bus, end, &mut hot).unwrap();
+    assert_eq!(cpu.r[0], 7);
+    assert_eq!(cpu.pc, 0x100);
+
+    // Remapping the same addresses must not replay the old MOVE pair.
+    bus.mapping = 1;
+    bus.words(0x100, &[0x0640, 9, 0x60fa]);
+    cpu.run_trace(&mut bus, cpu.ticks + 18, &mut hot).unwrap();
+    assert_eq!(cpu.r[0], 16);
+
+    bus.mapping = 0;
+    bus.words(0x100, &[0x3f02, 0x301f, 0x60fa]);
+    cpu.run_trace(&mut bus, cpu.ticks + 26, &mut hot).unwrap();
+    cpu.r[SP] = 0x400;
+    bus.events.clear();
+    assert!(cpu.run_trace(&mut bus, end + 100, &mut hot).is_none());
+    assert!(bus.events.is_empty());
+}
+
+#[test]
+fn predecode_rejects_device_operands_or_stale_opcodes_without_transfers() {
+    for address in [0x100, 0x401, 0x1000, 0x402] {
+        let (mut cpu, mut bus) = setup(&[0x5279, 0, address, 0x60f8]);
+        bus.stable = true;
+        if address == 0x402 {
+            cpu.pref_addr = cpu.pc;
+            cpu.pref_word = 0x4e71;
+        }
+        bus.events.clear();
+        assert!(
+            cpu.run_trace(&mut bus, 1000, &mut BackEdge::default())
+                .is_none()
+        );
+        assert!(bus.events.is_empty());
+    }
 }
 
 #[test]

@@ -258,6 +258,11 @@ struct Ports {
 }
 
 impl Ports {
+    #[inline(never)]
+    fn fetch_split(&mut self, at: u64, addr: u16) -> u16 {
+        u16::from_le_bytes([self.read(at, addr), self.read(at, addr.wrapping_add(1))])
+    }
+
     // Keep the bank decoder out of the fixed M1 fetch path.
     #[inline(never)]
     fn read_mapped(&self, addr: usize) -> u8 {
@@ -284,7 +289,19 @@ impl Bus for Ports {
         if addr < 0x8000 && !self.board_rom {
             return self.rom[addr];
         }
+        if addr >= 0xf800 {
+            return self.ram[addr & 0x7ff];
+        }
         self.read_mapped(addr)
+    }
+
+    #[inline(always)]
+    fn fetch_word(&mut self, at: u64, addr: u16) -> u16 {
+        if addr < 0x7fff && !self.board_rom {
+            let i = usize::from(addr);
+            return u16::from_le_bytes([self.rom[i], self.rom[i + 1]]);
+        }
+        self.fetch_split(at, addr)
     }
 
     fn write(&mut self, _at: u64, addr: u16, value: u8) {
@@ -519,6 +536,29 @@ mod tests {
         // The last OUT crosses the sync target. Its reply survives ZetReset.
         sound.reset(FRAME, 3 * (FRAME + 16));
         assert_eq!(sound.reply(3 * FRAME), 0xff);
+    }
+
+    #[test]
+    fn absolute_jump_poll_preserves_refresh_and_skips_only_complete_iterations() {
+        // LD HL,$f800; LD A,(HL); AND A; JP Z,$0003.
+        let mut fast = Sound::new(vec![0x21, 0, 0xf8, 0x7e, 0xa7, 0xca, 3, 0, 0x76], vec![]);
+        let mut slow = fast.clone();
+        #[cfg(feature = "profile")]
+        crate::profile::take_sound();
+        for target in [512, 4011, 4050, 4070, 4120] {
+            if target == 4050 {
+                fast.bus.ram[0] = 1;
+                slow.bus.ram[0] = 1;
+            }
+            fast.sync(target * 3);
+            while slow.cpu.ticks < target {
+                slow.cpu.step(&mut slow.bus);
+                slow.bus.ym.advance(slow.cpu.ticks);
+            }
+            assert_eq!(fast.cpu, slow.cpu);
+        }
+        #[cfg(feature = "profile")]
+        assert!(crate::profile::take_sound().folded_cycles > 3000);
     }
 
     #[test]

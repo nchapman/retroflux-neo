@@ -27,6 +27,20 @@ fn word_reads_respect_vectors_empty_sockets_and_the_last_cartridge_word() {
 }
 
 #[test]
+fn banked_words_follow_page_strobes_for_both_fetch_and_data() {
+    for mut bus in [main_bus(), MainBus::new(banked())] {
+        for bank in [0, 1, 7] {
+            bus.write8(0, 0x2ffff1, bank);
+            for address in [0x200000, 0x201ffe, 0x202000, 0x2ffffe] {
+                let expected = bus.program.read_word(address).unwrap();
+                assert_eq!(bus.fetch16(0, address), expected);
+                assert_eq!(bus.read16(0, address), expected);
+            }
+        }
+    }
+}
+
+#[test]
 fn direct_long_reads_follow_the_starting_rom_even_across_pages() {
     let mut bus = MainBus::new(banked());
     assert_eq!(bus.read32(0, 0x0ffffe), 0x7777_6666);

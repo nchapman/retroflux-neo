@@ -262,12 +262,8 @@ impl Boot {
             self.bus.cabinet.watchdog_reset();
             self.reset_devices();
         }
-        self.run_to(self.start + 16 * LINE)?;
-        self.bus.video.line_zero();
-        self.run_to(self.start + 40 * LINE)?;
-        self.bus.video.begin_frame(&self.bus.program.graphics);
-        self.bus.sound.begin(self.start + FRAME);
-        if let Err(error) = self.run_to(self.start + FRAME) {
+        self.bus.sound.start_frame(self.start + FRAME);
+        if let Err(error) = self.run_display() {
             self.bus.sound.access();
             return Err(error);
         }
@@ -296,7 +292,18 @@ impl Boot {
         })
     }
 
+    fn run_display(&mut self) -> Result<(), String> {
+        self.run_to(self.start + 16 * LINE)?;
+        self.bus.video.line_zero();
+        self.bus.sound.after_blank(self.start + FRAME);
+        self.run_to(self.start + 40 * LINE)?;
+        self.bus.video.begin_frame(&self.bus.program.graphics);
+        self.bus.sound.at_display(self.start + FRAME);
+        self.run_to(self.start + FRAME)
+    }
+
     fn run_to(&mut self, until: u64) -> Result<(), String> {
+        let mut hot = crate::m68k::BackEdge::default();
         while self.cpu.ticks < until {
             let before = self.cpu.ticks;
             if self.bus.video.poll(before) && before >= self.start + 40 * LINE {
@@ -310,7 +317,7 @@ impl Boot {
                 .filter(|&due| due > before)
                 .map_or(self.bus.segment, |due| due.min(self.bus.segment));
             let end = self.bus.run_end;
-            self.cpu.run_slice(&mut self.bus, end);
+            self.cpu.run_cached(&mut self.bus, end, &mut hot);
             #[cfg(feature = "profile")]
             crate::profile::count(|w| w.slices += 1);
             if self.cpu.ticks <= before {
@@ -386,11 +393,14 @@ impl MainBus {
             let i = (addr as usize - 0xc00000) >> 1;
             return u16::from_le_bytes(self.program.bios.as_chunks::<2>().0[i]);
         }
-        if (0x202000..=0x2fffff).contains(&addr)
-            && self.gambling()
-            && let Some(word) = self.program.read_word(addr)
+        // Only the first 8 KiB of the gambling overlay is also MAP_FETCH.
+        if (0x200000..0x300000).contains(&addr)
+            && addr & 1 == 0
+            && !self.program.empty
+            && (addr >= 0x202000 || !self.gambling())
         {
-            return word;
+            let i = self.program.bank_offset(addr) >> 1;
+            return u16::from_le_bytes(self.program.cart.as_chunks::<2>().0[i]);
         }
         self.read16(at, addr)
     }
@@ -406,6 +416,10 @@ impl MainBus {
                 0x2c0000 => 3,
                 _ => 0xffff,
             };
+        }
+        if (0x200000..0x300000).contains(&addr) && addr & 1 == 0 && !self.program.empty {
+            let i = self.program.bank_offset(addr) >> 1;
+            return u16::from_le_bytes(self.program.cart.as_chunks::<2>().0[i]);
         }
         if let Some(word) = self.program.read_word(addr) {
             return word;
@@ -444,6 +458,79 @@ impl MainBus {
         }
     }
 
+    #[inline(never)]
+    fn read_byte_other(&mut self, at: u64, addr: u32) -> u8 {
+        let offset = (addr as usize & 0xffff) ^ 1;
+        let high = addr & 1 == 0;
+        match addr {
+            0x200000..=0x201fff if self.gambling() => self.backup[0x10000 + offset],
+            0x202000..=0x2fffff if self.gambling() => match addr {
+                0x280001 => !self.input.coins,
+                0x2c0001 => 3,
+                _ => 0xff,
+            },
+            0x800000..=0xbfffff => self.card.read(&self.backup, addr),
+            0xd00000..=0xdfffff => self.backup[offset],
+            0x300000..=0x31ffff => match addr & 255 {
+                0 => self.cabinet.stick(&self.input, 0),
+                offset => self
+                    .cabinet
+                    .switches(&self.input, offset as u8, self.capacity()),
+            },
+            0x320000..=0x33ffff if high => {
+                self.reply_reads += 1;
+                self.sound.access().reply(at)
+            }
+            0x320000..=0x33ffff => {
+                (self.calendar.read(at) << 6) | self.cabinet.coins(&self.input, self.capacity())
+            }
+            0x340000..=0x35ffff if high => self.cabinet.stick(&self.input, 1),
+            0x380000..=0x39ffff if high => self.cabinet.buttons(&self.input, self.card.contacts()),
+            0x3c0000..=0x3dffff if high => (self.video.read(at, addr) >> 8) as u8,
+            0x400000..=0x401fff | 0x420000..=0x7fffff => self.video.color(addr as usize),
+            _ => self
+                .program
+                .read_word(addr & !1)
+                .unwrap_or(0xffff)
+                .to_be_bytes()[addr as usize & 1],
+        }
+    }
+
+    #[inline(never)]
+    fn write_byte_other(&mut self, at: u64, addr: u32, value: u8) {
+        let offset = (addr as usize & 0xffff) ^ 1;
+        match addr {
+            0x200000..=0x201fff if self.gambling() => self.backup[0x10000 + offset] = value,
+            0x2ffff0..=0x2fffff => {
+                self.program.write_byte(addr, value);
+            }
+            0x800000..=0xbfffff => self.card.write(&mut self.backup, addr, value),
+            0xd00000..=0xdfffff if self.writable => self.backup[offset] = value,
+            0x300000..=0x30ffff if addr & 1 != 0 => self.kick = Some(at),
+            0x320000..=0x32ffff if addr & 1 == 0 => {
+                self.command = Some((at, value));
+                self.sound.access().command(at, value);
+            }
+            0x380000..=0x38ffff if addr & 0xff == 0x21 => {
+                self.select_slot(at, value);
+            }
+            // WriteIO1 latches the inverted byte. The pin disables the
+            // separate display strobe and does not clear the latch on reset.
+            0x380000..=0x38ffff if addr & 0xff == 0x41 => self.led_latch = !value,
+            0x380000..=0x38ffff if addr & 0x7f == 0x51 => self.calendar.write(at, value),
+            0x380000..=0x38ffff => self.cabinet.write(addr as u8, value),
+            0x3a0000..=0x3affff => self.strobe(addr, value),
+            0x3c0000..=0x3dffff => {
+                self.video.dirty = true;
+                if addr & 1 == 0 {
+                    self.video_write(at, addr, u16::from_be_bytes([value; 2]));
+                }
+            }
+            0x400000..=0x7fffff => self.video.paint(addr as usize, value),
+            _ => {}
+        }
+    }
+
     fn gambling(&self) -> bool {
         self.cabinet.panel == Panel::Gambling && !self.program.empty
     }
@@ -478,6 +565,23 @@ impl MainBus {
 }
 
 impl Bus for MainBus {
+    fn trace_key(&self) -> Option<u8> {
+        (!self.program.empty).then(|| self.resident())
+    }
+
+    fn trace_word(&self, addr: u32) -> Option<u16> {
+        if (super::VECTOR_BYTES..0x100000).contains(&addr) && !self.program.empty {
+            self.program.read_word(addr)
+        } else {
+            None
+        }
+    }
+
+    fn trace_data(&self, addr: u32, bytes: u32) -> bool {
+        (0x100000..0x200000).contains(&addr)
+            && (bytes == 1 || addr & 1 == 0 && (addr & 0xffff) + bytes <= 0x10000)
+    }
+
     fn stable_word(&self, addr: u32) -> Option<u16> {
         if addr & 1 != 0 {
             return None;
@@ -503,45 +607,16 @@ impl Bus for MainBus {
     // Device acknowledge is a separate software write to the video controller.
     fn acknowledge(&mut self, _level: u8) {}
 
+    #[inline(always)]
     fn read8(&mut self, at: u64, addr: u32) -> u8 {
         #[cfg(feature = "profile")]
         crate::profile::count(|w| w.bus[3] += 1);
         let addr = addr & 0xffffff;
         let offset = (addr as usize & 0xffff) ^ 1;
-        let high = addr & 1 == 0;
-        match addr {
-            0x100000..=0x1fffff => self.ram[offset],
-            0x200000..=0x201fff if self.gambling() => self.backup[0x10000 + offset],
-            0x202000..=0x2fffff if self.gambling() => match addr {
-                0x280001 => !self.input.coins,
-                0x2c0001 => 3,
-                _ => 0xff,
-            },
-            0x800000..=0xbfffff => self.card.read(&self.backup, addr),
-            0xd00000..=0xdfffff => self.backup[offset],
-            0x300000..=0x31ffff => match addr & 255 {
-                0 => self.cabinet.stick(&self.input, 0),
-                offset => self
-                    .cabinet
-                    .switches(&self.input, offset as u8, self.capacity()),
-            },
-            0x320000..=0x33ffff if high => {
-                self.reply_reads += 1;
-                self.sound.access().reply(at)
-            }
-            0x320000..=0x33ffff => {
-                (self.calendar.read(at) << 6) | self.cabinet.coins(&self.input, self.capacity())
-            }
-            0x340000..=0x35ffff if high => self.cabinet.stick(&self.input, 1),
-            0x380000..=0x39ffff if high => self.cabinet.buttons(&self.input, self.card.contacts()),
-            0x3c0000..=0x3dffff if high => (self.video.read(at, addr) >> 8) as u8,
-            0x400000..=0x401fff | 0x420000..=0x7fffff => self.video.color(addr as usize),
-            _ => self
-                .program
-                .read_word(addr & !1)
-                .unwrap_or(0xffff)
-                .to_be_bytes()[addr as usize & 1],
+        if (0x100000..=0x1fffff).contains(&addr) {
+            return self.ram[offset];
         }
+        self.read_byte_other(at, addr)
     }
 
     #[inline(always)]
@@ -655,42 +730,17 @@ impl Bus for MainBus {
         u32::from(hi) << 16 | u32::from(lo)
     }
 
+    #[inline(always)]
     fn write8(&mut self, at: u64, addr: u32, value: u8) {
         #[cfg(feature = "profile")]
         crate::profile::count(|w| w.bus[6] += 1);
         let addr = addr & 0xffffff;
         let offset = (addr as usize & 0xffff) ^ 1;
-        match addr {
-            0x100000..=0x1fffff => self.ram[offset] = value,
-            0x200000..=0x201fff if self.gambling() => self.backup[0x10000 + offset] = value,
-            0x2ffff0..=0x2fffff => {
-                self.program.write_byte(addr, value);
-            }
-            0x800000..=0xbfffff => self.card.write(&mut self.backup, addr, value),
-            0xd00000..=0xdfffff if self.writable => self.backup[offset] = value,
-            0x300000..=0x30ffff if addr & 1 != 0 => self.kick = Some(at),
-            0x320000..=0x32ffff if addr & 1 == 0 => {
-                self.command = Some((at, value));
-                self.sound.access().command(at, value);
-            }
-            0x380000..=0x38ffff if addr & 0xff == 0x21 => {
-                self.select_slot(at, value);
-            }
-            // WriteIO1 latches the inverted byte. The pin disables the
-            // separate display strobe and does not clear the latch on reset.
-            0x380000..=0x38ffff if addr & 0xff == 0x41 => self.led_latch = !value,
-            0x380000..=0x38ffff if addr & 0x7f == 0x51 => self.calendar.write(at, value),
-            0x380000..=0x38ffff => self.cabinet.write(addr as u8, value),
-            0x3a0000..=0x3affff => self.strobe(addr, value),
-            0x3c0000..=0x3dffff => {
-                self.video.dirty = true;
-                if addr & 1 == 0 {
-                    self.video_write(at, addr, u16::from_be_bytes([value; 2]));
-                }
-            }
-            0x400000..=0x7fffff => self.video.paint(addr as usize, value),
-            _ => {}
+        if (0x100000..=0x1fffff).contains(&addr) {
+            self.ram[offset] = value;
+            return;
         }
+        self.write_byte_other(at, addr, value)
     }
 
     #[inline(always)]

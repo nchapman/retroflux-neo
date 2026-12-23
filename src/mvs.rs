@@ -254,15 +254,7 @@ impl ProgramBus {
         let (region, offset) = match address {
             0..VECTOR_BYTES if self.board_vectors => (&self.bios, address as usize),
             0..=0x0fffff => (&self.cart, address as usize),
-            0x200000..=0x2fffff => {
-                // One-page boards mirror P1. Larger boards start at page 1.
-                let page = if self.cart.len() > BANK {
-                    1 + usize::from(self.bank)
-                } else {
-                    0
-                };
-                (&self.cart, page * BANK + (address as usize - 0x200000))
-            }
+            0x200000..=0x2fffff => (&self.cart, self.bank_offset(address)),
             BIOS_BASE..=0xc7ffff => {
                 let offset = address - BIOS_BASE;
                 if !self.empty && self.board_vectors && offset < VECTOR_BYTES {
@@ -298,6 +290,17 @@ impl ProgramBus {
         self.cart
             .get(offset..offset + 2)
             .map_or(0, |bytes| u16::from_le_bytes([bytes[0], bytes[1]]))
+    }
+
+    #[inline(always)]
+    fn bank_offset(&self, address: u32) -> usize {
+        // One-page boards mirror P1. Larger boards start at page 1.
+        let page = if self.cart.len() > BANK {
+            1 + usize::from(self.bank)
+        } else {
+            0
+        };
+        page * BANK + (address as usize - 0x200000)
     }
 
     fn valid_bank(&self, bank: u8) -> bool {

@@ -15,6 +15,8 @@ mod ea;
 #[cfg(test)]
 mod tests;
 mod timing;
+mod trace;
+pub(crate) use trace::BackEdge;
 
 use ea::{Ea, Size, Size::*};
 use retroflux_state::{Reader, State, Writer};
@@ -61,6 +63,18 @@ pub(crate) trait Bus {
     // until the next scheduler boundary. Other buses opt out by default.
     fn stable_word(&self, _addr: u32) -> Option<u16> {
         None
+    }
+    // Opt in only for code that cannot change through any trace_data
+    // transfer. Such transfers must be ordinary RAM with no device effects.
+    // Different fixed ROM mappings within a run must have distinct keys.
+    fn trace_key(&self) -> Option<u8> {
+        None
+    }
+    fn trace_word(&self, _addr: u32) -> Option<u16> {
+        None
+    }
+    fn trace_data(&self, _addr: u32, _bytes: u32) -> bool {
+        false
     }
     fn irq(&self) -> u8;
     fn acknowledge(&mut self, level: u8);
@@ -185,7 +199,12 @@ impl M68k {
 
     /// Sample the IRQ line once per execute call (and on explicit SR loads).
     /// An interrupt at entry still retires the first handler instruction.
-    pub(crate) fn run_slice(&mut self, bus: &mut impl Bus, mut end: u64) {
+    #[cfg(test)]
+    pub(crate) fn run_slice(&mut self, bus: &mut impl Bus, end: u64) {
+        self.run_cached(bus, end, &mut BackEdge::default());
+    }
+
+    pub(crate) fn run_cached(&mut self, bus: &mut impl Bus, mut end: u64, hot: &mut BackEdge) {
         debug_assert!(end > self.ticks);
         self.check_irq(bus);
         if self.stopped {
@@ -200,7 +219,7 @@ impl M68k {
         let mut first = self.pc & ADDRESS;
         loop {
             let before = self.ticks;
-            self.dispatch(bus, end);
+            self.dispatch(bus, end, hot);
             end = bus.adjusted_end(end);
             if self.ticks >= end {
                 return;
@@ -214,7 +233,7 @@ impl M68k {
     }
 
     #[inline(always)]
-    fn dispatch(&mut self, bus: &mut impl Bus, end: u64) {
+    fn dispatch(&mut self, bus: &mut impl Bus, end: u64, hot: &mut trace::BackEdge) {
         let pc = self.pc;
         #[cfg(feature = "diagnostics")]
         bus.trace_pc(Some(pc & ADDRESS));
@@ -236,8 +255,15 @@ impl M68k {
             self.ticks = end;
         }
         self.ticks = self.ticks.wrapping_add(u64::from(base));
-        if op >> 12 == 6 && self.pc < pc && end.saturating_sub(self.ticks) >= 64 {
-            self.fold_poll(bus, pc, op, base, end);
+        if op >> 12 == 6
+            && self.pc < pc
+            && end.saturating_sub(self.ticks) >= 64
+            && self.fold_poll(bus, pc, op, base, end).is_none()
+            && !cfg!(feature = "diagnostics")
+            && end - self.ticks >= 128
+            && hot.repeated(pc, self.pc)
+        {
+            self.run_trace(bus, end, hot);
         }
     }
 

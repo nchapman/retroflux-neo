@@ -76,14 +76,41 @@ run **`mise run build:pgo`** instead of `mise run build:export` in the
 directly via `sh tools/lab.sh`; `bench:suite` would rebuild the ordinary
 export. Do not run other builds or benchmarks during training.
 
+### From the aggregate threshold to individual routes
+
+The host build now uses `-Ctarget-cpu=native` for both passes; do not
+distribute it as a portable export. After the aggregate campaign we added
+Aero Fighters 2 and Windjammers to the four training routes, bringing the
+training set to six. One optimized binary still serves all 14.
+
+- Separate Lab counters on Neo Drift Out showed 226 scheduler slices per
+  frame on average. A decoder cache scoped to a single slice reached only
+  24 instructions/frame. Keeping one hot backward path across contiguous
+  slices within a board run reached 8,160. The key includes ROM slot, PC
+  and stack pointer. Only immutable fixed-ROM code and validated RAM
+  operands qualify. No loop iterations are dropped. Unexpected control
+  flow and slice boundaries resume with the real PC and prefetched word.
+- Moving speculative sound to frame start improved the two additional
+  routes but caused frequent discarded work on Metal Slug. Predicting
+  the last pre-display interaction lets the sound worker start earlier
+  without always having to redo its work. The prediction is not guest
+  state. Single-step tests cover read-only Z80 loops with absolute jumps,
+  and serial comparisons exercise changing command phases.
+- Reproduce the CPU counter comparison with
+  `mise run profile -- --case neodrift-gameplay --trials 1`. For the
+  worker use `mise run profile -- --case mslug-mission1 --trials 1 --sample-sound --repeat 3`.
+  These ordinary profile builds are separate from the PGO benchmark.
+
+### Training details
+
 This opt-in build temporarily puts an instrumented export at the local
-candidate path. It runs four complete frozen Lab replays, merges their
+candidate path. It runs six complete frozen Lab replays, merges their
 LLVM counters (excluding build scripts) and builds a single uninstrumented
 release export for **all** routes. No guest instructions, game identifiers
-or recordings are embedded by the optimizer. Training uses Metal Slug,
+or recordings are embedded by the optimizer. The first campaign trained on Metal Slug,
 Neo Drift Out, KOF '97 and Blazing Star, the four largest absolute gaps to
 2× at `7b79e91`. They overlap the evaluation set. The other ten routes
-were not used to train LLVM, but were used during engineering. Neither
+in that campaign were not used to train LLVM, but were used during engineering. Neither
 group is a blind test. The FBNeo binary stays pinned; the comparison is
 between these builds, not between languages under identical compiler flags.
 

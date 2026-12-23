@@ -64,6 +64,7 @@ pub fn take() -> [(&'static str, u64); 2] {
 #[derive(Default)]
 pub(crate) struct Work {
     pub dispatch: u64,
+    pub traced: u64,
     main_map: Rows<{ M68k::MAIN_MAP.len() }>,
     control_map: Rows<{ M68k::CONTROL_MAP.len() }>,
     ea_map: Rows<{ M68k::EA_MAP.len() }>,
@@ -149,6 +150,7 @@ pub fn take_mvs() -> impl Iterator<Item = (&'static str, u64)> {
     ];
     [
         ("m68k.dispatch", w.dispatch),
+        ("m68k.traced", w.traced),
         ("m68k.folded_cycles", w.folded_cycles),
         ("m68k.interrupts", w.interrupts),
         ("scheduler.slices", w.slices),
