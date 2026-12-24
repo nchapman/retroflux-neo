@@ -54,8 +54,9 @@ mise run lab -- profile report --input target/profiles/drift-131/capture.json \
   buckets. `m68k.dispatch` counts executed opcodes including illegal ones;
   `m68k.traced` is its predecoded subset. That subset bypasses the ordinary
   family and EA decoders; its RAM transfers still count as bus accesses.
-  `m68k.folded_cycles` and `z80.folded_cycles` record skipped polling
-  cycles in the respective CPU's clock units. `z80.dispatch` counts executed
+  `m68k.folded_cycles` counts cycles represented by proven fixed-point
+  polls and batched RAM updates. Batched iterations are not individual
+  dispatches. `z80.folded_cycles` counts skipped Z80 polling cycles. `z80.dispatch` counts executed
   steps, including HALT fetches but not folded iterations. The grouped
   68000 map now splits the old AddSub counter into Addition and Subtract.
   Decoder distributions count actual row selections: `m68k.family`, `m68k.control`, `m68k.ea`, `z80.base`, `z80.ed`

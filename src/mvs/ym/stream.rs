@@ -104,11 +104,15 @@ impl Stream {
     fn music_to(&mut self, end: usize) {
         #[cfg(feature = "profile")]
         crate::profile::sound(|w| w.music += end.saturating_sub(self.music.len()) as u64);
+        let mut block = [[0; 2]; 128];
         while self.music.len() < end {
-            let fm = self.fm.sample();
-            let adpcm = self.adpcm.sample();
-            self.music
-                .push(std::array::from_fn(|i| floor_pcm::<0>(fm[i] + adpcm[i])));
+            let n = (end - self.music.len()).min(block.len());
+            self.fm.render(&mut block[..n]);
+            for fm in &block[..n] {
+                let adpcm = self.adpcm.sample();
+                self.music
+                    .push(std::array::from_fn(|i| floor_pcm::<0>(fm[i] + adpcm[i])));
+            }
         }
     }
 

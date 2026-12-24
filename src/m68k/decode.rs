@@ -22,13 +22,28 @@ impl M68k {
         group = 4,
         profile(feature = "profile", "m68k.family", MAIN_MAP, crate::profile::main_map)
     )]
-    pub(super) fn execute(&mut self, bus: &mut impl Bus, op: u16) -> Exec {
+    pub(super) fn execute(
+        &mut self,
+        bus: &mut impl Bus,
+        op: u16,
+        base: u8,
+        end: u64,
+        hot: &mut trace::BackEdge,
+    ) -> Exec {
         match op {
             ImmediateAndBit("0000 ............") => self.group_zero(bus, op),
             MoveByte("0001 dst:r3 mode:b3 ......") => self.move_data(bus, op, Byte, mode, dst),
             MoveLong("0010 dst:r3 mode:b3 ......") => self.move_data(bus, op, Long, mode, dst),
-            MoveWord("0011 dst:r3 mode:b3 ......") => self.move_data(bus, op, Word, mode, dst),
-            Control("0100 ............") => self.misc(bus, op),
+            MoveWord("0011 dst:r3 mode:b3 ......") => {
+                self.move_data(bus, op, Word, mode, dst)?;
+                if !cfg!(feature = "diagnostics") && op & 0xf1f8 == 0x3098 && self.pref_word == op {
+                    self.ticks += u64::from(base);
+                    self.transfer_run(bus, op, base, end);
+                    self.ticks -= u64::from(base);
+                }
+                Ok(())
+            }
+            Control("0100 ............") => self.control(bus, op, end),
             QuickShort("0101 n:u3 sub:bool 0 word:bool ......") => {
                 self.quick(bus, op, if word { Word } else { Byte }, n, sub)
             }
@@ -36,7 +51,17 @@ impl M68k {
             SccOrDbcc("0101 cc:b4 11 mode:b3 reg:r3") => {
                 let yes = self.condition(cc);
                 if mode == 1 {
+                    let pc = self.pc.wrapping_sub(2);
                     self.dbcc(bus, reg, yes);
+                    if !cfg!(feature = "diagnostics")
+                        && cc == 1
+                        && self.pc < pc
+                        && end.saturating_sub(self.ticks) >= 80
+                    {
+                        self.ticks += u64::from(base);
+                        self.transfer_loop(bus, pc, op, base, end);
+                        self.ticks -= u64::from(base);
+                    }
                     return Ok(());
                 }
                 // ST and SF already have their full cost in the base table.
@@ -47,7 +72,12 @@ impl M68k {
                 self.store(bus, ea, if yes { 255 } else { 0 });
                 Ok(())
             }
-            Branch("0110 cc:b4 disp:s8") => self.branch(bus, cc, disp),
+            Branch("0110 cc:b4 disp:s8") => {
+                let pc = self.pc.wrapping_sub(2);
+                self.branch(bus, cc, disp)?;
+                self.finish_branch(bus, pc, op, base, end, hot);
+                Ok(())
+            }
             MoveQuick("0111 dst:r3 0 value:s8") => {
                 self.r[dst] = self.logic(Long, value);
                 Ok(())
@@ -262,12 +292,27 @@ impl M68k {
             self.r[8 + dst] = size.extend(src);
             return Ok(());
         }
-        // MOVE encodes its destination register before the mode bits.
-        let ea = self.ea(bus, u16::from(mode) << 3 | dst as u16, size);
         self.logic(size, src);
-        match ea {
-            Ea::Mem(addr, Long) if mode == 4 => self.write_reverse(bus, addr, src),
-            _ => self.store(bus, ea, src),
+        let reg = dst + 8;
+        match mode {
+            0 => self.put(dst, size, src),
+            2 => self.write(bus, self.r[reg], size, src),
+            3 => {
+                let addr = self.postincrement(reg, size);
+                self.write(bus, addr, size, src);
+            }
+            4 => {
+                let addr = self.predecrement(reg, size);
+                if size == Long {
+                    self.write_reverse(bus, addr, src);
+                } else {
+                    self.write(bus, addr, size, src);
+                }
+            }
+            _ => {
+                let addr = self.address(bus, u16::from(mode) << 3 | dst as u16);
+                self.write(bus, addr, size, src);
+            }
         }
         Ok(())
     }
@@ -300,6 +345,43 @@ impl M68k {
         }
         // Falling through skips the displacement without refilling prefetch.
         self.pc = self.pc.wrapping_add(2);
+    }
+
+    #[inline(always)]
+    fn control(&mut self, bus: &mut impl Bus, op: u16, end: u64) -> Exec {
+        let pc = self.pc.wrapping_sub(2);
+        self.misc(bus, op)?;
+        // STOP consumes the budget even if loading SR took an interrupt.
+        if op == 0x4e72 || (op & 0xffc0 == 0x4ec0 && self.pc == pc && self.ticks < end) {
+            self.ticks = end;
+        }
+        Ok(())
+    }
+
+    #[inline(always)]
+    fn finish_branch(
+        &mut self,
+        bus: &mut impl Bus,
+        pc: u32,
+        op: u16,
+        base: u8,
+        end: u64,
+        hot: &mut trace::BackEdge,
+    ) {
+        if self.pc == pc && op >> 8 == 0x60 && self.ticks < end {
+            self.ticks = end;
+        }
+        if self.pc < pc && end.saturating_sub(self.ticks) >= 64 + u64::from(base) {
+            self.ticks += u64::from(base);
+            if self.fold_poll(bus, pc, op, base, end).is_none()
+                && !cfg!(feature = "diagnostics")
+                && end - self.ticks >= 128
+                && hot.repeated(pc, self.pc)
+            {
+                self.run_trace(bus, end, hot);
+            }
+            self.ticks -= u64::from(base);
+        }
     }
 
     #[inline(always)]

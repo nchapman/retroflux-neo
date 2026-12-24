@@ -186,6 +186,11 @@ impl M68k {
     pub(super) fn ea(&mut self, bus: &mut impl Bus, code: u16, size: Size) -> Ea {
         match code {
             Direct(".......... 00 reg:r4") => Ea::Reg(reg, size),
+            Indirect(".......... 010 reg:r3") => Ea::Mem(self.r[8 + reg], size),
+            Displaced(".......... 101 reg:r3") => {
+                Ea::Mem(self.displaced(bus, self.r[8 + reg]), size)
+            }
+            Indexed(".......... 110 reg:r3") => Ea::Mem(self.indexed(bus, self.r[8 + reg]), size),
             Postincrement(".......... 011 reg:r3") => {
                 Ea::Mem(self.postincrement(8 + reg, size), size)
             }

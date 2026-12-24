@@ -413,9 +413,10 @@ impl Z80 {
             return false;
         };
         // Conservative subset: NOP, JR/JP, LD A,(nn), LD r,r
-        // (not stores), HALT, ALU r, DI and EI. No prefixes or port I/O.
+        // (not stores), HALT, ALU r, DI/EI and CALL/RET. The caller must
+        // reject a changed stack. No prefixes or port I/O.
         matches!(op, 0 | 0x18 | 0x20 | 0x28 | 0x30 | 0x38 | 0x3a
-            | 0x40..=0x6f | 0x76 | 0x78..=0xbf | 0xc3 | 0xe9 | 0xf3 | 0xfb)
+            | 0x40..=0x6f | 0x76 | 0x78..=0xbf | 0xc3 | 0xc9 | 0xcd | 0xe9 | 0xf3 | 0xfb)
             || op & 0xc7 == 0xc2 // JP cc,nn
     }
 

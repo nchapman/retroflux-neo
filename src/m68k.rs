@@ -12,6 +12,8 @@ mod alu;
 mod control;
 mod decode;
 mod ea;
+mod input_poll;
+mod stream;
 #[cfg(test)]
 mod tests;
 mod timing;
@@ -55,8 +57,29 @@ pub(crate) trait Bus {
     }
 
     // Memory-mapped timer writes can shorten the current SekRun.
+    fn checkpoint(&self) -> u64 {
+        u64::MAX
+    }
+    fn on_checkpoint(&mut self) {}
     fn adjusted_end(&self, end: u64) -> u64 {
         end
+    }
+
+    // A stable byte through an exclusive deadline, and a data-independent
+    // strobe whose only observable effect is its final timestamp.
+    // A write-only streaming port cannot change code mappings, scheduler
+    // deadlines, or any memory returned by stable_word.
+    fn stream_port(&self, _addr: u32) -> bool {
+        false
+    }
+    fn stream_write(&mut self, at: u64, addr: u32, value: u16) {
+        self.write16(at, addr, value);
+    }
+    fn stable_input(&self, _addr: u32) -> Option<(u8, u64)> {
+        None
+    }
+    fn repeat_strobe(&mut self, _addr: u32, _last: u64) -> Option<()> {
+        None
     }
 
     // Only for side-effect-free fetches and operands that cannot change
@@ -217,12 +240,17 @@ impl M68k {
         // between it and the next opcode. Return a stall to the board if a
         // whole pass through the address space fails to consume any time.
         let mut first = self.pc & ADDRESS;
+        let mut checkpoint = bus.checkpoint();
         loop {
             let before = self.ticks;
             self.dispatch(bus, end, hot);
             end = bus.adjusted_end(end);
-            if self.ticks >= end {
-                return;
+            if self.ticks >= end.min(checkpoint) {
+                if self.ticks >= end {
+                    return;
+                }
+                bus.on_checkpoint();
+                checkpoint = u64::MAX;
             }
             if self.ticks != before {
                 first = self.pc & ADDRESS;
@@ -244,27 +272,11 @@ impl M68k {
             self.handle_fault(bus, pc, Fault::Illegal, 0);
             return;
         };
-        if let Err(fault) = self.execute(bus, op) {
+        if let Err(fault) = self.execute(bus, op, base, end, hot) {
             self.handle_fault(bus, pc, fault, base);
             return;
         }
-        // STOP discards the remaining budget even if its SR write took an
-        // interrupt. A self-looping BRA/JMP consumes only positive remainder.
-        let spin = self.pc == pc && (op >> 8 == 0x60 || op & 0xffc0 == 0x4ec0);
-        if op == 0x4e72 || (spin && self.ticks < end) {
-            self.ticks = end;
-        }
         self.ticks = self.ticks.wrapping_add(u64::from(base));
-        if op >> 12 == 6
-            && self.pc < pc
-            && end.saturating_sub(self.ticks) >= 64
-            && self.fold_poll(bus, pc, op, base, end).is_none()
-            && !cfg!(feature = "diagnostics")
-            && end - self.ticks >= 128
-            && hot.repeated(pc, self.pc)
-        {
-            self.run_trace(bus, end, hot);
-        }
     }
 
     // At a taken branch, prove the next iteration is a fixed point:
@@ -274,7 +286,7 @@ impl M68k {
     // stale prefetch), including speculative fetch beyond the branch.
     fn fold_poll(
         &mut self,
-        bus: &impl Bus,
+        bus: &mut impl Bus,
         branch: u32,
         op: u16,
         base: u8,
@@ -304,6 +316,9 @@ impl M68k {
         let mut cost = u64::from(base);
         loop {
             let test = bus.stable_word(pc)?;
+            if test & 0xfff8 == 0x13c0 && pc == self.pc {
+                return self.fold_input(bus, branch, op, cost, end);
+            }
             cost += u64::from(timing::cycles(test)?);
             if test == 0x4e71 && pc < branch {
                 pc += 2;

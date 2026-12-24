@@ -9,7 +9,7 @@ use super::{
     cabinet::Cabinet,
     calendar::Calendar,
     sound::Sound,
-    video::{FRAME, LINE, Video},
+    video::{FRAME, LINE, Renderer, Video},
 };
 use crate::m68k::{Bus, M68k};
 
@@ -265,9 +265,12 @@ impl Boot {
         self.bus.sound.start_frame(self.start + FRAME);
         if let Err(error) = self.run_display() {
             self.bus.sound.access();
+            self.bus.renderer.cancel();
             return Err(error);
         }
-        self.bus.video.finish(&self.bus.program.graphics);
+        self.bus
+            .renderer
+            .finish(&mut self.bus.video, &self.bus.program.graphics);
         self.bus.sound.finish(self.start + FRAME);
         // The pin accumulates SekTotalCycles (including carry), but a kick
         // subtracts the elapsed part of this frame before it is charged.
@@ -298,6 +301,7 @@ impl Boot {
         self.bus.sound.after_blank(self.start + FRAME);
         self.run_to(self.start + 40 * LINE)?;
         self.bus.video.begin_frame(&self.bus.program.graphics);
+        self.bus.renderer.schedule(self.start, &self.bus.video);
         self.bus.sound.at_display(self.start + FRAME);
         self.run_to(self.start + FRAME)
     }
@@ -343,6 +347,7 @@ struct MainBus {
     cabinet: Cabinet,
     led_latch: u8,
     video: Video,
+    renderer: Renderer,
     calendar: Calendar,
     sound: output::SoundLane,
     command: Option<(u64, u8)>,
@@ -377,6 +382,7 @@ impl MainBus {
             cabinet: Cabinet::default(),
             led_latch: 0,
             video: Video::new(width),
+            renderer: Renderer::default(),
             calendar: Calendar::verification(),
             command: None,
             reply_reads: 0,
@@ -594,6 +600,41 @@ impl Bus for MainBus {
             0..=0x0fffff | 0xc00000..=0xc7ffff => self.program.read_word(addr),
             _ => None,
         }
+    }
+
+    fn stream_port(&self, addr: u32) -> bool {
+        (0x3c0000..0x3e0000).contains(&addr) && addr & 15 == 2
+    }
+    fn stream_write(&mut self, at: u64, _addr: u32, value: u16) {
+        #[cfg(feature = "profile")]
+        crate::profile::count(|w| w.bus[7] += 1);
+        self.video.write(at, 2, value);
+    }
+
+    fn stable_input(&self, addr: u32) -> Option<(u8, u64)> {
+        if !(0x320000..=0x33ffff).contains(&addr) || addr & 1 == 0 {
+            return None;
+        }
+        let (pins, until) = self.calendar.stable_pins()?;
+        Some((
+            (pins << 6) | self.cabinet.coins(&self.input, self.capacity()),
+            until,
+        ))
+    }
+
+    fn repeat_strobe(&mut self, addr: u32, last: u64) -> Option<()> {
+        if !(0x300000..=0x30ffff).contains(&addr) || addr & 1 == 0 {
+            return None;
+        }
+        self.kick = Some(last);
+        Some(())
+    }
+
+    fn checkpoint(&self) -> u64 {
+        self.renderer.due
+    }
+    fn on_checkpoint(&mut self) {
+        self.renderer.start(&self.video, &self.program.graphics);
     }
 
     fn adjusted_end(&self, _: u64) -> u64 {

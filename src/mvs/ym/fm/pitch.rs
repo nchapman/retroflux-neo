@@ -93,6 +93,10 @@ impl Lfo {
         };
     }
 
+    pub(super) fn running(&self) -> bool {
+        self.increment != 0
+    }
+
     pub(super) fn advance(&mut self) -> (i32, u8) {
         if self.increment == 0 {
             return (0, 0);

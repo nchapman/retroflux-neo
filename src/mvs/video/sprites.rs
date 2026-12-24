@@ -20,6 +20,7 @@ pub(super) struct State {
     strip: Strip,
     // Derived geometry only; tile words and palettes remain live per slice.
     layout: Layout,
+    opaque: Vec<Option<Box<Painted>>>,
 }
 
 #[derive(Default)]
@@ -83,11 +84,17 @@ impl Default for State {
             banks: BANKS,
             strip: Strip::default(),
             layout: Layout::default(),
+            opaque: (0..1024).map(|_| None).collect(),
         }
     }
 }
 
 impl State {
+    pub(super) fn copy_latches(&mut self, other: &Self) {
+        self.banks = other.banks;
+        self.strip = other.strip;
+    }
+
     pub(super) fn save(&self, w: &mut Writer<'_>) -> retroflux_state::Result<()> {
         self.strip.save_registers(w)
     }
@@ -135,7 +142,7 @@ pub(in crate::mvs) struct Sprites {
     identity: Arc<()>,
     // Sixteen packed rows per tile, low nibble leftmost.
     tiles: Vec<[u64; 16]>,
-    visible: Vec<bool>,
+    coverage: Vec<u8>,
     columns: [[usize; 16]; 16],
     rows: Vec<[u8; 256]>,
 }
@@ -160,7 +167,7 @@ impl Sprites {
         let count = prefix.len() * stride + last[0].len() / 64;
         // Empty sockets within the address mask read as transparent, not mirrors.
         let mut tiles = vec![[0; 16]; count.next_power_of_two()];
-        let mut visible = vec![false; tiles.len()];
+        let mut coverage = vec![0; tiles.len()];
         for (pair, [low, high]) in pairs.iter().enumerate() {
             let (low, _) = low.as_chunks::<64>();
             let (high, _) = high.as_chunks::<64>();
@@ -177,7 +184,13 @@ impl Sprites {
                         *row |= pen << (4 * x);
                     }
                 }
-                visible[index] = *tile != [0; 16];
+                coverage[index] = if *tile == [0; 16] {
+                    0
+                } else if tile.iter().all(|&row| !mixed(row)) {
+                    2
+                } else {
+                    1
+                };
             }
         }
         let columns = std::array::from_fn(|zoom| {
@@ -200,7 +213,7 @@ impl Sprites {
         Self {
             identity: Arc::new(()),
             tiles,
-            visible,
+            coverage,
             columns,
             rows,
         }
@@ -262,12 +275,51 @@ impl Sprites {
                 };
                 let tile =
                     ((number & !mask) | (usize::from(animation) & mask)) & (self.tiles.len() - 1);
-                if !self.visible[tile] {
+                let coverage = self.coverage[tile];
+                if coverage == 0 {
+                    continue;
+                }
+                let colors = &palettes[usize::from(attr >> 8)];
+                let flip_y = if attr & 2 != 0 { 15 } else { 0 };
+                if coverage == 2
+                    && pixels == 16
+                    && strip.x >= 0
+                    && strip.x as usize + 16 <= width
+                    && count >= 4
+                {
+                    let key = (tile, attr & 1);
+                    let entry = state.opaque[tile & 1023].get_or_insert_with(|| {
+                        Box::new(Painted {
+                            key: (usize::MAX, 0),
+                            graphics: self.identity.clone(),
+                            colors: [0; 16],
+                            rows: [[0; 16]; 16],
+                        })
+                    });
+                    if entry.key != key
+                        || &entry.colors != colors
+                        || !Arc::ptr_eq(&entry.graphics, &self.identity)
+                    {
+                        entry.key = key;
+                        entry.graphics = self.identity.clone();
+                        entry.colors = *colors;
+                        for (row, &data) in entry.rows.iter_mut().zip(&self.tiles[tile]) {
+                            for (x, pixel) in row.iter_mut().enumerate() {
+                                let col = if attr & 1 == 0 { x } else { 15 - x };
+                                *pixel = colors[((data >> (4 * col)) & 15) as usize];
+                            }
+                        }
+                    }
+                    #[cfg(feature = "profile")]
+                    crate::profile::count(|w| w.sprite_rows[0] += count as u64);
+                    for offset in 0..count {
+                        let base = (start + offset - 16) * width + strip.x as usize;
+                        target[base..base + 16]
+                            .copy_from_slice(&entry.rows[((source + offset) & 15) ^ flip_y]);
+                    }
                     continue;
                 }
                 let tile = &self.tiles[tile];
-                let colors = &palettes[usize::from(attr >> 8)];
-                let flip_y = if attr & 2 != 0 { 15 } else { 0 };
                 for offset in 0..count {
                     let data = tile[((source + offset) & 15) ^ flip_y];
                     if data != 0 {
@@ -297,6 +349,17 @@ impl Sprites {
     }
 }
 
+struct Painted {
+    key: (usize, u16),
+    graphics: Arc<()>,
+    colors: [u32; 16],
+    rows: [[u32; 16]; 16],
+}
+
+fn mixed(data: u64) -> bool {
+    data.wrapping_sub(0x1111_1111_1111_1111) & !data & 0x8888_8888_8888_8888 != 0
+}
+
 fn plot_row(
     dest: &mut [u32],
     left: i32,
@@ -311,7 +374,7 @@ fn plot_row(
         // Subtract one per nibble: a previously clear high bit can
         // become set only on borrow. The first borrow proves a zero pen;
         // propagation into later nibbles doesn't affect the yes/no test.
-        let mixed = data.wrapping_sub(0x1111_1111_1111_1111) & !data & 0x8888_8888_8888_8888 != 0;
+        let mixed = mixed(data);
         #[cfg(feature = "profile")]
         crate::profile::count(|w| w.sprite_rows[usize::from(mixed)] += 1);
         let dest = &mut dest[left as usize..left as usize + 16];

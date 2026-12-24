@@ -1,5 +1,7 @@
 //! Run-local predecode for small loops in immutable program memory. Unlike
-//! a poll fold, this still performs every ALU operation and RAM transfer.
+//! a poll fold, a trace may modify memory. Only batch iterations whose
+//! net effect on RAM and processor state is known.
+mod batch;
 use super::{
     alu::Arithmetic::{self, Add, Compare, Sub},
     *,
@@ -11,6 +13,7 @@ pub(crate) struct BackEdge {
     hits: u8,
     cached: Option<(u32, u32, u8)>,
     steps: Vec<Step>,
+    batch: Option<batch::Batch>,
 }
 
 impl BackEdge {
@@ -209,6 +212,7 @@ impl M68k {
         {
             return None;
         }
+        hot.batch = batch::Batch::plan(&steps[..len], self.r[SP]);
         hot.steps.clear();
         hot.steps.extend_from_slice(&steps[..len]);
         Some(())
@@ -229,6 +233,8 @@ impl M68k {
             self.decode_trace(bus, hot)?;
             hot.cached = Some(key);
         }
+        let start = self.ticks;
+        let mut batch = hot.batch.as_ref();
         loop {
             for step in &hot.steps {
                 #[cfg(feature = "profile")]
@@ -317,6 +323,9 @@ impl M68k {
                     };
                     return Some(());
                 }
+            }
+            if let Some(plan) = batch.take() {
+                plan.apply(self, bus, self.ticks - start, end);
             }
         }
     }

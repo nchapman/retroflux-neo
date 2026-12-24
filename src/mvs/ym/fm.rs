@@ -192,6 +192,64 @@ impl Fm {
     /// One 55,555 Hz stereo frame. Each channel is arithmetically halved
     /// *before* summing. Add ADPCM-A and (Delta-T >> 9) per side, then clamp
     /// the combined result to i16 (16-bit FM output has no final shift).
+    // Between register writes channels are independent unless SSG release
+    // can change the shared envelope variant. Keep modulated runs scalar.
+    pub(super) fn render(&mut self, out: &mut [[i32; 2]]) {
+        if out.len() < 12
+            || self.lfo.running()
+            || self
+                .channels
+                .iter()
+                .any(|ch| ch.ops.iter().any(|op| op.env.ssg()))
+        {
+            for s in out {
+                *s = self.sample();
+            }
+            return;
+        }
+        out.fill([0; 2]);
+        for (i, ch) in self.channels.iter_mut().enumerate() {
+            if ch.dirty || ch.modulation != Some(0) {
+                let split = i == 1 && self.mode & 0xc0 != 0;
+                ch.update_steps(0, split.then_some(self.split), self.eg_2612);
+            }
+            let mut tick = self.tick;
+            if ch.history == [0; 2] && ch.delay == 0 && ch.ops.iter().all(|op| op.env.dormant()) {
+                // TL still latches on the first envelope clock in this run.
+                for (op, step) in ch.ops.iter_mut().zip(ch.steps) {
+                    op.env
+                        .advance(tick.wrapping_add(1), &mut op.phase, &mut self.eg_2612);
+                    op.phase = op.phase.wrapping_add(step.wrapping_mul(out.len() as u32));
+                }
+                continue;
+            }
+            let mut divider = self.divider;
+            for s in &mut *out {
+                divider += 1;
+                if divider == 3 {
+                    divider = 0;
+                    tick = tick.wrapping_add(1);
+                    for op in &mut ch.ops {
+                        op.env.advance(tick, &mut op.phase, &mut self.eg_2612);
+                    }
+                }
+                let sample = ch.render(&self.wave, 0) >> 1;
+                if ch.pan & 0x80 != 0 {
+                    s[0] += sample;
+                }
+                if ch.pan & 0x40 != 0 {
+                    s[1] += sample;
+                }
+                for (op, step) in ch.ops.iter_mut().zip(ch.steps) {
+                    op.phase = op.phase.wrapping_add(step);
+                }
+            }
+        }
+        let clocks = usize::from(self.divider) + out.len();
+        self.tick = self.tick.wrapping_add((clocks / 3) as u32);
+        self.divider = (clocks % 3) as u8;
+    }
+
     pub(super) fn sample(&mut self) -> [i32; 2] {
         let (am, pm) = self.lfo.advance();
         // floor(65536 * 8_000_000 / 55_555 / 144) == 65536.

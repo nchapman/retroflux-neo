@@ -4,17 +4,21 @@
 use retroflux_sdk::CoreError;
 use retroflux_state::{Reader, Writer};
 
+use std::sync::Arc;
 mod fixed;
+mod render;
+pub(super) use render::Renderer;
 mod sprites;
 
+#[derive(Clone)]
 pub(super) struct Graphics {
     pub(super) width: usize,
     pub(super) alternate_text: bool,
     raster_adjust: u8,
     line_by_line: bool,
     pub(super) limit_sprites: bool,
-    text: [fixed::Fixed; 2],
-    sprites: sprites::Sprites,
+    text: [Arc<fixed::Fixed>; 2],
+    sprites: Arc<sprites::Sprites>,
 }
 
 impl Graphics {
@@ -36,8 +40,11 @@ impl Graphics {
             raster_adjust: 0,
             line_by_line: false,
             limit_sprites: false,
-            text: [fixed::Fixed::new(game), fixed::Fixed::new(board)],
-            sprites: sprites::Sprites::new(chips),
+            text: [
+                Arc::new(fixed::Fixed::new(game)),
+                Arc::new(fixed::Fixed::new(board)),
+            ],
+            sprites: Arc::new(sprites::Sprites::new(chips)),
         }
     }
 }
@@ -71,6 +78,7 @@ pub(super) struct Video {
     // Signed frame-relative cycles, as in NeoFrame. An overflowing
     // autoload can be negative (overdue) until the next frame boundary.
     frame_start: u64,
+    last_change: u64,
     timer: i32,
     // Transient: a run segment ends before every frame-boundary save.
     wait_segment: bool,
@@ -153,6 +161,7 @@ impl Video {
             control: 4 << 8,
             interval: 0,
             frame_start: 0,
+            last_change: 0,
             timer: NO_IRQ,
             wait_segment: false,
             pending: 0,
@@ -215,8 +224,10 @@ impl Video {
     }
 
     pub(super) fn shadow(&mut self, dark: bool) {
+        // A repeated strobe cannot invalidate any additional pens. Never
+        // clear a pending rebuild: intervening writes use the live latch.
+        self.refresh |= self.dark != dark;
         self.dark = dark;
-        self.refresh = true;
     }
 
     pub(super) fn set_empty_slot(&mut self, empty: bool) {
@@ -344,7 +355,10 @@ impl Video {
         match addr & 14 {
             0 => self.address = value,
             2 => {
-                self.vram[self.address as usize] = value;
+                if self.vram[self.address as usize] != value {
+                    self.last_change = at;
+                    self.vram[self.address as usize] = value;
+                }
                 self.dirty = true;
                 // Auto-increment wraps inside the selected bank, even backwards.
                 self.address =

@@ -29,6 +29,59 @@ mod slots;
 mod transfers;
 
 #[test]
+fn video_checkpoint_runs_without_shortening_the_cpu_segment() {
+    let mut fast = program(&[0x4e71, 0x60fc]);
+    let mut serial = program(&[0x4e71, 0x60fc]);
+    fast.run_display().unwrap();
+    assert!(fast.bus.renderer.running());
+    serial.run_to(16 * LINE).unwrap();
+    serial.bus.video.line_zero();
+    serial.run_to(40 * LINE).unwrap();
+    serial.bus.video.begin_frame(&serial.bus.program.graphics);
+    serial.run_to(FRAME).unwrap();
+    serial.bus.video.finish(&serial.bus.program.graphics);
+    fast.bus
+        .renderer
+        .finish(&mut fast.bus.video, &fast.bus.program.graphics);
+    assert_eq!(
+        (fast.cpu.pc(), fast.cpu.ticks),
+        (serial.cpu.pc(), serial.cpu.ticks)
+    );
+    assert!(fast.screen() == serial.screen());
+}
+
+#[test]
+fn strobed_byte_poll_matches_steps_up_to_the_calendar_edge() {
+    let words = [
+        0x13c3, 0x30, 1, // send a byte to the watchdog
+        0x1439, 0x32, 1, // read calendar/coins into D2
+        0x1002, 0x0200, 0x40, // mask TP in D0
+        0x67ec, 0x4e71, 0x60fe,
+    ];
+    let mut fast = program(&words);
+    let mut slow = program(&words);
+    #[cfg(feature = "profile")]
+    let _ = crate::profile::take_mvs();
+    for end in [4097, 93745, 93768] {
+        fast.bus.run_end = end;
+        fast.cpu.run_slice(&mut fast.bus, end);
+        while slow.cpu.ticks < end {
+            slow.bus.run_end = slow.cpu.ticks + 1;
+            slow.cpu.run_slice(&mut slow.bus, slow.cpu.ticks + 1);
+        }
+        assert_eq!(fast.cpu.pc(), slow.cpu.pc());
+        assert_eq!(fast.cpu.ticks, slow.cpu.ticks);
+        assert_eq!(fast.bus.kick, slow.bus.kick);
+        assert_eq!(
+            fast.bus.calendar.read(fast.cpu.ticks),
+            slow.bus.calendar.read(slow.cpu.ticks)
+        );
+    }
+    #[cfg(all(feature = "profile", not(feature = "diagnostics")))]
+    assert!(crate::profile::take_mvs().any(|(k, v)| k == "m68k.folded_cycles" && v > 90000));
+}
+
+#[test]
 fn service_coin_and_auxiliary_switches_reach_the_active_low_input_port() {
     let mut bus = main_bus();
     bus.input.coins = 0x1d;

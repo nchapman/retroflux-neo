@@ -98,6 +98,15 @@ impl Envelope {
         self.output = SILENT;
     }
 
+    pub(super) fn ssg(&self) -> bool {
+        self.shape & 8 != 0
+    }
+    pub(super) fn dormant(&self) -> bool {
+        self.stage == Stage::Off
+            && self.volume == SILENT
+            && (QUIET..=SILENT + 1016).contains(&self.output)
+    }
+
     pub(super) fn attenuation(&self, am: i32) -> i32 {
         self.output.wrapping_add(if self.am { am } else { 0 })
     }

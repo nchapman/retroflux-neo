@@ -27,6 +27,7 @@ impl Ports {
             board_rom: false,
             banks: INITIAL_BANKS,
             ram: [0; 0x800],
+            modified: false,
             latch: 0,
             pending: false,
             reply: 0,
@@ -172,6 +173,7 @@ impl Sound {
             return;
         }
         while self.cpu.ticks < target {
+            self.bus.modified = false;
             let start = self.cpu.clone();
             let mut stable = true;
             for _ in 0..16 {
@@ -184,6 +186,9 @@ impl Sound {
                     break;
                 }
                 if self.cpu.pc() == start.pc() && !self.bus.irq() {
+                    if self.bus.modified {
+                        break;
+                    }
                     // Reads of M1 ROM and RAM are stable until the next
                     // main-CPU access. Never skip a YM timer boundary.
                     let budget = (target - self.cpu.ticks).min(self.bus.ym.until_timer());
@@ -197,6 +202,9 @@ impl Sound {
                 }
             }
             if !stable {
+                if self.counted_poll(target) || self.cpu.ticks >= target {
+                    continue;
+                }
                 // Avoid repeated probes in code doing useful work.
                 for _ in 0..64 {
                     self.cpu.step(&mut self.bus);
@@ -207,6 +215,85 @@ impl Sound {
                 }
             }
         }
+    }
+
+    // INC/DEC ends the read-only probe. A following store can be a
+    // heartbeat that the poll itself never observes.
+    #[inline(never)]
+    fn counted_poll(&mut self, target: u64) -> bool {
+        let store = usize::from(self.cpu.pc());
+        if self.bus.board_rom || !(4..0x7ffa).contains(&store) || self.bus.rom[store] != 0x32 {
+            return false;
+        }
+        let head = store - 4;
+        let bytes = &self.bus.rom[head..head + 10];
+        let addr = u16::from_le_bytes([bytes[1], bytes[2]]);
+        if addr < 0xf800
+            || bytes[0] != 0x3a
+            || !matches!(bytes[3], 0x3c | 0x3d)
+            || bytes[1..3] != bytes[5..7]
+            || bytes[7] != 0x3a
+        {
+            return false;
+        }
+        let dec = bytes[3] == 0x3d;
+        // Align to the load without rewinding or assuming the preceding
+        // instructions executed. Stop at any interrupt or control escape.
+        for _ in 0..16 {
+            if self.cpu.pc() as usize == head {
+                break;
+            }
+            let op = self.cpu.step(&mut self.bus);
+            self.bus.ym.advance(self.cpu.ticks);
+            if self.cpu.ticks >= target || op.is_none() {
+                return false;
+            }
+        }
+        if self.cpu.pc() as usize != head || self.bus.board_rom {
+            return false;
+        }
+        let start = self.cpu.clone();
+        let mut compared = false;
+        for i in 0..20 {
+            let pc = usize::from(self.cpu.pc());
+            if pc >= 0x7ffe {
+                return false;
+            }
+            let Some(op) = self.cpu.step(&mut self.bus) else {
+                self.bus.ym.advance(self.cpu.ticks);
+                return false;
+            };
+            self.bus.ym.advance(self.cpu.ticks);
+            if self.cpu.ticks >= target {
+                return false;
+            }
+            // The reload after the store kills A, CP kills the INC flags
+            // before any branch, and no fetch or load aliases the counter.
+            if i >= 3 {
+                match op {
+                    0x3a if self.bus.rom[pc + 1..pc + 3] != addr.to_le_bytes() => (),
+                    0x47 | 0x4f | 0x57 | 0x5f | 0x67 | 0x6f => (),
+                    0xb8..=0xbd | 0xbf => compared = true,
+                    0x20 | 0x28 | 0x30 | 0x38 if compared => (),
+                    _ => return false,
+                }
+            }
+            if self.cpu.pc() as usize == head && compared && !self.bus.irq() {
+                let cycles = self.cpu.ticks - start.ticks;
+                let budget = (target - self.cpu.ticks).min(self.bus.ym.until_timer());
+                let skipped = self.cpu.repeat_poll(start, budget);
+                if skipped != 0 {
+                    let delta = (skipped / cycles) as u8;
+                    let counter = &mut self.bus.ram[usize::from(addr - 0xf800)];
+                    *counter = counter.wrapping_add(if dec { delta.wrapping_neg() } else { delta });
+                    self.bus.ym.advance(self.cpu.ticks);
+                    #[cfg(feature = "profile")]
+                    crate::profile::sound(|w| w.folded_cycles += skipped);
+                }
+                return true;
+            }
+        }
+        false
     }
 
     pub(super) fn finish(&mut self, main_cycles: u64) {
@@ -250,6 +337,7 @@ struct Ports {
     board_rom: bool,
     banks: [usize; 4],
     ram: [u8; 0x800],
+    modified: bool,
     latch: u8,
     pending: bool,
     reply: u8,
@@ -306,7 +394,9 @@ impl Bus for Ports {
 
     fn write(&mut self, _at: u64, addr: u16, value: u8) {
         if addr >= 0xf800 {
-            self.ram[usize::from(addr) & 0x7ff] = value;
+            let byte = &mut self.ram[usize::from(addr) & 0x7ff];
+            self.modified |= *byte != value;
+            *byte = value;
         }
     }
 
@@ -536,6 +626,70 @@ mod tests {
         // The last OUT crosses the sync target. Its reply survives ZetReset.
         sound.reset(FRAME, 3 * (FRAME + 16));
         assert_eq!(sound.reply(3 * FRAME), 0xff);
+    }
+
+    #[test]
+    fn polling_with_subroutine_preserves_stack_writes_and_refresh() {
+        let mut fast = Sound::new(
+            vec![
+                0x31, 0, 0, 0xcd, 13, 0, 0x3a, 0, 0xf8, 0xa7, 0xca, 3, 0, 0xc9,
+            ],
+            vec![],
+        );
+        let mut slow = fast.clone();
+        #[cfg(feature = "profile")]
+        crate::profile::take_sound();
+        for target in [71, 4111, 7820, 7990] {
+            if target == 7820 {
+                fast.bus.ram[0x7fe] = 0xff;
+                slow.bus.ram[0x7fe] = 0xff;
+            }
+            fast.sync(target * 3);
+            while slow.cpu.ticks < target {
+                slow.cpu.step(&mut slow.bus);
+                slow.bus.ym.advance(slow.cpu.ticks);
+            }
+            assert_eq!(fast.cpu, slow.cpu);
+            assert_eq!(fast.bus.ram, slow.bus.ram);
+        }
+        #[cfg(feature = "profile")]
+        assert!(crate::profile::take_sound().folded_cycles > 6000);
+    }
+
+    #[test]
+    fn counted_polls_preserve_counter_wrap_flags_and_changed_input() {
+        for input in [1, 0] {
+            // Increment a heartbeat, then compare two bytes. The second
+            // case reads back the heartbeat and cannot be batched.
+            let mut fast = Sound::new(
+                vec![
+                    0x3a, 0, 0xf8, 0x3c, 0x32, 0, 0xf8, 0x3a, input, 0xf8, 0x47, 0x3a, 2, 0xf8,
+                    0xb8, 0x28, 0xef, 0x76,
+                ],
+                vec![],
+            );
+            fast.bus.ram[0] = 0xff;
+            let mut slow = fast.clone();
+            #[cfg(feature = "profile")]
+            crate::profile::take_sound();
+            for target in [74, 31415, 31691, 31790] {
+                if target == 31691 {
+                    fast.bus.ram[1] = 1;
+                    slow.bus.ram[1] = 1;
+                }
+                fast.sync(target * 3);
+                while slow.cpu.ticks < target {
+                    slow.cpu.step(&mut slow.bus);
+                    slow.bus.ym.advance(slow.cpu.ticks);
+                }
+                assert_eq!(fast.cpu, slow.cpu);
+                assert_eq!(fast.bus.ram, slow.bus.ram);
+                #[cfg(feature = "profile")]
+                if target == 31415 && input == 1 {
+                    assert!(crate::profile::take_sound().folded_cycles > 29000);
+                }
+            }
+        }
     }
 
     #[test]

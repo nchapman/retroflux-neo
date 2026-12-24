@@ -185,8 +185,32 @@ impl Calendar {
         }
     }
 
+    // No phase wrap or second carry may be skipped, even if the
+    // corresponding output pin is currently masked by the guest.
+    pub(super) fn stable_pins(&self) -> Option<(u8, u64)> {
+        if self.pulse != Pulse::Running || self.tp != (self.phase >= self.period / 2) {
+            return None;
+        }
+        let pulse = if self.tp {
+            self.period
+        } else {
+            self.period / 2
+        };
+        let clock = if self.fraction < SECOND / 2 {
+            SECOND / 2
+        } else {
+            SECOND
+        };
+        let ticks = (pulse - self.phase).min(clock.checked_sub(self.fraction)?);
+        Some((self.pins_out(), self.last.checked_add(ticks.into())?))
+    }
+
     pub(super) fn read(&mut self, cycles: u64) -> u8 {
         self.advance(cycles);
+        self.pins_out()
+    }
+
+    fn pins_out(&self) -> u8 {
         let data = match self.output {
             Output::Clock => self.fraction >= SECOND / 2,
             Output::Shift | Output::Set => self.register & 1 != 0,

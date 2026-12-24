@@ -70,6 +70,10 @@ impl Bus for Ram {
         (self.stable && addr < 0x400 && addr & 1 == 0).then(|| self.word(addr as usize))
     }
 
+    fn stream_port(&self, addr: u32) -> bool {
+        self.stable && addr == 0x600
+    }
+
     fn trace_key(&self) -> Option<u8> {
         self.stable.then_some(self.mapping)
     }
@@ -108,6 +112,41 @@ fn setup(program: &[u16]) -> (M68k, Ram) {
 }
 
 #[test]
+fn word_streams_match_single_steps_across_partial_transfers_and_counter_exhaustion() {
+    for program in [
+        &[0x3298, 0x3298, 0x3298, 0x3298, 0x51c8, 0xfff6, 0x60fe][..],
+        &[0x32bc, 0x2222, 0x32bc, 0x8000, 0x51c8, 0xfff6, 0x60fe],
+        &[0x4251, 0x51c8, 0xfffc, 0x60fe],
+    ] {
+        for budget in 1..250 {
+            let (mut fast, mut bus) = setup(program);
+            bus.stable = true;
+            bus.words(0x400, &[0x8000, 7, 8, 9, 0xffff, 0, 1, 2]);
+            fast.r[0] = 0x43210003;
+            fast.r[8] = 0x400;
+            fast.r[9] = 0x600;
+            let (mut slow, _) = setup(program);
+            slow.r = fast.r;
+            let mut reference = bus.clone();
+            let end = fast.ticks + budget;
+            fast.run_slice(&mut bus, end);
+            while slow.ticks < end && slow.pc != 0x100 + program.len() as u32 * 2 - 2 {
+                slow.step(&mut reference);
+            }
+            if slow.ticks < end {
+                slow.run_slice(&mut reference, end);
+            }
+            assert_eq!(
+                (fast.pc, fast.ticks, fast.sr, fast.pref_addr, fast.pref_word),
+                (slow.pc, slow.ticks, slow.sr, slow.pref_addr, slow.pref_word)
+            );
+            assert_eq!(fast.r, slow.r);
+            assert_eq!(bus.bytes, reference.bytes);
+        }
+    }
+}
+
+#[test]
 fn predecoded_loops_match_stepwise_ram_flags_stack_and_prefetch() {
     for program in [
         // Subtract and compare on RAM, leaving by a short branch after underflow.
@@ -120,6 +159,14 @@ fn predecoded_loops_match_stepwise_ram_flags_stack_and_prefetch() {
         // Forward word branch, clear, quick add, then backward word branch.
         &[
             0x0c79, 2, 0, 0x402, 0x6700, 16, 0x4279, 0, 0x404, 0x5279, 0, 0x402, 0x6000, 0xffe6,
+        ],
+        // Independent compares permit batching, even across short budgets.
+        &[
+            0x5339, 0, 0x401, 0x4239, 0, 0x403, 0x0c39, 0, 0, 0x402, 0x67ea,
+        ],
+        // In-place word recurrence inside a balanced register spill.
+        &[
+            0x3f03, 0x3639, 0, 0x400, 0xe65b, 0x0643, 0x1234, 0xd779, 0, 0x400, 0x361f, 0x60e8,
         ],
         // A subroutine may overwrite its own return address. Exit at the real RTS.
         &[0x4eba, 6, 0x60fa, 0, 0x5279, 0, 0x7fe, 0x4e75],

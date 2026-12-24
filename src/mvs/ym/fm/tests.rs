@@ -16,6 +16,34 @@ fn tone(fm: &mut Fm, channel: u8, pan: u8) {
 }
 
 #[test]
+fn channel_blocks_preserve_clock_phase_mix_and_saved_latches() {
+    let mut fm = Fm::new();
+    fm.tick = u32::MAX - 5;
+    for (i, n) in [12, 17, 31, 1, 128, 13, 127, 99].into_iter().enumerate() {
+        if i == 1 {
+            tone(&mut fm, 1, 0x80);
+        }
+        if i == 2 {
+            tone(&mut fm, 6, 0xc0);
+        }
+        fm.write(false, 0x42, 7 * i as u8);
+        fm.write(false, 0xb1, i as u8);
+        let mut scalar = fm.clone();
+        let mut block = vec![[1; 2]; n];
+        fm.render(&mut block);
+        for pair in block {
+            assert_eq!(pair, scalar.sample());
+        }
+        let state = |chip: &Fm| {
+            let mut bytes = [0; 4096];
+            chip.save(&mut Writer::new(&mut bytes)).unwrap();
+            bytes
+        };
+        assert!(state(&fm) == state(&scalar));
+    }
+}
+
+#[test]
 fn only_four_voices_and_no_early_clip() {
     let mut fm = Fm::new();
     for id in [0, 3, 4, 7] {
