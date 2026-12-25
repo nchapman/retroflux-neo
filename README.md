@@ -9,7 +9,7 @@ and stereo samples delivered to the host.
 
 The Rust export matched **70,712 steps across 14 frozen gameplay routes**.
 Every step compared video, audio, AV metadata and system RAM. These are
-[diagnostics](docs/lab-diagnostics.md), not full-game tests. Three reviewed
+[diagnostics](docs/lab-diagnostics.md), not full-game tests. Twelve reviewed
 routes form the [acceptance suite](suites/gameplay/acceptance/review.md).
 
 The [cartridge catalog](docs/mvs.md#cartridge-coverage) covers 126 of the

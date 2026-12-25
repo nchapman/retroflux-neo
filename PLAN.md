@@ -48,5 +48,5 @@ driver, working dependencies, and native/export agreement through reset,
 cross-restore and retained saves. Every reviewed MVS route and configured
 MVS acceptance case must match every required channel through its last step.
 Report skipped or unavailable coverage as blocked. The [acceptance suite](suites/gameplay/acceptance/review.md)
-has three routes so far. Promotion requires [independent review](suites/gameplay/README.md#promotion-and-replay);
+has twelve short routes. Promotion requires [independent review](suites/gameplay/README.md#promotion-and-replay);
 passing these suites alone cannot close the project.

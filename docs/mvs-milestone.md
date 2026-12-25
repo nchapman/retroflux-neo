@@ -40,7 +40,7 @@ registrations, with 121 catalogued registrations lacking a frozen route
 and 549 not catalogued. No additional game, recording or registration was
 added. The broader [project criteria](../PLAN.md) still require per-driver
 power-on evidence and independent acceptance review. A later [review](../suites/gameplay/acceptance/review.md)
-accepted three routes, none of them among these five.
+accepted twelve routes, including three of these five.
 
 ## What the profiles changed
 

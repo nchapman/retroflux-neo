@@ -29,7 +29,7 @@ workspace = "gameplay/mvs-v1"
 pins = "suites/gameplay/acceptance/mvs-v1.sha256"
 
 [suites.mvs-v1.saves]
-minimum_routes = 3
+minimum_routes = 12
 
 # Reviewed frozen diagnostics only. See docs/lab-diagnostics.md.
 
