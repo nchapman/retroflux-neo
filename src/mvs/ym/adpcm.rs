@@ -442,6 +442,43 @@ mod tests {
     }
 
     #[test]
+    fn restore_rejects_voices_outside_their_registers_and_decoder_range() {
+        let restore = |chip: &Adpcm| {
+            let mut bytes = [0; 512];
+            chip.save(&mut super::Writer::new(&mut bytes)).unwrap();
+            Adpcm::new(Vec::new())
+                .load(&mut super::Reader::new(&bytes))
+                .is_ok()
+        };
+        assert!(restore(&Adpcm::new(Vec::new())));
+        let cases: [fn(&mut Adpcm); 15] = [
+            |chip| chip.attenuation = 64,
+            |chip| chip.voices[5].index = super::Voice::STEPS.len(),
+            |chip| chip.voices[5].cursor = 0x2000001,
+            |chip| chip.voices[5].attenuation = 32,
+            |chip| chip.voices[5].pan = 1,
+            |chip| chip.voices[5].predictor = 2048,
+            |chip| chip.voices[5].predictor = -4097,
+            |chip| chip.delta.cursor = 0x2000000,
+            |chip| chip.delta.pan = 1,
+            |chip| chip.delta.volume = 256,
+            |chip| chip.delta.previous = 32768,
+            |chip| chip.delta.predictor = -32769,
+            |chip| chip.delta.step = 126,
+            |chip| chip.delta.step = 24577,
+            |chip| {
+                chip.delta.playing = true;
+                chip.delta.step = 0;
+            },
+        ];
+        for (i, corrupt) in cases.into_iter().enumerate() {
+            let mut chip = Adpcm::new(Vec::new());
+            corrupt(&mut chip);
+            assert!(!restore(&chip), "case {i}");
+        }
+    }
+
+    #[test]
     fn a_predictor_excursions_hold_and_relevel() {
         let mut chip = Adpcm::new(vec![0x77; 256]);
         chip.write(true, 1, 63);

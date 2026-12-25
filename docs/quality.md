@@ -14,6 +14,11 @@ functions in context. Explain surprising timing constants with a regression
 test. For a fast path, compare against simple execution both inside its safe
 window and at the first event that must stop it.
 
+The check tests three builds. Default features are what ships. `profile`
+adds counters that prove a fast path engaged. All features include
+`diagnostics`, which turns off the 68000 fast paths. It also runs the
+Python tool tests (`mise run test:tools`).
+
 - `mise run coverage` reports native library and integration tests with
   default features. CI installs `cargo-llvm-cov` 0.9.1 and
   `mise exec -- rustup component add llvm-tools-preview`. Inline tests
@@ -98,7 +103,7 @@ comparisons, keep captures private, and treat work counts as leads, not time.
   before committing it. Pin exact bytes, reject invalid values, and replay
   after a checkpoint as in [the headless tests](../tests/headless.rs).
   Keep host-owned battery data out of snapshots.
-- `mise run test` also enables `diagnostics`. The display watch records
+- The all-features test build enables `diagnostics`. The display watch records
   one real store per step. For a CPU, observe at the bus, resolve physical
   aliases at access time, and leave unknown instruction PCs absent. Keep
   `retroflux-trace` optional; never ship a diagnostic build as the export.

@@ -94,3 +94,46 @@ fn word_handlers_keep_their_lane_and_region_at_the_last_address() {
     assert_eq!(bus.read16(0, 0x400000), 0x5678);
     assert_eq!(bus.read32(0, 0xbffffe), u32::MAX);
 }
+
+#[test]
+fn card_longs_transfer_each_connected_byte_through_the_first_handler() {
+    for (card, expected) in [
+        (Card::Absent, 0xffff_ffff),
+        (Card::Normal, 0xff34_ff78),
+        (Card::Wide, 0x1234_5678),
+        (Card::WideProtected, 0),
+    ] {
+        let mut machine = program(&[0x60fe]);
+        machine.mount_card(card);
+        machine.bus.write32(0, 0x800010, 0x1234_5678);
+        assert_eq!(machine.bus.read32(0, 0x820010), expected);
+    }
+}
+
+#[test]
+fn a_long_past_palette_ram_reads_the_next_allocation() {
+    let mut bus = main_bus();
+    bus.write16(0, 0x3c0000, 0);
+    bus.write16(0, 0x3c0002, 0x4321); // first word of graphics RAM
+    bus.write16(0, 0x401ffe, 0x1111);
+    bus.write8(0, 0x3a000f, 0); // second palette bank
+    bus.write16(0, 0x400000, 0x2222);
+    bus.write16(0, 0x401ffe, 0x3333);
+    assert_eq!(bus.read32(0, 0x401ffe), 0x3333_4321);
+    bus.write8(0, 0x3a001f, 0); // back to the first
+    assert_eq!(bus.read32(0, 0x401ffe), 0x1111_2222);
+}
+
+#[test]
+fn gambling_inputs_cover_data_reads_but_not_instruction_fetches() {
+    let mut machine = program(&[0x60fe]);
+    machine.set_panel(Panel::Gambling);
+    let bus = &mut machine.bus;
+    // The fixture's short P1 mirrors its $55 fill into the banked window.
+    for address in [0x202000, 0x240000] {
+        assert_eq!(bus.read16(0, address), 0xffff);
+        assert_eq!(bus.fetch8(0, address), 0x55);
+        assert_eq!(bus.fetch16(0, address), 0x5555);
+        assert_eq!(bus.fetch32(0, address), 0x5555_5555);
+    }
+}

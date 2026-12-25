@@ -82,8 +82,34 @@ pub(crate) fn identify(members: &[Member]) -> Result<&'static Set, String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use crate::media::tests::{fixture, generated};
+
+    /// A complete generated cartridge. Each socket is filled with its position
+    /// in program, sprite, sample, delta, fixed, sound order, starting at one.
+    pub(crate) fn cartridge(id: &str) -> Vec<u8> {
+        let set = SETS.iter().find(|set| set.id == id).unwrap();
+        let chips: Vec<_> = set
+            .sockets()
+            .zip(1..)
+            .map(|(member, fill)| generated(member, vec![fill; member.size - 4]))
+            .collect();
+        fixture(&chips.iter().map(Vec::as_slice).collect::<Vec<_>>())
+    }
+
+    /// System ROMs for one BIOS position, running the given 68000 program.
+    pub(crate) fn firmware(index: usize, program: &[u16]) -> Vec<u8> {
+        // SSP 0x0010_ff00, PC 0x00c0_0080, low byte first.
+        let mut bios = vec![0x10, 0, 0, 0xff, 0xc0, 0, 0x80, 0];
+        bios.resize(0x80, 0);
+        bios.extend(program.iter().flat_map(|word| word.to_le_bytes()));
+        fixture(&[
+            &generated(SYSTEM_ROMS[index].1, bios),
+            &generated(SM1, vec![0x76]),
+            &generated(SFIX, vec![0; 64]),
+        ])
+    }
 
     #[test]
     fn complete_cartridges_have_distinct_identities_and_consistent_socket_sizes() {
@@ -106,6 +132,8 @@ mod tests {
             assert_eq!(set.fixed.size, 0x20000);
             assert!(matches!(set.width, 304 | 320));
             assert!(set.samples.iter().all(|m| m.size <= set.samples[0].size));
+            // No entry has Delta-T chips yet; this guards the first one.
+            assert!(set.delta.iter().all(|m| m.size == set.delta[0].size));
             let (pairs, rest) = set.sprites.as_chunks::<2>();
             assert!(rest.is_empty() && !pairs.is_empty());
             for [a, b] in pairs {

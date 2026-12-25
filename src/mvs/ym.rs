@@ -299,6 +299,31 @@ impl Ym {
 mod tests {
     use super::Ym;
 
+    #[test]
+    fn restore_rejects_impossible_timers_addresses_and_history() {
+        let restore = |ym: &Ym| {
+            let mut bytes = vec![0; 16384];
+            ym.save(&mut super::Writer::new(&mut bytes)).unwrap();
+            Ym::new()
+                .load(&mut super::Reader::new(&bytes), 0, 0)
+                .is_ok()
+        };
+        assert!(restore(&Ym::new()));
+        let cases: [fn(&mut Ym); 6] = [
+            |ym| ym.psg_address = 16,
+            |ym| ym.timer_a = 1024,
+            |ym| ym.status = 4,
+            |ym| ym.enabled = 4,
+            |ym| ym.remaining[0] = 1024 * super::COUNT + 1,
+            |ym| ym.remaining[1] = 4096 * super::COUNT + 1,
+        ];
+        for (i, corrupt) in cases.into_iter().enumerate() {
+            let mut ym = Ym::new();
+            corrupt(&mut ym);
+            assert!(!restore(&ym), "case {i}");
+        }
+    }
+
     // Standalone device probes access the bus between completed instructions.
     impl Ym {
         fn read(&mut self, at: u64, port: u8) -> u8 {

@@ -315,10 +315,29 @@ mod tests {
     }
     #[test]
     fn transcript_matches_sdk_reference_for_contentless_core() -> Result<()> {
+        use std::time::{SystemTime, UNIX_EPOCH};
+
         let frames = [Frame::default(); 3];
-        let expected =
-            retroflux_test_host::bench::replay_digest::<Core>("fixture", Content::None, &frames)?;
-        assert_eq!(digest(Machine::load(Content::None)?, &frames)?, expected);
-        Ok(())
+        let second = || {
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|t| t.as_secs())
+        };
+        // The SDK reference offers no fixed clock. Compare only machines
+        // that sampled the same second of host UTC at power-on.
+        for _ in 0..20 {
+            let start = second()?;
+            let expected = retroflux_test_host::bench::replay_digest::<Core>(
+                "fixture",
+                Content::None,
+                &frames,
+            )?;
+            let actual = digest(Machine::load(Content::None)?, &frames)?;
+            if second()? == start {
+                assert_eq!(actual, expected);
+                return Ok(());
+            }
+        }
+        Err("no pair of replays finished within one second".into())
     }
 }

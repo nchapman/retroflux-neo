@@ -344,6 +344,10 @@ impl Stick {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{
+        catalog::tests::{cartridge, firmware},
+        media::tests::named_fixture,
+    };
 
     #[test]
     fn cartridge_reset_rearms_the_skipped_presentation_and_preserves_it_in_state() {
@@ -357,6 +361,61 @@ mod tests {
         core.skip_image = false;
         core.unserialize(&checkpoint).unwrap();
         assert!(core.skip_image);
+    }
+
+    // Copy P1 to work RAM and strobe the watchdog.
+    const PROGRAM: [u16; 10] = [
+        0x1039, 0x0030, 0, 0x13c0, 0x0010, 1, 0x13c0, 0x0030, 1, 0x60ec,
+    ];
+
+    #[test]
+    fn a_loaded_cartridge_runs_at_its_native_width_after_one_hidden_image() {
+        let game = cartridge("puzzledp");
+        assert!(Core::load_zip(&game, None, true, 0).is_err());
+        let system = firmware(0, &PROGRAM);
+        let mut core = Core::load_zip(&game, Some(&system), true, 0).unwrap();
+        assert_eq!(core.board.set(), "puzzledp");
+        assert!(core.cartridge && core.skip_image);
+        assert_eq!(core.av_info().geometry.width, 304);
+        core.board.advance(Inputs::default()).unwrap();
+        assert_eq!(core.system_ram()[0], 0xff);
+
+        // A snapshot belongs to the BIOS that produced it.
+        let mut saved = vec![0; Core::STATE_BYTES];
+        core.serialize(&mut saved).unwrap();
+        let mut same = Core::load_zip(&game, Some(&system), true, 0).unwrap();
+        same.unserialize(&saved).unwrap();
+        let mut copy = vec![0; Core::STATE_BYTES];
+        same.serialize(&mut copy).unwrap();
+        assert!(copy == saved);
+        let mut other = Core::load_zip(&game, Some(&firmware(1, &PROGRAM)), true, 1).unwrap();
+        assert!(other.unserialize(&saved).is_err());
+    }
+
+    #[test]
+    fn a_slot_container_loads_each_cartridge_on_one_full_width_board() {
+        let game = cartridge("puzzledp");
+        let system = firmware(0, &PROGRAM);
+        let rack = named_fixture([("slot1.zip", game.as_slice()), ("slot3.zip", &game)]);
+        let mut core = Core::load_zip(&rack, Some(&system), true, 0).unwrap();
+        assert_eq!(core.av_info().geometry.width, 320);
+        core.board.advance(Inputs::default()).unwrap();
+        assert_eq!(core.system_ram()[0], 0xff);
+        let mut saved = vec![0; Core::STATE_BYTES];
+        core.serialize(&mut saved).unwrap();
+        let mut fresh = Core::load_zip(&rack, Some(&system), true, 0).unwrap();
+        fresh.unserialize(&saved).unwrap();
+        let mut copy = vec![0; Core::STATE_BYTES];
+        fresh.serialize(&mut copy).unwrap();
+        assert!(copy == saved);
+        // The same cartridge alone is a different machine.
+        let mut single = Core::load_zip(&game, Some(&system), true, 0).unwrap();
+        assert!(single.unserialize(&saved).is_err());
+
+        assert!(Core::load_zip(&rack, None, true, 0).is_err());
+        let bad = named_fixture([("slot1.zip", game.as_slice()), ("slot2.zip", b"no zip")]);
+        let error = Core::load_zip(&bad, Some(&system), true, 0).err().unwrap();
+        assert!(error.to_string().starts_with("MVS slot 2: "), "{error}");
     }
 
     #[test]

@@ -17,6 +17,7 @@ struct Ram {
     level: u8,
     hold_irq: bool,
     stable: bool,
+    second_port: Option<u32>,
     mapping: u8,
     acknowledged: Option<(usize, u8)>,
     irq_on_write: Option<(u32, u8)>,
@@ -37,6 +38,12 @@ impl Ram {
 
     fn word(&self, addr: usize) -> u16 {
         u16::from_be_bytes([self.bytes[addr], self.bytes[addr + 1]])
+    }
+
+    fn writes(&self) -> Vec<(u64, Access)> {
+        let write = |access: &Access| matches!(access, Write8(..) | Write16(..) | Write32(..));
+        let events = self.events.iter().copied();
+        events.filter(|(_, access)| write(access)).collect()
     }
 }
 
@@ -71,7 +78,7 @@ impl Bus for Ram {
     }
 
     fn stream_port(&self, addr: u32) -> bool {
-        self.stable && addr == 0x600
+        self.stable && (addr == 0x600 || Some(addr) == self.second_port)
     }
 
     fn trace_key(&self) -> Option<u8> {
@@ -121,9 +128,9 @@ fn word_streams_match_single_steps_across_partial_transfers_and_counter_exhausti
         for budget in 1..250 {
             let (mut fast, mut bus) = setup(program);
             bus.stable = true;
-            bus.words(0x400, &[0x8000, 7, 8, 9, 0xffff, 0, 1, 2]);
+            bus.words(0x300, &[0x8000, 7, 8, 9, 0xffff, 0, 1, 2]);
             fast.r[0] = 0x43210003;
-            fast.r[8] = 0x400;
+            fast.r[8] = 0x300;
             fast.r[9] = 0x600;
             let (mut slow, _) = setup(program);
             slow.r = fast.r;
@@ -142,34 +149,108 @@ fn word_streams_match_single_steps_across_partial_transfers_and_counter_exhausti
             );
             assert_eq!(fast.r, slow.r);
             assert_eq!(bus.bytes, reference.bytes);
+            // The port sees every word, in order and on time.
+            assert_eq!(bus.writes(), reference.writes());
+            if budget == 249 && !cfg!(feature = "diagnostics") {
+                assert!(bus.events.len() < reference.events.len());
+            }
         }
     }
 }
 
 #[test]
+fn streams_with_unstable_shape_or_destination_execute_every_transfer() {
+    for (program, port, second_port) in [
+        // The destination is a port, but moves with the source it shares.
+        (
+            &[0x3098, 0x3098, 0x3098, 0x51c8, 0xfff8, 0x60fe][..],
+            0x600,
+            0x302,
+        ),
+        // Ordinary RAM isn't a port.
+        (&[0x3298, 0x3298, 0x51c8, 0xfffa, 0x60fe], 0x700, 0x602),
+        (&[0x4251, 0x51c8, 0xfffc, 0x60fe], 0x700, 0x602),
+        // Two ports, an unrelated opcode, then a body that is too long.
+        (&[0x4251, 0x4252, 0x51c8, 0xfffa, 0x60fe], 0x600, 0x602),
+        (&[0x4251, 0x4e71, 0x51c8, 0xfffa, 0x60fe], 0x600, 0x602),
+        (
+            &[
+                0x4251, 0x4251, 0x4251, 0x4251, 0x4251, 0x4251, 0x4251, 0x4251, 0x4251, 0x51c8,
+                0xffec, 0x60fe,
+            ],
+            0x600,
+            0x602,
+        ),
+    ] {
+        let run = |stable| {
+            let (mut cpu, mut bus) = setup(program);
+            bus.stable = stable;
+            bus.second_port = Some(second_port);
+            bus.words(0x300, &[0x8000, 7, 8, 9, 0xffff, 0, 1, 2]);
+            cpu.r[0] = 3;
+            cpu.r[8] = 0x300;
+            cpu.r[9] = port;
+            cpu.r[10] = 0x602;
+            cpu.run_slice(&mut bus, 1000);
+            (cpu.ticks, cpu.pc, cpu.sr, cpu.r, bus.bytes, bus.events)
+        };
+        assert_eq!(run(true), run(false), "{program:x?}");
+    }
+}
+
+#[test]
 fn predecoded_loops_match_stepwise_ram_flags_stack_and_prefetch() {
-    for program in [
+    for (program, batched) in [
         // Subtract and compare on RAM, leaving by a short branch after underflow.
-        &[0x5339, 0, 0x401, 0x0c39, 250, 0, 0x401, 0x62f0][..],
+        (
+            &[0x5339, 0, 0x401, 0x0c39, 250, 0, 0x401, 0x62f0][..],
+            false,
+        ),
         // Balanced call with a stack spill, arithmetic and rotation.
-        &[
-            0x4eba, 6, 0x60fa, 0, 0x3f03, 0x3639, 0, 0x400, 0xe65b, 0x0643, 0x1234, 0xd779, 0,
-            0x402, 0x361f, 0x4e75,
-        ],
+        (
+            &[
+                0x4eba, 6, 0x60fa, 0, 0x3f03, 0x3639, 0, 0x400, 0xe65b, 0x0643, 0x1234, 0xd779, 0,
+                0x402, 0x361f, 0x4e75,
+            ],
+            false,
+        ),
         // Forward word branch, clear, quick add, then backward word branch.
-        &[
-            0x0c79, 2, 0, 0x402, 0x6700, 16, 0x4279, 0, 0x404, 0x5279, 0, 0x402, 0x6000, 0xffe6,
-        ],
+        (
+            &[
+                0x0c79, 2, 0, 0x402, 0x6700, 16, 0x4279, 0, 0x404, 0x5279, 0, 0x402, 0x6000, 0xffe6,
+            ],
+            false,
+        ),
         // Independent compares permit batching, even across short budgets.
-        &[
-            0x5339, 0, 0x401, 0x4239, 0, 0x403, 0x0c39, 0, 0, 0x402, 0x67ea,
-        ],
+        (
+            &[
+                0x5339, 0, 0x401, 0x4239, 0, 0x403, 0x0c39, 0, 0, 0x402, 0x67ea,
+            ],
+            true,
+        ),
+        // A distinct operand whose low six address bits collide doesn't.
+        (
+            &[
+                0x5339, 0, 0x401, 0x4239, 0, 0x403, 0x0c39, 0, 0, 0x441, 0x67ea,
+            ],
+            false,
+        ),
         // In-place word recurrence inside a balanced register spill.
-        &[
-            0x3f03, 0x3639, 0, 0x400, 0xe65b, 0x0643, 0x1234, 0xd779, 0, 0x400, 0x361f, 0x60e8,
-        ],
+        (
+            &[
+                0x3f03, 0x3639, 0, 0x400, 0xe65b, 0x0643, 0x1234, 0xd779, 0, 0x400, 0x361f, 0x60e8,
+            ],
+            true,
+        ),
+        // The same with a subtraction and a right rotation.
+        (
+            &[
+                0x3f03, 0x3639, 0, 0x400, 0xe05b, 0x0443, 0x1234, 0xd779, 0, 0x400, 0x361f, 0x60e8,
+            ],
+            true,
+        ),
         // A subroutine may overwrite its own return address. Exit at the real RTS.
-        &[0x4eba, 6, 0x60fa, 0, 0x5279, 0, 0x7fe, 0x4e75],
+        (&[0x4eba, 6, 0x60fa, 0, 0x5279, 0, 0x7fe, 0x4e75], false),
     ] {
         for budget in (1..800).step_by(3) {
             let (mut fast, mut bus) = setup(program);
@@ -191,6 +272,14 @@ fn predecoded_loops_match_stepwise_ram_flags_stack_and_prefetch() {
             );
             assert_eq!(fast.r, slow.r);
             assert_eq!(bus.bytes, reference.bytes);
+            if !batched {
+                assert_eq!(bus.writes(), reference.writes());
+            } else if budget > 700 {
+                assert!(
+                    bus.writes().len() < reference.writes().len(),
+                    "{program:x?}"
+                );
+            }
         }
     }
 }
@@ -1482,4 +1571,17 @@ fn rte_reenters_a_held_mvs_irq_until_software_acknowledges() {
     cpu.step(&mut bus);
     assert_eq!((cpu.pc, cpu.stack(), cpu.ticks), (0x100, 0x800, 128));
     assert_eq!(cpu.sr, S | X | C);
+}
+
+#[test]
+fn restore_rejects_reserved_status_bits_and_impossible_interrupt_levels() {
+    for (sr, level) in [(0x2700, 7), (0x4000, 0), (0x2720, 0), (0x2700, 8)] {
+        let (mut cpu, _) = setup(&[]);
+        cpu.sr = sr;
+        cpu.irq_level = level;
+        let mut bytes = vec![0; M68k::SIZE];
+        cpu.encode(&mut Writer::new(&mut bytes)).unwrap();
+        let decoded = M68k::decode(&mut Reader::new(&bytes));
+        assert_eq!(decoded.is_ok(), (sr, level) == (0x2700, 7));
+    }
 }

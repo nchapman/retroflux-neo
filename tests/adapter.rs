@@ -118,3 +118,23 @@ fn firmware_is_required_for_cartridges_and_the_fixed_clock_is_opt_in() {
     assert!(session.set_option(option.key, "utc").is_err());
     assert!(!session.is_failed());
 }
+
+#[test]
+fn every_declared_option_loads_and_unknown_values_fail() {
+    let load =
+        |key, value| NativeSession::<Core>::load_with_options(Content::None, &[(key, value)]);
+    for option in Core::OPTIONS {
+        for value in option.values {
+            assert!(load(option.key, value).is_ok(), "{value}");
+        }
+        assert!(load(option.key, "unknown").is_err(), "{}", option.key);
+    }
+    for (key, value, bytes) in [
+        ("retroflux_neo_panel", "standard", 0x10000),
+        ("retroflux_neo_panel", "gambling", 0x12000),
+        ("retroflux_neo_card", "1mbit", 0x30000),
+    ] {
+        let mut host = TestHost::<Core>::load_with_options(Content::None, &[(key, value)]).unwrap();
+        assert_eq!(host.save_ram().unwrap().len(), bytes, "{value}");
+    }
+}

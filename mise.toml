@@ -42,9 +42,20 @@ description = "Build the release candidate and replay all acceptance suites with
 depends = ["build:export"]
 run = "sh tools/lab.sh --local retroflux.local.toml verify"
 
+# diagnostics disables the 68000 fast paths, so all features alone would
+# skip what ships. The profile counters let tests prove a path engaged.
 [tasks.test]
 depends = ["lock"]
-run = "cargo test --locked --workspace --all-features"
+description = "Test the shipped, instrumented and all-feature builds"
+run = [
+    "cargo test --locked --workspace",
+    "cargo test --locked --workspace --features profile",
+    "cargo test --locked --workspace --all-features",
+]
+
+[tasks."test:tools"]
+description = "Test the Python development tools"
+run = "python3 -B -m unittest discover -s tools -p 'test_*.py'"
 
 [tasks.audit]
 depends = ["lock"]
@@ -102,4 +113,5 @@ run = [
     "RUSTDOCFLAGS='-D warnings -D missing-docs' cargo doc --locked --workspace --all-features --no-deps",
     { task = "build" },
     { task = "test" },
+    { task = "test:tools" },
 ]

@@ -658,17 +658,17 @@ mod tests {
 
     #[test]
     fn counted_polls_preserve_counter_wrap_flags_and_changed_input() {
-        for input in [1, 0] {
-            // Increment a heartbeat, then compare two bytes. The second
-            // case reads back the heartbeat and cannot be batched.
+        // Step a heartbeat either way, then compare two bytes. Input zero
+        // reads back the heartbeat and cannot be batched.
+        for (step, input, first) in [(0x3c, 1, 0xff), (0x3c, 0, 0xff), (0x3d, 1, 0), (0x3d, 0, 0)] {
             let mut fast = Sound::new(
                 vec![
-                    0x3a, 0, 0xf8, 0x3c, 0x32, 0, 0xf8, 0x3a, input, 0xf8, 0x47, 0x3a, 2, 0xf8,
+                    0x3a, 0, 0xf8, step, 0x32, 0, 0xf8, 0x3a, input, 0xf8, 0x47, 0x3a, 2, 0xf8,
                     0xb8, 0x28, 0xef, 0x76,
                 ],
                 vec![],
             );
-            fast.bus.ram[0] = 0xff;
+            fast.bus.ram[0] = first;
             let mut slow = fast.clone();
             #[cfg(feature = "profile")]
             crate::profile::take_sound();
@@ -690,6 +690,67 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn counted_polls_stop_for_every_timer_period_and_its_interrupt() {
+        // INC ($f800), then compare $f801 with $f802 and loop while equal.
+        let mut rom = vec![0; 0x80];
+        rom[..18].copy_from_slice(&[
+            0x3a, 0, 0xf8, 0x3c, 0x32, 0, 0xf8, 0x3a, 1, 0xf8, 0x47, 0x3a, 2, 0xf8, 0xb8, 0x28,
+            0xef, 0x76,
+        ]);
+        for control in [1, 5] {
+            let mut fast = Sound::new(rom.clone(), vec![]);
+            for (reg, value) in [(0x24, 250), (0x25, 1), (0x27, control)] {
+                fast.bus.output(0, 4, reg);
+                fast.bus.output(0, 5, value);
+            }
+            let mut slow = fast.clone();
+            #[cfg(feature = "profile")]
+            crate::profile::take_sound();
+            for target in (500..20000).step_by(977) {
+                fast.sync(target * 3);
+                while slow.cpu.ticks < target {
+                    slow.cpu.step(&mut slow.bus);
+                    slow.bus.ym.advance(slow.cpu.ticks);
+                }
+                assert_eq!(fast.cpu, slow.cpu);
+                assert_eq!(fast.bus.ram, slow.bus.ram);
+                assert_eq!(fast.bus.irq(), slow.bus.irq());
+                assert_eq!(fast.bus.ym.until_timer(), slow.bus.ym.until_timer());
+            }
+            assert_eq!(fast.bus.irq(), control == 5);
+            #[cfg(feature = "profile")]
+            if control == 1 {
+                assert!(crate::profile::take_sound().folded_cycles > 5000);
+            }
+        }
+    }
+
+    #[test]
+    fn restore_rejects_a_clock_or_bank_the_board_cannot_reach() {
+        let mut sound = Sound::new(vec![0x76], vec![0; 256]);
+        sound.finish(3 * FRAME);
+        let restore = |sound: &Sound, start| {
+            let mut bytes = vec![0; 16384];
+            sound.save(&mut Writer::new(&mut bytes)).unwrap();
+            Sound::load(&mut Reader::new(&bytes), start).is_ok()
+        };
+        assert!(restore(&sound, FRAME));
+        // Behind the frame, too far ahead, and running before power-on.
+        for start in [2 * FRAME, 0] {
+            assert!(!restore(&sound, start));
+        }
+        let ticks = std::mem::replace(&mut sound.cpu.ticks, FRAME + 4 * 65536 + 257);
+        assert!(!restore(&sound, FRAME));
+        sound.cpu.ticks = ticks;
+        for (window, base) in [(0, 0x40000), (0, 0x400), (3, 0x2000)] {
+            let bank = std::mem::replace(&mut sound.bus.banks[window], base);
+            assert!(!restore(&sound, FRAME), "window {window} at {base:x}");
+            sound.bus.banks[window] = bank;
+        }
+        assert!(restore(&sound, FRAME));
     }
 
     #[test]

@@ -75,10 +75,88 @@ pub(super) fn sample(
     input
 }
 
-#[test]
-fn hopper_contact_is_independent_of_operator_and_clear_credit() {
-    let input = sample(Panel::Gambling, &mut Default::default(), |port, control| {
-        i16::from(port == 0 && control == pad(15))
-    });
-    assert_eq!(input.coins, 0x80);
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Sample one panel with the given host contacts held.
+    fn hold(panel: Panel, held: &[(u32, Control, i16)]) -> Inputs {
+        sample(panel, &mut Default::default(), |port, control| {
+            held.iter()
+                .find(|(p, c, _)| *p == port && *c == control)
+                .map_or(0, |(.., value)| *value)
+        })
+    }
+
+    fn mouse(id: u32) -> Control {
+        Control {
+            device: Device::Mouse,
+            index: 0,
+            id,
+        }
+    }
+
+    #[test]
+    fn hopper_contact_is_independent_of_operator_and_clear_credit() {
+        for (id, coins) in [(13, 0x10), (14, 0x20), (15, 0x80)] {
+            assert_eq!(hold(Panel::Gambling, &[(0, pad(id), 1)]).coins, coins);
+            assert_eq!(hold(Panel::Standard, &[(0, pad(id), 1)]).coins, 0);
+        }
+    }
+
+    #[test]
+    fn mahjong_keys_fill_three_rows_of_seven_contacts() {
+        let key = |letter: u8| Control {
+            device: Device::Keyboard,
+            index: 0,
+            id: u32::from(letter),
+        };
+        for (letter, rows) in [
+            (b'a', [1, 0, 0]),
+            (b'g', [64, 0, 0]),
+            (b'h', [0, 1, 0]),
+            (b'n', [0, 64, 0]),
+            (b'o', [0, 0, 1]),
+            (b's', [0, 0, 16]),
+            (b't', [0, 0, 0]),
+        ] {
+            assert_eq!(hold(Panel::Mahjong, &[(0, key(letter), 1)]).rows, rows);
+        }
+        assert_eq!(hold(Panel::Standard, &[(0, key(b'a'), 1)]).rows, [0; 3]);
+    }
+
+    #[test]
+    fn third_and_fourth_sticks_have_separate_contacts() {
+        let held = [
+            (2, pad(4), 1),  // up
+            (2, pad(3), 1),  // start
+            (3, pad(0), 1),  // A
+            (3, pad(10), 1), // select
+            (3, pad(2), 1),  // coin
+            (2, pad(12), 1), // test
+        ];
+        let input = hold(Panel::FourPlayer, &held);
+        assert_eq!(input.extra_players, [1, 0x10]);
+        assert_eq!((input.extra_buttons, input.extra_coins), (0b1001, 2));
+        assert_eq!(input.test, [false, true]);
+        assert_eq!((input.players, input.buttons, input.coins), ([0; 2], 0, 0));
+        let input = hold(Panel::Standard, &held);
+        assert_eq!((input.extra_players, input.extra_buttons), ([0; 2], 0));
+    }
+
+    #[test]
+    fn mouse_motion_saturates_and_trackball_buttons_share_the_second_socket() {
+        let held = [
+            (0, mouse(0), 1),
+            (0, mouse(1), -200),
+            (1, mouse(0), 200),
+            (0, mouse(2), 1),
+            (1, pad(8), 1),
+        ];
+        assert_eq!(hold(Panel::Paddle, &held).axes, [256, i16::MAX]);
+        let input = hold(Panel::Trackball, &held);
+        assert_eq!(input.axes, [256, i16::MIN]);
+        assert_eq!(input.players[1], 0x90);
+        assert_eq!(hold(Panel::Standard, &held).axes, [0; 2]);
+    }
 }

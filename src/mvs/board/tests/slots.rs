@@ -23,8 +23,7 @@ fn text_strobes_switch_only_the_fixed_sound_window_on_sm1_boards() {
     board.bus.write8(0, 0x3a000b, 0);
     board.advance(Inputs::default()).unwrap();
     assert_eq!(board.bus.read8(board.cpu.ticks, 0x320000), 0x22);
-    let mut bytes = vec![0; 240 * 1024];
-    board.save(&mut Writer::new(&mut bytes)).unwrap();
+    let bytes = snapshot(&board);
     let mut other = Boot::verification(ProgramBus::self_test());
     assert!(
         other
@@ -91,8 +90,7 @@ fn empty_slot_exposes_only_the_board_vectors_and_bios() {
 fn restore_rejects_reordered_cartridges_and_unoccupied_resident_without_switching() {
     let mut board = rack(3);
     board.advance(Inputs::default()).unwrap();
-    let mut bytes = vec![0; 240 * 1024];
-    board.save(&mut Writer::new(&mut bytes)).unwrap();
+    let bytes = snapshot(&board);
     let last_id = bytes.windows(7).rposition(|s| s == b"second\0").unwrap();
     let mut invalid = bytes.clone();
     invalid[last_id] = b'X';
@@ -126,8 +124,7 @@ fn checkpoint_restores_selected_and_last_populated_slot_independently() {
         if select == 2 {
             board.bus.write8(at, 0x2ffff0, 1);
         }
-        let mut bytes = vec![0; 240 * 1024];
-        board.save(&mut Writer::new(&mut bytes)).unwrap();
+        let bytes = snapshot(&board);
         let mut fresh = rack(3);
         fresh
             .restore(Reader::new(&bytes), bytes.len(), true)
