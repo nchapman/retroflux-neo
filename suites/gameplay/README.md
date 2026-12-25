@@ -1,6 +1,6 @@
 # MVS recording runbook
 
-**Verification build only; no acceptance suite.** Start with the
+**Verification build only.** For acceptance see the [review](acceptance/review.md). Start with the
 [fourteen MVS diagnostics](../../docs/lab-diagnostics.md). Reuse the approved
 locks and exact inputs offline. The first two pilots below document the
 recording process; do not regenerate them.
@@ -343,12 +343,13 @@ any first differing boundary. Verify the comparison detects a known mismatch
 separately using the [Pulse procedure](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/docs/suites.md#try-the-whole-loop-without-a-rom).
 A reference self-match is not candidate parity.
 
-## Promotion and replay (not available yet)
+## Promotion and replay
 
-After review install the exact trial layout privately at
+`mvs-v1` is frozen. Promote later routes in a new suite against the same
+[criteria](acceptance/review.md#criteria). It was installed privately at
 `.retroflux/gameplay/mvs-v1/`, keeping relative paths. Commit only a reviewed
 portable copy of `plan.json` as `suites/gameplay/acceptance/mvs-v1.json`,
-its SHA-256 manifest below and the activated `[suites.mvs-v1]` table. Arrange
+its SHA-256 manifest below and the `[suites.mvs-v1]` table. Arrange
 private access to the exact inputs; regenerating does not recover a lock.
 
 ```bash
@@ -359,9 +360,10 @@ mise run doctor:public
 mise run build:export
 mise run doctor
 lab suite run --suite mvs-v1 --fast
-lab suite run --suite mvs-v1 --case mslug-mission1
+lab suite run --suite mvs-v1 --case kof97-gameplay
 mise run verify
 lab suite transitions --suite mvs-v1
+lab suite saves --suite mvs-v1
 ```
 
 Report matched, differing and blocked counts separately. Only a complete

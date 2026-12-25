@@ -50,8 +50,8 @@ volatile state restore. Repeat lifecycle checks on every new path.
 
 ## 6. Acceptance
 
-Keep the [fourteen diagnostics](docs/lab-diagnostics.md) frozen. The Metal Slug
-pilot still needs independent review and does not demonstrate advancing
-past the bridge crate. Identify missing gameplay by hardware behavior;
+Keep the [fourteen diagnostics](docs/lab-diagnostics.md) frozen. Three form
+the [reviewed suite](suites/gameplay/acceptance/review.md); the others need a
+stronger recording. The Metal Slug pilot doesn't get past the bridge crate. Identify missing gameplay by hardware behavior;
 request approval before [recording](suites/gameplay/README.md). Promote only
 reviewed cases. Run full acceptance separately from diagnostics.

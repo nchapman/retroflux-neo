@@ -131,8 +131,8 @@ internal restart.
   Check actual presentation (driver declares 304×224, 4:3), duplicates and
   stereo sample counts. The wrapper rounds an audio segment per step and
   reports its rate using the core's centi-Hz timing, not necessarily 48000.
-- **Suite:** `mvs-pilot-04` is a private diagnostic, not the proposed
-  `mvs-v1` acceptance suite. Mission 1, bridge contact and respawn verified. [Setup, generation, review and replay](../suites/gameplay/README.md).
+- **Suite:** `mvs-pilot-04` is a private diagnostic, not part of the
+  [`mvs-v1` acceptance suite](../suites/gameplay/acceptance/review.md). Mission 1, bridge contact and respawn verified. [Setup, generation, review and replay](../suites/gameplay/README.md).
   Reuse an approved lock if supplied; never regenerate a missing asset.
 - **Oracle and gap:** reference self-run: 1 matched, 0 differing, 0 blocked
   through frame 5,120 (video, audio, AV timing/geometry and system RAM).

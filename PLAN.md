@@ -47,6 +47,6 @@ Completion requires a disposition and verified power-on for every in-scope
 driver, working dependencies, and native/export agreement through reset,
 cross-restore and retained saves. Every reviewed MVS route and configured
 MVS acceptance case must match every required channel through its last step.
-Report skipped or unavailable coverage as blocked. **No acceptance suite is
-configured yet.** Promotion requires [independent review](suites/gameplay/README.md#promotion-and-replay-not-available-yet);
-passing diagnostics alone cannot close the project.
+Report skipped or unavailable coverage as blocked. The [acceptance suite](suites/gameplay/acceptance/review.md)
+has three routes so far. Promotion requires [independent review](suites/gameplay/README.md#promotion-and-replay);
+passing these suites alone cannot close the project.

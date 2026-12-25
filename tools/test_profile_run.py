@@ -44,7 +44,7 @@ class DriverTest(unittest.TestCase):
 
 
 class SelectionTest(DriverTest):
-    def test_default_uses_each_registered_suite(self):
+    def test_default_uses_each_diagnostic_suite(self):
         def lab(cmd, cwd, stderr):
             self.assertEqual(cmd[:7], [*profile.LAB, '--local', 'retroflux.local.toml',
                                        'suite', 'workload', '--suite'])
@@ -56,7 +56,10 @@ class SelectionTest(DriverTest):
         with patch.object(subprocess, 'check_output', side_effect=lab) as export:
             batches = profile.workloads(profile.arguments([]), CONFIG)
         self.assertEqual(export.call_count, 14)
-        self.assertEqual([b['cases'][0]['suite'] for b in batches], list(CONFIG['suites']))
+        # Acceptance repeats some of these routes, so it isn't profiled again.
+        self.assertEqual([b['cases'][0]['suite'] for b in batches],
+                         [name for name, suite in CONFIG['suites'].items()
+                          if suite['group'] == 'diagnostics'])
 
     def test_resolve_one_case_and_validate_window_and_selection(self):
         with patch.object(subprocess, 'check_output', return_value=json.dumps(workload(SUITE, CASE))) as lab:

@@ -12,6 +12,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 GAMEPLAY = ROOT / 'suites/gameplay'
 PROJECT = tomllib.loads((ROOT / 'retroflux.toml').read_text())
+ACCEPTANCE = PROJECT['suites']['mvs-v1']
 
 
 def reviewed_trials():
@@ -35,7 +36,7 @@ class DiagnosticsTest(unittest.TestCase):
         trials = reviewed_trials()
         self.assertEqual(len(trials), 14)
         self.assertEqual(set(PROJECT['modes']), {'mvs'})
-        self.assertEqual(set(PROJECT['suites']), set(trials))
+        self.assertEqual(set(PROJECT['suites']) - {'mvs-v1'}, set(trials))
         self.assertEqual(PROJECT['project']['workspace'], '.retroflux')
         for name, (parent, digest) in trials.items():
             with self.subTest(name=name):
@@ -66,6 +67,34 @@ class DiagnosticsTest(unittest.TestCase):
                 plan = json.loads((ROOT / suite['plan']).read_bytes())
                 self.assertEqual(plan['reference_options'], profile['reference_options'])
                 self.assertEqual(plan['firmware'], profile['firmware'])
+
+
+class AcceptanceTest(unittest.TestCase):
+    def setUp(self):
+        self.plan = (ROOT / ACCEPTANCE['plan']).read_bytes()
+        self.cases = json.loads(self.plan)['cases']
+        self.review = (GAMEPLAY / 'acceptance/review.md').read_text()
+
+    def test_registration_pins_the_reviewed_lock(self):
+        self.assertEqual(ACCEPTANCE['group'], 'acceptance')
+        self.assertEqual(ACCEPTANCE.get('kind', 'frozen'), 'frozen')
+        self.assertEqual(ACCEPTANCE['workspace'], 'gameplay/mvs-v1')
+        lock, = re.findall(r'Lock SHA-256: `([a-f0-9]{64})`', self.review)
+        self.assertEqual((ROOT / ACCEPTANCE['pins']).read_text().splitlines(), [
+            f"{hashlib.sha256(self.plan).hexdigest()}  {ACCEPTANCE['plan']}",
+            f'{lock}  .retroflux/gameplay/mvs-v1/lock.json',
+        ])
+
+    def test_cases_are_unchanged_diagnostics_that_passed_review(self):
+        passed = re.findall(r'\| `([\w-]+-pilot-\d+)` \|.*\| Accepted \|', self.review)
+        self.assertTrue(passed)
+        self.assertEqual(self.cases, [
+            json.loads((GAMEPLAY / f'diagnostics/{name}.json').read_bytes())['cases'][0]
+            for name in passed])
+
+    def test_every_diagnostic_has_a_disposition(self):
+        reviewed = re.findall(r'^\| `([\w-]+-pilot-\d+)` \|', self.review, re.M)
+        self.assertEqual(sorted(reviewed), sorted(reviewed_trials()))
 
 
 if __name__ == '__main__':
