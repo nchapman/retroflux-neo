@@ -137,3 +137,102 @@ fn gambling_inputs_cover_data_reads_but_not_instruction_fetches() {
         assert_eq!(bus.fetch32(0, address), 0x5555_5555);
     }
 }
+
+// FBNeo 88e7f4a5 picks one handler from the first address. Expected values
+// were observed from the pinned core with generated media, except the empty
+// socket and wide card, which its libretro build cannot select.
+#[test]
+fn odd_reads_from_unmapped_space_do_not_reach_the_next_device() {
+    let mut bus = main_bus();
+    bus.write16(0, 0x3c0000, 0);
+    bus.write16(0, 0x3c0002, 0x7777);
+    bus.write16(0, 0x3c0000, 0);
+    bus.write16(0, 0x400000, 0x6666);
+    bus.write8(0, 0x3a001d, 0);
+    bus.write16(0, 0xd00000, 0x3333);
+    for next in [0x3c0000, 0x400000, 0x420000, 0xc00000, 0xd00000, 0x1000000] {
+        assert_eq!(bus.read16(0, next - 1), 0xffff, "{next:x}");
+        assert_eq!(bus.read32(0, next - 1), 0xffff_ffff, "{next:x}");
+        assert_eq!(bus.read32(0, next - 3), 0xffff_ffff, "{next:x}");
+    }
+}
+
+#[test]
+fn odd_writes_to_unmapped_space_do_not_reach_the_next_device() {
+    let mut bus = main_bus();
+    bus.write8(0, 0x3a001d, 0);
+    for next in [0x100000, 0x3c0002, 0x400000, 0xd00000] {
+        bus.write16(0, next, 0x1111);
+    }
+    let before = [0x100000, 0x3c0000, 0x400000, 0xd00000].map(|a| bus.read16(0, a));
+    for next in [0x100000, 0x3c0000, 0x400000, 0xd00000] {
+        bus.write16(0, next - 1, 0xa1b2);
+        bus.write32(0, next - 1, 0xa1b2_c3d4);
+        bus.write32(0, next - 3, 0xa1b2_c3d4);
+    }
+    let after = [0x100000, 0x3c0000, 0x400000, 0xd00000].map(|a| bus.read16(0, a));
+    assert_eq!(after, before);
+}
+
+#[test]
+fn odd_words_between_direct_mappings_still_split_into_bytes() {
+    let mut bus = main_bus();
+    bus.write16(0, 0x100000, 0x1111);
+    bus.program.cart.fill(0x55);
+    bus.program.cart.resize(0x100000, 0x55);
+    assert_eq!(bus.read16(0, 0x0fffff), 0x5511);
+    bus.write16(0, 0x10ffff, 0xa1b2);
+    assert_eq!(bus.read8(0, 0x10ffff), 0xa1);
+    assert_eq!(bus.read16(0, 0x100000), 0xb211);
+}
+
+#[test]
+fn an_odd_word_at_the_end_of_the_card_window_wraps_within_the_card() {
+    for (card, expected) in [
+        (Card::Absent, 0xffff),
+        (Card::Normal, 0xa1ff),
+        (Card::Wide, 0xa1b2),
+    ] {
+        let mut machine = program(&[0x60fe]);
+        machine.mount_card(card);
+        machine.bus.write16(0, 0xbfffff, 0xa1b2);
+        assert_eq!(machine.bus.read16(0, 0xbfffff), expected);
+    }
+}
+
+#[test]
+fn transfers_out_of_an_empty_socket_stay_on_the_open_bus() {
+    let mut bus = MainBus::new(banked());
+    bus.program.empty = true;
+    bus.write16(0, 0x100000, 0x1111);
+    assert_eq!(bus.read16(0, 0x0fffff), 0xffff);
+    assert_eq!(bus.read32(0, 0x0ffffe), 0xffff_ffff);
+    assert_eq!(bus.read32(0, 0x0ffffd), 0xffff_ffff);
+    bus.input.players[0] = 0x5a;
+    assert_eq!(bus.read16(0, 0x2fffff), 0xffff);
+    // The empty bank shares neogeoReadWord with the controls above it.
+    let controls = u32::from(bus.read16(0, 0x300001));
+    assert_eq!(controls >> 8, !0x5a & 0xff);
+    assert_eq!(bus.read32(0, 0x2fffff), 0xffff_0000 | controls);
+}
+
+// Both cases differed from FBNeo 88e7f4a5 in `mise run probe -- edges`.
+#[test]
+fn an_odd_word_below_the_system_buttons_stays_on_the_open_bus() {
+    let mut bus = main_bus();
+    bus.input.buttons = 0x0f;
+    assert_ne!(bus.read8(0, 0x380000), 0xff);
+    assert_eq!(bus.read16(0, 0x37ffff), 0xffff);
+    assert_eq!(bus.read32(0, 0x37fffd), 0xffff_ffff);
+}
+
+#[test]
+fn an_odd_long_off_the_cartridge_reads_each_byte_from_its_own_device() {
+    let mut bus = main_bus();
+    bus.program.cart.fill(0x55);
+    bus.input.players[0] = 0x84;
+    let bytes: [u8; 4] = std::array::from_fn(|i| bus.read8(0, 0x2fffff + i as u32));
+    assert_eq!(bytes[..2], [0x55, 0x7b]);
+    assert_ne!(bytes[2], bytes[1]);
+    assert_eq!(bus.read32(0, 0x2fffff), u32::from_be_bytes(bytes));
+}

@@ -6,20 +6,29 @@ use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 const PROGRAM: Member = Member::new(9, 0xcbf43926);
 const EXTRA: Member = Member::new(3, 0x352441c2);
 
+fn crc_table() -> [u32; 256] {
+    std::array::from_fn(|i| {
+        (0..8).fold(i as u32, |crc, _| {
+            (crc >> 1) ^ if crc & 1 != 0 { 0xedb88320 } else { 0 }
+        })
+    })
+}
+
+pub(crate) fn crc32(data: &[u8]) -> u32 {
+    let table = crc_table();
+    !data.iter().fold(!0, |crc, &byte| {
+        table[(crc as u8 ^ byte) as usize] ^ (crc >> 8)
+    })
+}
+
 /// Choose the last four bytes of generated data so that it has the size and
 /// CRC of a catalog member. No original ROM contents are involved.
 pub(crate) fn generated(member: Member, mut data: Vec<u8>) -> Vec<u8> {
     assert!(data.len() + 4 <= member.size);
     data.resize(member.size, 0);
-    let table: [u32; 256] = std::array::from_fn(|i| {
-        (0..8).fold(i as u32, |crc, _| {
-            (crc >> 1) ^ if crc & 1 != 0 { 0xedb88320 } else { 0 }
-        })
-    });
+    let table = crc_table();
     let end = member.size - 4;
-    let start = data[..end].iter().fold(!0, |crc, &byte| {
-        table[(crc as u8 ^ byte) as usize] ^ (crc >> 8)
-    });
+    let start = !crc32(&data[..end]);
     // Each table entry has a distinct top byte, so the CRC runs backward.
     let bytes = (0..4).fold(!member.crc, |crc, _| {
         let index = table.iter().position(|v| v >> 24 == crc >> 24).unwrap();

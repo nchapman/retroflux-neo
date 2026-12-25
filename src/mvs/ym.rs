@@ -23,6 +23,16 @@ use stream::Stream;
 // 144 clocks at 8 MHz per OPN count, expressed in 4 MHz Z80 cycles.
 const COUNT: u64 = 72;
 
+/// BurnOPNTimerCallback truncates `TimerBase * count * TIMER_TICKS_PER_SECOND`
+/// to 1/512 cycle. For a few counts the double lands just below the exact
+/// period, and the timer is then due by the end of the previous cycle.
+fn truncated(period: u64) -> bool {
+    const TICKS_PER_SECOND: f64 = 2_048_000_000.0;
+    const TIMER_BASE: f64 = 1.0 / (8_000_000.0 / 144.0);
+    let ticks = (TIMER_BASE * (period / COUNT) as f64 * TICKS_PER_SECOND) as u64;
+    ticks < period * 512
+}
+
 #[derive(Clone)]
 pub(super) struct Ym {
     address: u8,
@@ -33,6 +43,8 @@ pub(super) struct Ym {
     timer_a: u16,
     timer_b: u8,
     remaining: [u64; 2], // zero means stopped
+    early: u8,           // running timers whose period was truncated
+    yielded: bool,       // this instruction ends the CPU's run
     enabled: u8,
     status: u8,
     stream: Stream,
@@ -46,13 +58,14 @@ impl Ym {
         psg,
         timer_a,
         timer_b,
-        remaining,
-        enabled,
-        status
+        remaining
     );
 
     pub(super) fn save(&self, w: &mut Writer<'_>) -> Result<(), CoreError> {
         self.save_registers(w)?;
+        // The high bits were zero before truncated periods were modeled.
+        w.write(&(self.enabled | self.early << 4))?;
+        w.write(&self.status)?;
         self.stream.save(w)
     }
 
@@ -64,10 +77,16 @@ impl Ym {
     ) -> Result<(), CoreError> {
         self.last = ticks;
         self.load_registers(r)?;
+        let enabled: u8 = r.read()?;
+        self.status = r.read()?;
+        self.early = enabled >> 4;
+        self.enabled = enabled & 15;
+        self.yielded = false;
         if self.psg_address > 15
             || self.timer_a > 1023
             || self.status > 3
             || self.enabled > 3
+            || self.early > 3
             || self.remaining[0] > 1024 * COUNT
             || self.remaining[1] > 4096 * COUNT
         {
@@ -115,6 +134,8 @@ impl Ym {
             timer_a: 0,
             timer_b: 0,
             remaining: [0; 2],
+            early: 0,
+            yielded: false,
             enabled: 0,
             status: 0,
         }
@@ -129,6 +150,7 @@ impl Ym {
         let now = self.last;
         self.last -= interval;
         self.advance(now);
+        self.returned();
     }
 
     /// YM2610ResetChip leaves the shared address and bank latched. AY8910Reset
@@ -233,12 +255,15 @@ impl Ym {
         self.status &= !(value >> 4);
         self.enabled = (value >> 2) & 3;
         for (i, period) in self.periods().into_iter().enumerate() {
+            // BurnOPNTimerCallback ends the run on a start or a stop.
+            self.yielded |= (value & (1 << i) == 0) != (self.remaining[i] == 0);
             if value & (1 << i) == 0 {
                 self.remaining[i] = 0;
             } else if self.remaining[i] == 0 {
                 // advance() will charge the entire instruction, but a new
                 // timer starts at its OUT callback, not at opcode fetch.
                 self.remaining[i] = period + (at - self.last);
+                self.note_period(i, period);
             }
         }
     }
@@ -255,6 +280,7 @@ impl Ym {
             }
             self.advance(self.last + cycles);
         }
+        self.returned();
     }
 
     /// BurnTimerUpdate calls TimerA/BOver after ZetRun returns. The callback
@@ -267,18 +293,50 @@ impl Ym {
             if left == 0 {
                 continue;
             }
-            self.remaining[i] = if elapsed < left {
-                left - elapsed
+            if elapsed < left {
+                self.remaining[i] = left - elapsed;
             } else {
-                if i == 0 {
-                    self.stream.flush_music(at);
-                    self.stream.fm.timer_a_over();
-                }
-                self.status |= self.enabled & (1 << i);
-                #[cfg(feature = "profile")]
-                crate::profile::sound(|w| w.timers += 1);
-                period
-            };
+                self.expire(i, period);
+                self.yielded = true;
+            }
+        }
+        if std::mem::take(&mut self.yielded) {
+            self.returned();
+        }
+    }
+
+    fn expire(&mut self, i: usize, period: u64) {
+        if i == 0 {
+            self.stream.flush_music(self.last);
+            self.stream.fm.timer_a_over();
+        }
+        self.status |= self.enabled & (1 << i);
+        #[cfg(feature = "profile")]
+        crate::profile::sound(|w| w.timers += 1);
+        self.remaining[i] = period;
+        self.note_period(i, period);
+    }
+
+    fn note_period(&mut self, i: usize, period: u64) {
+        self.early &= !(1 << i);
+        self.early |= u8::from(truncated(period)) << i;
+    }
+
+    /// ZetRunEnd: the instruction being executed is the last of this run.
+    pub(super) fn end_run(&mut self) {
+        self.yielded = true;
+    }
+
+    /// BurnTimerUpdate looks at the timers only when ZetRun returns, so only
+    /// then can a truncated period expire in its second to last cycle.
+    pub(super) fn returned(&mut self) {
+        if self.early == 0 {
+            return;
+        }
+        for (i, period) in self.periods().into_iter().enumerate() {
+            if self.early & (1 << i) != 0 && self.remaining[i] == 1 {
+                self.expire(i, period);
+            }
         }
     }
 
@@ -309,11 +367,12 @@ mod tests {
                 .is_ok()
         };
         assert!(restore(&Ym::new()));
-        let cases: [fn(&mut Ym); 6] = [
+        let cases: [fn(&mut Ym); 7] = [
             |ym| ym.psg_address = 16,
             |ym| ym.timer_a = 1024,
             |ym| ym.status = 4,
             |ym| ym.enabled = 4,
+            |ym| ym.early = 4,
             |ym| ym.remaining[0] = 1024 * super::COUNT + 1,
             |ym| ym.remaining[1] = 4096 * super::COUNT + 1,
         ];
@@ -406,6 +465,7 @@ mod tests {
             reg(&mut ym, 0, 0x25, preset as u8 | 0xfc);
             reg(&mut ym, 0, 0x24, (preset >> 2) as u8);
             reg(&mut ym, 7, 0x27, 5);
+            ym.advance(7);
             let due = 7 + (1024 - u64::from(preset)) * 72;
             assert_eq!(ym.read(due - 1, 0), 0);
             assert_eq!(ym.read(due, 0), 1);
@@ -414,6 +474,7 @@ mod tests {
             let mut ym = Ym::new();
             reg(&mut ym, 0, 0x26, preset);
             reg(&mut ym, 7, 0x27, 10);
+            ym.advance(7);
             let due = 7 + (256 - u64::from(preset)) * 1152;
             assert_eq!(ym.read(due - 1, 0), 0);
             assert_eq!(ym.read(due, 0), 2);
@@ -507,5 +568,94 @@ mod tests {
         assert_eq!(ym.read(5000, 0), 0);
         reg(&mut ym, 5000, 0x27, 10);
         assert_eq!(ym.read(5000 + 1152, 0), 0);
+    }
+
+    // FBNeo 88e7f4a5 truncates a floating-point period to 1/512 cycle, and
+    // looks at its timers only when the Z80 returns. These presets come out
+    // one unit short, so they can fire a cycle early, but only on a return.
+    const SHORT_A: [u16; 8] = [114, 119, 135, 140, 151, 569, 582, 803];
+
+    fn armed(preset: u16) -> Ym {
+        let mut ym = Ym::new();
+        reg(&mut ym, 0, 0x24, (preset >> 2) as u8);
+        reg(&mut ym, 0, 0x25, preset as u8 & 3);
+        reg(&mut ym, 0, 0x27, 5);
+        ym.advance(0); // the writing instruction completes
+        ym
+    }
+
+    #[test]
+    fn a_truncated_period_expires_a_cycle_early_when_the_cpu_returns() {
+        let early: Vec<u16> = (0..1024)
+            .filter(|&preset| {
+                let mut ym = armed(preset);
+                ym.advance((1024 - u64::from(preset)) * 72 - 1);
+                assert!(!ym.irq(), "{preset}: fired without a return");
+                ym.returned();
+                ym.irq()
+            })
+            .collect();
+        assert_eq!(early, SHORT_A);
+        let early: Vec<u8> = (0..=255)
+            .filter(|&preset| {
+                let mut ym = Ym::new();
+                reg(&mut ym, 0, 0x26, preset);
+                reg(&mut ym, 0, 0x27, 10);
+                ym.advance(0);
+                ym.advance((256 - u64::from(preset)) * 1152 - 1);
+                ym.returned();
+                ym.irq()
+            })
+            .collect();
+        assert_eq!(early, [35]);
+    }
+
+    #[test]
+    fn a_truncated_period_waits_for_the_last_cycle() {
+        let mut ym = armed(803);
+        ym.advance(221 * 72 - 2);
+        ym.returned();
+        assert!(!ym.irq());
+        ym.advance(221 * 72 - 1);
+        ym.returned();
+        assert!(ym.irq());
+        reg(&mut ym, 221 * 72 - 1, 0x27, 0x15);
+        ym.advance(2 * (221 * 72 - 1) - 1);
+        ym.returned();
+        assert!(!ym.irq(), "the reload counts from the early expiry");
+    }
+
+    #[test]
+    fn starting_or_expiring_the_other_timer_is_also_a_return() {
+        let due = 221 * 72;
+        let mut ym = armed(803);
+        ym.write(due - 1, 1, 7); // load B as well
+        ym.advance(due - 1);
+        assert!(ym.irq());
+        let mut ym = armed(803);
+        ym.write(due - 1, 1, 5); // nothing changes
+        ym.advance(due - 1);
+        assert!(!ym.irq());
+
+        let mut ym = armed(803);
+        reg(&mut ym, 0, 0x26, 255);
+        reg(&mut ym, due - 1 - 1152, 0x27, 7);
+        assert_eq!(ym.remaining, [1153, 1152]);
+        ym.advance(due - 1);
+        assert_eq!(ym.status, 1, "B is not enabled but still stops the CPU");
+    }
+
+    #[test]
+    fn a_truncated_period_survives_a_snapshot() {
+        let mut ym = armed(803);
+        ym.advance(221 * 72 - 1);
+        let mut bytes = vec![0; 16384];
+        ym.save(&mut super::Writer::new(&mut bytes)).unwrap();
+        let mut other = Ym::new();
+        other
+            .load(&mut super::Reader::new(&bytes), 0, 221 * 72 - 1)
+            .unwrap();
+        other.returned();
+        assert!(other.irq());
     }
 }

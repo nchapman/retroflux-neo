@@ -89,11 +89,21 @@ pub(crate) mod tests {
     /// A complete generated cartridge. Each socket is filled with its position
     /// in program, sprite, sample, delta, fixed, sound order, starting at one.
     pub(crate) fn cartridge(id: &str) -> Vec<u8> {
+        cartridge_with(id, |index, _, size| vec![index as u8 + 1; size])
+    }
+
+    /// A complete generated cartridge. `fill` receives each socket's position
+    /// in the order above, whether it is the last, and the bytes it can hold.
+    pub(crate) fn cartridge_with(
+        id: &str,
+        fill: impl Fn(usize, bool, usize) -> Vec<u8>,
+    ) -> Vec<u8> {
         let set = SETS.iter().find(|set| set.id == id).unwrap();
+        let last = set.sockets().count() - 1;
         let chips: Vec<_> = set
             .sockets()
-            .zip(1..)
-            .map(|(member, fill)| generated(member, vec![fill; member.size - 4]))
+            .enumerate()
+            .map(|(index, member)| generated(member, fill(index, index == last, member.size - 4)))
             .collect();
         fixture(&chips.iter().map(Vec::as_slice).collect::<Vec<_>>())
     }
@@ -104,10 +114,15 @@ pub(crate) mod tests {
         let mut bios = vec![0x10, 0, 0, 0xff, 0xc0, 0, 0x80, 0];
         bios.resize(0x80, 0);
         bios.extend(program.iter().flat_map(|word| word.to_le_bytes()));
+        firmware_with(index, [bios, vec![0x76], vec![0; 64]])
+    }
+
+    /// One BIOS position and its sound and text ROM, in chip byte order.
+    pub(crate) fn firmware_with(index: usize, [bios, sound, text]: [Vec<u8>; 3]) -> Vec<u8> {
         fixture(&[
             &generated(SYSTEM_ROMS[index].1, bios),
-            &generated(SM1, vec![0x76]),
-            &generated(SFIX, vec![0; 64]),
+            &generated(SM1, sound),
+            &generated(SFIX, text),
         ])
     }
 

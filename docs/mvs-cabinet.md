@@ -26,8 +26,10 @@ reads and latches contacts once per interval.
 
 The panel option selects electrical behavior, not a full peripheral driver.
 The generic input descriptors advertise the default two pads. Host device
-availability and binding support vary. The generated tests drive the bus
-and the SDK; they are not gameplay verification for these panels.
+availability and binding support vary. `mise run probe` [compares](quality.md#generated-programs-against-fbneo)
+each panel's ports and strobes with the pin. FBNeo's frontend gives no way to
+press the mahjong keys, Service, Test, the gambling contacts, or Select on the
+gambling and trackball sets, so those are only device-tested. That is not gameplay verification for these panels.
 
 ## Cabinet output latch
 

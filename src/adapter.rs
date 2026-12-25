@@ -2,6 +2,8 @@
 //! joyprocess.h (SOCD 3), libretro.cpp (AV, startup reallocation), neo_run.cpp.
 
 mod controls;
+#[cfg(test)]
+mod parity;
 mod snapshot;
 
 use crate::mvs::{Boot, Card, Inputs, Panel, ProgramBus};
@@ -57,6 +59,21 @@ impl Core {
         let bios = bios.ok_or("MVS requires neogeo.zip")?;
         let program = ProgramBus::load_cartridge(&mut archive, set, bios, system)?;
         Self::start(program, verification, true)
+    }
+
+    /// The previous frame's contacts, with directions filtered again from
+    /// an empty history.
+    fn held_after_reset(&mut self) -> Inputs {
+        let mut input = self.board.input();
+        self.sticks.iter_mut().for_each(Stick::forget);
+        // The trackball panel doesn't wire either stick's directions.
+        if self.board.panel() != Panel::Trackball {
+            let players = input.players.iter_mut().chain(&mut input.extra_players);
+            for (player, stick) in players.zip(&mut self.sticks) {
+                *player = stick.filter(stick.contacts);
+            }
+        }
+        input
     }
 
     fn check_reset(&self) -> Result<(), CoreError> {
@@ -264,7 +281,7 @@ impl Emulator for Core {
         frame.copy_save_ram_into(board.backup())?;
         if board.advance(input)?.watchdog_reset {
             // NeoFrame has already sampled this interval's inputs.
-            self.sticks = Default::default();
+            self.sticks.iter_mut().for_each(Stick::forget);
         }
         frame.copy_save_ram_from(board.backup())?;
         frame.write_audio_pairs(board.audio())?;
@@ -278,11 +295,11 @@ impl Emulator for Core {
     }
 
     fn reset(&mut self) {
-        self.sticks = Default::default();
         // FBNeo 88e7f4a5 retro_reset calls ForceFrameStep with drawing disabled
         // and no host callbacks. The SDK reset hook cannot return an error.
         self.board.reset();
-        self.reset_error = self.board.advance(Inputs::default()).err();
+        let held = self.held_after_reset();
+        self.reset_error = self.board.advance(held).err();
         self.skip_image = self.cartridge;
     }
 }
@@ -320,10 +337,21 @@ const fn descriptors() -> [InputDescriptor; 20] {
 struct Stick {
     last_single: u8,
     previous: u8,
+    // Unfiltered. Host state like the frontend's own input, so not in snapshots.
+    contacts: u8,
 }
 
 impl Stick {
+    /// Drop the direction history but not what the player is holding.
+    fn forget(&mut self) {
+        *self = Self {
+            contacts: self.contacts,
+            ..Self::default()
+        };
+    }
+
     fn filter(&mut self, mut raw: u8) -> u8 {
+        self.contacts = raw;
         for axis in [3, 12] {
             let direction = raw & axis;
             if direction == axis {
@@ -390,6 +418,37 @@ mod tests {
         assert!(copy == saved);
         let mut other = Core::load_zip(&game, Some(&firmware(1, &PROGRAM)), true, 1).unwrap();
         assert!(other.unserialize(&saved).is_err());
+    }
+
+    // FBNeo 88e7f4a5 retro_reset does not poll the host again: the hidden
+    // frame reads the contacts of the last visible one.
+    #[test]
+    fn the_hidden_reset_frame_still_sees_the_held_contacts() {
+        let system = firmware(0, &PROGRAM);
+        let mut core = Core::load_zip(&cartridge("puzzledp"), Some(&system), true, 0).unwrap();
+        let held = Inputs {
+            players: [core.sticks[0].filter(0x11), 0],
+            ..Inputs::default()
+        };
+        core.board.advance(held).unwrap();
+        core.reset();
+        assert_eq!(core.system_ram()[0], !0x11);
+    }
+
+    #[test]
+    fn a_reset_forgets_which_opposing_direction_came_first() {
+        let system = firmware(0, &PROGRAM);
+        let mut core = Core::load_zip(&cartridge("puzzledp"), Some(&system), true, 0).unwrap();
+        let sequence = [1, 3, 3].map(|raw| core.sticks[0].filter(raw));
+        assert_eq!(sequence, [1, 0, 2]);
+        let held = Inputs {
+            players: [sequence[2], 0],
+            ..Inputs::default()
+        };
+        core.board.advance(held).unwrap();
+        assert_eq!(core.system_ram()[0], !2);
+        core.reset();
+        assert_eq!(core.system_ram()[0], !0);
     }
 
     #[test]

@@ -164,14 +164,20 @@ impl Sound {
         // 12 MHz : 4 MHz, with integer frame lengths in the same ratio.
         // Never rewind on a short poll after instruction overshoot.
         let target = main_cycles / 3;
-        if self.bus_request {
-            // ZetRun charges the requested cycles without executing Z80 code.
-            if self.cpu.ticks < target {
-                self.bus.ym.idle_until(target);
-                self.cpu.ticks = target;
-            }
+        if self.cpu.ticks >= target {
             return;
         }
+        if self.bus_request {
+            // ZetRun charges the requested cycles without executing Z80 code.
+            self.bus.ym.idle_until(target);
+            self.cpu.ticks = target;
+        } else {
+            self.run_until(target);
+            self.bus.ym.returned();
+        }
+    }
+
+    fn run_until(&mut self, target: u64) {
         while self.cpu.ticks < target {
             self.bus.modified = false;
             let start = self.cpu.clone();
@@ -423,7 +429,10 @@ impl Bus for Ports {
             4..=7 => self.ym.output(at, port as u8 & 3, value),
             8 => self.nmi_enabled = true,
             0x18 => self.nmi_enabled = false,
-            0x0c => self.reply = value,
+            0x0c => {
+                self.reply = value;
+                self.ym.end_run();
+            }
             _ => {}
         }
     }

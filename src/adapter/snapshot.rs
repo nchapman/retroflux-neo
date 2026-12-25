@@ -68,7 +68,8 @@ impl Core {
         if skip_image && !self.cartridge {
             return Err("unexpected cartridge presentation delay".into());
         }
-        let mut sticks = [Stick::default(); 4];
+        let mut sticks = self.sticks;
+        sticks.iter_mut().for_each(Stick::forget);
         for stick in &mut sticks[..self.board.panel().ports()] {
             [stick.last_single, stick.previous] = r.read()?;
             if stick.last_single > 15

@@ -67,4 +67,6 @@ cargo test --locked --lib -- media::tests mvs::board::tests::slots mvs::sound:: 
 ```
 
 These tests do not establish gameplay parity on a multi-slot cabinet
-or another BIOS. All fourteen frozen recordings exercise one slot and index 0.
+or another BIOS. FBNeo's libretro build can't load a multi-slot cabinet, so
+slot switching has no binary comparison. `mise run probe -- firmware` compares
+ten other one-slot BIOS positions. All fourteen frozen recordings exercise one slot and index 0.

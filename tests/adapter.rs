@@ -50,7 +50,9 @@ fn relative_controller_selection_reaches_the_running_guest() {
         let saved = host.capture_state().unwrap();
         host.reset().unwrap();
         host.run_frames(1).unwrap();
-        assert_eq!(host.session().system_ram()[0], 0xff);
+        // The position restarts at zero and the hidden reset frame repeats
+        // the last motion once, as in FBNeo.
+        assert_eq!(host.session().system_ram()[0], expected);
         host.restore_state(&saved).unwrap();
         host.run_frames(1).unwrap();
         assert_eq!(host.session().system_ram()[0], expected);
@@ -69,9 +71,9 @@ fn reset_executes_a_hidden_interval_without_host_output() {
     host.run_frames(1).unwrap();
     assert_eq!(host.session().system_ram()[0], 0xef);
     host.reset().unwrap();
-    // The generated program has already sampled the port, but the host
-    // hasn't stepped again. The reset interval must not present AV.
-    assert_eq!(host.session().system_ram()[0], 0xff);
+    // RAM was cleared and the program has sampled the still-held contact
+    // again, but the host hasn't stepped. The interval must not present AV.
+    assert_eq!(host.session().system_ram()[0], 0xef);
     assert_eq!(host.video.presentations(), 1);
     assert_eq!(host.audio.samples().len(), 811);
     let state = host.capture_state().unwrap();

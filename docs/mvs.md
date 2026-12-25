@@ -65,7 +65,8 @@ cannot be dropped in unchanged. The diagnostic now uses an arcade-specific
 models work and backup RAM, input wires, palette and video ports, IRQs,
 the watchdog deadline and the ticking verification calendar. Watchdog
 expiry restarts the devices without clearing work RAM or consuming a hidden
-frame. A host reset clears work RAM and advances one hidden interval.
+frame. A host reset clears work RAM and advances one hidden interval, which
+sees the contacts of the last visible frame because the host isn't polled.
 It renders the standard fixed and sprite layers in XRGB8888
 and synthesizes YM2610 audio. The 4 MHz Z80 runs M1, including bank changes,
 NMI, timers, ADPCM end flags and IRQ delivery.

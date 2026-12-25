@@ -68,4 +68,6 @@ Run `cargo test --locked --all-features --lib mvs::calendar` without ROMs.
 The generated 68000 program checks both write aliases and the mirrored read
 across host and watchdog resets. Serial tests include the non-BCD overlap,
 continuation mid-shift with CLK high, a TP wrap and a corrupted snapshot.
-These are source-guided checks, not a gameplay or binary differential run.
+`mise run probe -- calendar` [compares](quality.md#generated-programs-against-fbneo)
+commands, shifts and rollovers with the pinned core for months 1–12. It leaves
+out 31 December, whose rollover also reads past the pin's month table.

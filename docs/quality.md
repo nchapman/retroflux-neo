@@ -31,6 +31,53 @@ Python tool tests (`mise run test:tools`).
   unpublished packages, including this workspace and the pinned SDK. Review
   those manually and resolve distribution rights separately.
 
+## Generated programs against FBNeo
+
+Recorded play reaches only part of the board. `mise run probe` covers the
+rest without ROMs. It generates seeded 68000 and Z80 programs, gives the
+chips the sizes and CRCs both loaders expect, and runs the pinned FBNeo
+core and this one with the same contacts. Every picture, PCM block and
+system RAM image must match.
+
+```sh
+mise run probe                             # ten seeds of every program
+mise run probe -- --seeds 50-90 sound bus  # more seeds of some
+mise run probe -- --freeze                 # rewrite the test fixtures
+```
+
+It needs the private reference in `retroflux.local.toml` and stops unless
+its SHA-256 matches `retroflux.toml`. The shipped core refuses a generated
+system ROM, so the tool builds a copy under `target/fbneo-probe` without
+the firmware size and hash. Nothing else differs, and that copy must never
+be distributed. A case whose program doesn't finish, or produces almost
+nothing, counts as blocked, because two stuck machines also match.
+
+[`src/adapter/parity/`](../src/adapter/parity) holds one small case per
+program with FBNeo's checksums. The ordinary tests replay each of them, then
+again across a snapshot into a new session. Freeze them only when a program
+changes, and never to make a differing test pass.
+
+What it covers, and what it can't:
+
+| Program | Covers |
+| --- | --- |
+| `sound` | FM, PSG, ADPCM-A, Delta-T, timers, flags and replies |
+| `video`, `widths` | sprites, chains, shrink, animation, text, raster IRQs, 304 and 320 pixels |
+| `bus`, `edges`, `card` | the memory map, its mirrors, odd addresses at region ends, the memory card |
+| `arithmetic`, `system` | 68000 instructions, flags, exceptions, STOP and timing |
+| `z80`, `interrupts` | Z80 instructions, flags, interrupt modes, NMI, block I/O and banks |
+| `calendar` | uPD4990A commands and rollovers, except [undefined dates](mvs-calendar.md) |
+| `reset`, `watchdog` | both resets during activity |
+| `firmware` | ten other one-slot BIOS positions, one per seed |
+| `panel-*` | every control panel, by system RAM only |
+
+FBNeo wires each panel to particular cartridges, so those cases run another
+cartridge on its side. Its frontend can't press [some contacts](mvs-cabinet.md#controls),
+such as the mahjong keys, Service and Test, so nothing presses them here. Its libretro build can't load a multi-slot cabinet, and no
+catalog set reaches alternate text ROM banking. Those three are checked
+against the source only. The programs are synthetic, so a match here isn't
+evidence that a game boots or plays correctly.
+
 ## Check the export
 
 After `mise run build:export`, exercise the trusted library and generate
