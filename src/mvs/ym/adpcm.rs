@@ -194,34 +194,46 @@ impl Adpcm {
         }
     }
 
-    /// One internal stereo frame, before clipping: A directly, Delta-T >> 9.
-    /// Add panned FM channels (each >> 1) before clamping the sum to i16.
-    pub(super) fn sample(&mut self) -> [i32; 2] {
-        let mut mix = [0; 2];
+    /// Add internal stereo frames, before clipping, to the panned FM channels
+    /// (each >> 1): A directly, Delta-T >> 9. Clamp only the sum to i16.
+    /// Registers are fixed within a block and voices share nothing but the
+    /// end flags, so each can run through the whole block on its own.
+    pub(super) fn render(&mut self, out: &mut [[i32; 2]]) {
         if self.delta.playing {
             let rom = self.delta_rom.as_ref().unwrap_or(&self.rom);
-            #[cfg(feature = "profile")]
-            crate::profile::sound(|w| w.delta += 1);
-            if let Some(level) = self.delta.sample(rom) {
-                route(&mut mix, self.delta.pan, level >> 9);
-            } else {
-                self.delta.playing = false;
-                self.ended |= 0x80 & !self.masked;
+            for mix in &mut *out {
+                #[cfg(feature = "profile")]
+                crate::profile::sound(|w| w.delta += 1);
+                let Some(level) = self.delta.sample(rom) else {
+                    self.delta.playing = false;
+                    self.ended |= 0x80 & !self.masked;
+                    break;
+                };
+                route(mix, self.delta.pan, level >> 9);
             }
         }
         for (index, voice) in self.voices.iter_mut().enumerate() {
-            if voice.playing {
+            if !voice.playing {
+                continue;
+            }
+            for mix in &mut *out {
                 #[cfg(feature = "profile")]
                 crate::profile::sound(|w| w.adpcm_voices += 1);
-                if let Some(level) = voice.sample(&self.rom, self.attenuation) {
-                    route(&mut mix, voice.pan, level);
-                } else {
+                let Some(level) = voice.sample(&self.rom, self.attenuation) else {
                     voice.playing = false;
                     self.ended |= (1 << index) & !self.masked;
-                }
+                    break;
+                };
+                route(mix, voice.pan, level);
             }
         }
-        mix
+    }
+
+    #[cfg(test)]
+    fn sample(&mut self) -> [i32; 2] {
+        let mut mix = [[0; 2]];
+        self.render(&mut mix);
+        mix[0]
     }
 }
 
@@ -537,6 +549,43 @@ mod tests {
         assert_eq!(chip.status(), 0x80);
         chip.write(false, 0x10, 1);
         assert_eq!(chip.status(), 0x80);
+    }
+
+    #[test]
+    fn blocks_match_single_frames_when_voices_end_or_repeat_inside_them() {
+        // One page: the A voices end after 1,533 frames, a full-rate
+        // Delta-T after 512 unless it repeats.
+        let rom: Vec<u8> = (0..256).map(|i| ((i * 73) >> 2) as u8).collect();
+        for (control, masked) in [(0x80, 0), (0x90, 0), (0x80, 0x82)] {
+            let mut single = Adpcm::new(rom.clone());
+            single.write(false, 0x1c, masked);
+            single.write(true, 1, 63);
+            for (channel, pan) in [(0, 0xdf), (1, 0x9f), (4, 0x5a)] {
+                single.write(true, 8 + channel, pan);
+                single.write(true, 0x20 + channel, 0);
+            }
+            single.write(true, 0, 0x13);
+            delta(&mut single, 0xffff, control);
+            let mut block = single.clone();
+            for size in [1, 128, 7, 100].into_iter().cycle().take(40) {
+                // FM is already in the block when ADPCM is added to it.
+                let mut mix = vec![[5, -9]; size];
+                block.render(&mut mix);
+                for frame in mix {
+                    let [left, right] = single.sample();
+                    assert_eq!(frame, [left + 5, right - 9]);
+                }
+                assert_eq!(block.status(), single.status());
+                let [a, b] = [&block, &single].map(|chip| {
+                    let mut bytes = [0; 512];
+                    chip.save(&mut super::Writer::new(&mut bytes)).unwrap();
+                    bytes
+                });
+                assert_eq!(a, b);
+            }
+            let ended = if control == 0x90 { 0x13 } else { 0x93 };
+            assert_eq!(single.status(), ended & !masked);
+        }
     }
 
     #[test]

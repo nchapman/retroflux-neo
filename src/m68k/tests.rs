@@ -1585,3 +1585,51 @@ fn restore_rejects_reserved_status_bits_and_impossible_interrupt_levels() {
         assert_eq!(decoded.is_ok(), (sr, level) == (0x2700, 7));
     }
 }
+
+#[test]
+fn specialized_forms_match_the_ordinary_decoder() {
+    // Mixed values, both flag polarities, odd and wrapping addresses.
+    let registers: [[u32; 16]; 3] = [
+        std::array::from_fn(|i| 0x0123_4567_u32.wrapping_mul(2 * i as u32 + 1)),
+        std::array::from_fn(|i| {
+            if i < 8 {
+                i as u32
+            } else {
+                0x400 + 0x31 * i as u32
+            }
+        }),
+        std::array::from_fn(|i| if i % 2 == 0 { u32::MAX } else { 0x8000_8000 }),
+    ];
+    let (_, mut clean) = setup(&[]);
+    clean.bytes.push(0); // the second half of an odd word at the very end
+    for (i, byte) in clean.bytes.iter_mut().enumerate() {
+        *byte = ((i * 37) >> 3) as u8;
+    }
+    let run = |op: u16, r: [u32; 16], sr: u16, common: bool| {
+        let mut bus = clean.clone();
+        bus.words(0x102, &[0x8421, 0x0604, 0x7ffe]);
+        let mut cpu = M68k {
+            pc: 0x102,
+            r,
+            sr,
+            ticks: 1000,
+            ..M68k::default()
+        };
+        let (base, end) = (timing::cycles(op).unwrap(), 1200);
+        let hot = &mut BackEdge::default();
+        let result = if common {
+            cpu.execute_common(&mut bus, op, base, end, hot)
+        } else {
+            cpu.execute(&mut bus, op, base, end, hot)
+        };
+        let mut state = [0; M68k::SIZE];
+        Writer::new(&mut state).write(&cpu).unwrap();
+        (format!("{result:?}"), state, bus.events, bus.bytes)
+    };
+    for op in (0..=u16::MAX).filter(|&op| timing::cycles(op).is_some()) {
+        let r = registers[usize::from(op ^ (op >> 5)) % 3];
+        for sr in [S, S | CCR] {
+            assert!(run(op, r, sr, true) == run(op, r, sr, false), "{op:04x}");
+        }
+    }
+}

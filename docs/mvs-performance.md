@@ -1,5 +1,43 @@
 # MVS performance across fourteen frozen routes
 
+## Common opcodes, lazy timers and a portable PGO build
+
+Mean µs per frame over whole routes, median of nine fresh runs in shuffled
+order, against `a07fd9b`. Ordinary and PGO builds both matched all 14
+diagnostics and `mvs-v1` first. These are means from a separate session;
+don't compare them with the frame medians below.
+
+| Route | FBNeo | Before | Ordinary | PGO | Ordinary vs FBNeo | PGO vs FBNeo |
+|---|---:|---:|---:|---:|---:|---:|
+| blazstar | 220.9 | 114.6 | 95.3 | 84.1 | 2.32× | 2.63× |
+| bstars2 | 235.5 | 121.3 | 104.2 | 96.9 | 2.26× | 2.43× |
+| fatfursp | 271.4 | 110.9 | 102.7 | 94.3 | 2.64× | 2.88× |
+| kof97 | 276.9 | 141.3 | 128.8 | 117.7 | 2.15× | 2.35× |
+| magdrop3 | 254.7 | 124.1 | 113.1 | 103.8 | 2.25× | 2.45× |
+| mslug | 233.1 | 112.9 | 102.7 | 93.5 | 2.27× | 2.49× |
+| neobombe | 219.3 | 92.4 | 78.9 | 74.1 | 2.78× | 2.96× |
+| neodrift | 250.0 | 119.7 | 108.0 | 96.1 | 2.31× | 2.60× |
+| pbobblen | 197.0 | 98.0 | 83.4 | 74.6 | 2.36× | 2.64× |
+| samsho2 | 266.0 | 125.5 | 117.6 | 109.2 | 2.26× | 2.44× |
+| shocktro | 221.0 | 94.2 | 89.0 | 81.9 | 2.48× | 2.70× |
+| sonicwi2 | 202.1 | 89.8 | 81.9 | 75.3 | 2.47× | 2.68× |
+| spinmast | 235.5 | 100.7 | 92.5 | 82.7 | 2.55× | 2.85× |
+| wjammers | 227.9 | 117.9 | 107.1 | 99.4 | 2.13× | 2.29× |
+
+Geometric means: the ordinary build is 1.11× as fast as before and 2.37×
+FBNeo. PGO is 1.22× the old ordinary build and 2.59× FBNeo.
+
+- **68000.** [dispatch.rs](../src/m68k/dispatch.rs) compiles the one decoder
+  again for each of 200 opcode forms with their fixed bits known. A temporary
+  counter in `execute` at `a07fd9b` ranked the forms, each diagnostic
+  route weighted equally. They cover 94.8% of executed instructions; the
+  rest use the decoder as before. 240 forms were no faster.
+- **Timers.** The YM2610 timers settle when one can expire or be observed,
+  not after every Z80 instruction.
+- **ADPCM.** Each voice is decoded over a whole block of samples.
+- Not worth keeping: splitting sprite drawing across two threads (2% slower)
+  and storing cycle counts beside the opcode index (no change).
+
 ## Final campaign: 2× on every route
 
 At `5d08503` one host-native PGO export passed all 14 whole-route
@@ -148,8 +186,11 @@ export. Do not run other builds or benchmarks during training.
 
 ### From the aggregate threshold to individual routes
 
-The host build now uses `-Ctarget-cpu=native` for both passes; do not
-distribute it as a portable export. After the aggregate campaign we added
+That campaign used `-Ctarget-cpu=native` for both passes. The script no
+longer does: a trial with it was under 1% faster, and without it the
+export runs on any CPU of the host architecture. Training on the probe's generated
+programs instead of recordings also gained nothing, so a PGO build still
+needs the private media. After the aggregate campaign we added
 Aero Fighters 2 and Windjammers to the four training routes, bringing the
 training set to six. One optimized binary still serves all 14.
 

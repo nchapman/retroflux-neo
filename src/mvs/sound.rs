@@ -173,7 +173,7 @@ impl Sound {
             self.cpu.ticks = target;
         } else {
             self.run_until(target);
-            self.bus.ym.returned();
+            self.bus.ym.returned(self.cpu.ticks);
         }
     }
 
@@ -197,7 +197,8 @@ impl Sound {
                     }
                     // Reads of M1 ROM and RAM are stable until the next
                     // main-CPU access. Never skip a YM timer boundary.
-                    let budget = (target - self.cpu.ticks).min(self.bus.ym.until_timer());
+                    let budget =
+                        (target - self.cpu.ticks).min(self.bus.ym.cycles_until_due(self.cpu.ticks));
                     let skipped = self.cpu.repeat_poll(start, budget);
                     if skipped != 0 {
                         #[cfg(feature = "profile")]
@@ -286,7 +287,8 @@ impl Sound {
             }
             if self.cpu.pc() as usize == head && compared && !self.bus.irq() {
                 let cycles = self.cpu.ticks - start.ticks;
-                let budget = (target - self.cpu.ticks).min(self.bus.ym.until_timer());
+                let budget =
+                    (target - self.cpu.ticks).min(self.bus.ym.cycles_until_due(self.cpu.ticks));
                 let skipped = self.cpu.repeat_poll(start, budget);
                 if skipped != 0 {
                     let delta = (skipped / cycles) as u8;
@@ -724,6 +726,7 @@ mod tests {
                     slow.cpu.step(&mut slow.bus);
                     slow.bus.ym.advance(slow.cpu.ticks);
                 }
+                slow.bus.ym.returned(slow.cpu.ticks);
                 assert_eq!(fast.cpu, slow.cpu);
                 assert_eq!(fast.bus.ram, slow.bus.ram);
                 assert_eq!(fast.bus.irq(), slow.bus.irq());

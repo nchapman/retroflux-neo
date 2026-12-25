@@ -196,6 +196,7 @@ impl M68k {
         Ok(())
     }
 
+    #[inline(always)]
     #[decoder(16)]
     fn group_zero(&mut self, bus: &mut impl Bus, op: u16) -> Exec {
         match op {
@@ -269,6 +270,7 @@ impl M68k {
         Ok(())
     }
 
+    #[inline(always)]
     fn bit(&mut self, bus: &mut impl Bus, op: u16, index: u32, kind: u8) -> Exec {
         let size = if op & 63 < 8 { Long } else { Byte };
         let mask = 1 << (index & (8 * size as u32 - 1));
@@ -317,6 +319,7 @@ impl M68k {
         Ok(())
     }
 
+    #[inline(always)]
     fn quick(&mut self, bus: &mut impl Bus, op: u16, size: Size, n: u32, sub: bool) -> Exec {
         let src = if n == 0 { 8 } else { n };
         if op & 56 == 8 {
@@ -332,6 +335,7 @@ impl M68k {
         self.apply_binary(bus, ea, src, Arithmetic(if sub { Sub } else { Add }))
     }
 
+    #[inline(always)]
     fn dbcc(&mut self, bus: &mut impl Bus, reg: usize, condition: bool) {
         if !condition {
             let count = (self.r[reg] as u16).wrapping_sub(1);
@@ -445,6 +449,7 @@ impl M68k {
         Ok(())
     }
 
+    #[inline(always)]
     fn address_arithmetic(
         &mut self,
         bus: &mut impl Bus,

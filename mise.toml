@@ -20,7 +20,7 @@ depends = ["lock"]
 run = "cargo build --release --locked --workspace"
 
 [tasks."build:pgo"]
-description = "Train a host release export on six private, verified MVS diagnostics"
+description = "Train a portable release export on six private, verified MVS diagnostics"
 depends = ["lock"]
 run = "sh tools/build_pgo.sh"
 

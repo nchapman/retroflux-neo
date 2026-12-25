@@ -11,6 +11,7 @@
 mod alu;
 mod control;
 mod decode;
+mod dispatch;
 mod ea;
 mod input_poll;
 mod stream;
@@ -272,7 +273,7 @@ impl M68k {
             self.handle_fault(bus, pc, Fault::Illegal, 0);
             return;
         };
-        if let Err(fault) = self.execute(bus, op, base, end, hot) {
+        if let Err(fault) = self.execute_common(bus, op, base, end, hot) {
             self.handle_fault(bus, pc, fault, base);
             return;
         }

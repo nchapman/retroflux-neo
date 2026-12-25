@@ -134,6 +134,7 @@ impl M68k {
         Ok(())
     }
 
+    #[inline(always)]
     #[retroflux_cpu::decoder(16)]
     pub(super) fn shift(&mut self, bus: &mut impl Bus, op: u16) -> Exec {
         match op {
@@ -159,6 +160,7 @@ impl M68k {
         }
     }
 
+    #[inline(always)]
     fn shift_count(&mut self, reg: usize, dynamic: bool) -> u32 {
         let count = if dynamic {
             self.r[reg] & 63
@@ -171,6 +173,7 @@ impl M68k {
         count
     }
 
+    #[inline(always)]
     fn shift_value(
         &mut self,
         bus: &mut impl Bus,

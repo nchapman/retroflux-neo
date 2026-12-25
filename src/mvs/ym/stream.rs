@@ -108,11 +108,9 @@ impl Stream {
         while self.music.len() < end {
             let n = (end - self.music.len()).min(block.len());
             self.fm.render(&mut block[..n]);
-            for fm in &block[..n] {
-                let adpcm = self.adpcm.sample();
-                self.music
-                    .push(std::array::from_fn(|i| floor_pcm::<0>(fm[i] + adpcm[i])));
-            }
+            self.adpcm.render(&mut block[..n]);
+            self.music
+                .extend(block[..n].iter().map(|mix| mix.map(floor_pcm::<0>)));
         }
     }
 
