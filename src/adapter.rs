@@ -7,7 +7,10 @@ mod parity;
 mod snapshot;
 
 use crate::mvs::{Boot, Card, Inputs, Panel, ProgramBus};
-use crate::{catalog, media::Archive};
+use crate::{
+    catalog,
+    media::{self, Archive},
+};
 use retroflux_sdk::{
     AvInfo, Content, Control, CoreError, CoreInfo, CoreOption, Device, Emulator, Firmware,
     FirmwareRequirement, FrameContext, Geometry, InputDescriptor, Step,
@@ -37,7 +40,7 @@ impl Core {
         verification: bool,
         system: u8,
     ) -> Result<Self, CoreError> {
-        if let Some(slots) = crate::media::slot_archives(game)? {
+        if let Some(slots) = media::slot_archives(game)? {
             let bios = bios.ok_or("MVS requires neogeo.zip")?;
             let media = slots
                 .into_iter()
@@ -133,19 +136,14 @@ impl Emulator for Core {
     }
 
     const SAVE_RAM_BYTES: usize = 65536;
+    // Any repacked neogeo.zip will do. Each chip is checked by size and CRC.
     const FIRMWARE: &'static [FirmwareRequirement] = &[FirmwareRequirement {
         name: BIOS,
-        size: 1_950_045,
+        size: media::MAX_FIRMWARE,
         required: false,
     }];
-    const FIRMWARE_BLAKE3: &'static [(&'static str, [u8; 32])] = &[(
-        BIOS,
-        [
-            0xc5, 0x5f, 0x62, 0x37, 0x23, 0x96, 0x57, 0x7b, 0x15, 0xf9, 0x87, 0xf3, 0x0a, 0x28,
-            0xb1, 0x01, 0xdd, 0x94, 0xc0, 0x7e, 0x6c, 0x48, 0xfd, 0x58, 0x25, 0x13, 0x08, 0x70,
-            0x22, 0x51, 0x6c, 0x41,
-        ],
-    )];
+    const FIRMWARE_ARCHIVES: &'static [&'static str] = &[BIOS];
+    const FIRMWARE_BESIDE_CONTENT: bool = true;
     const OPTIONS: &'static [CoreOption] = &[
         CoreOption {
             key: CLOCK,

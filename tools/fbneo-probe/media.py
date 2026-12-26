@@ -225,11 +225,12 @@ class Case:
         self.frames, self.game, self.panel = frames, game, panel
         self.bios_chip, self.card, self.reset_at = bios, card, reset_at
         self.blocks = blocks        # a CPU program's last progress report
+        self.beside = False         # neogeo.zip is with the game, not in system
         self.wraps = None           # the program that reset or firmware runs
 
     def firmware(self, extra=()):
-        """neogeo.zip. FBNeo may need more BIOS positions than it runs."""
-        chips = list(dict.fromkeys([self.bios_chip, *extra]))
+        """neogeo.zip. Both cores require the default BIOS, whichever they run."""
+        chips = list(dict.fromkeys([self.bios_chip, BIOS, *extra]))
         return zipped([*(forge(*chip, swap(self.bios)) for chip in chips),
                        forge(*SM1, padded(self.system_sound, SM1[0] - 4)),
                        forge(*SFIX, noise(100, 0x1fff0))])

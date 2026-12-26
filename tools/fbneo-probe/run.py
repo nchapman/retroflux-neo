@@ -15,7 +15,6 @@ import os
 from pathlib import Path
 import pickle
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -54,32 +53,10 @@ def reference():
     return core
 
 
-def unpin(source, size):
-    """Accept generated firmware. Applied to a scratch copy, never this tree."""
-    source, sizes = re.subn(r'(name: BIOS,\n\s+size: )[\d_]+', rf'\g<1>{size}', source)
-    source, hashes = re.subn(
-        r"(const FIRMWARE_BLAKE3: [^=]+= )&\[\(.*?\)\];", r'\1&[];', source, flags=re.S)
-    if (sizes, hashes) != (1, 1):
-        raise SystemExit('src/adapter.rs: the firmware pins moved; update unpin()')
-    return source
-
-
 def candidate():
-    """Build this working tree's export with only the firmware pins removed."""
-    tree = WORK / 'tree'
-    shutil.rmtree(tree, ignore_errors=True)
-    listed = subprocess.check_output(
-        ['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', 'Cargo.*', 'src',
-         'libretro', 'examples', 'tests', 'benches', '.cargo'], cwd=ROOT, text=True)
-    for name in filter(None, listed.split('\0')):
-        if (ROOT / name).is_file():
-            (tree / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(ROOT / name, tree / name)
-    adapter = tree / 'src/adapter.rs'
-    size = len(media.Case([], 1).firmware())
-    adapter.write_text(unpin(adapter.read_text(), size))
+    """Build this working tree's export."""
     build = WORK / 'build'
-    subprocess.run(['cargo', 'build', '--release', '--locked', '--workspace'], cwd=tree, check=True,
+    subprocess.run(['cargo', 'build', '--release', '--locked', '--workspace'], cwd=ROOT, check=True,
                    env={**os.environ, 'CARGO_TARGET_DIR': str(build)})
     return next((build / 'release').glob('libretroflux_ng_libretro.*[bo]'))
 
@@ -87,11 +64,9 @@ def candidate():
 def reference_job(case):
     options = dict(REFERENCE_OPTIONS)
     extra = [PANEL_BIOS[case.panel]] if case.panel in PANEL_BIOS else []
-    for region, chips in programs.REGIONS.items():
+    for mode, chips in programs.MODES.items():
         if case.bios_chip[1] in chips:
-            # A watchdog reset reloads the default BIOS, so it is present too.
-            options['fbneo-neogeo-mode'] = 'MVS_' + region
-            extra.append(media.BIOS)
+            options['fbneo-neogeo-mode'] = mode
     if case.card:
         options['fbneo-memcard-mode'] = 'per-game'
     if case.panel == 'standard':
@@ -116,7 +91,8 @@ def play(core, job, case, directory, mouse=False, select=media.SELECT):
     for attempt in range(ATTEMPTS.get(case.panel, 1)):
         home = directory / f'{core.stem}-{attempt}'
         (home / 'system').mkdir(parents=True)
-        (home / 'system/neogeo.zip').write_bytes(firmware)
+        place = home if case.beside else home / 'system'
+        (place / 'neogeo.zip').write_bytes(firmware)
         (home / f'{name}.zip').write_bytes(content)
         (home / 'job').write_bytes(pickle.dumps(dict(
             core=str(core), content=str(home / f'{name}.zip'), system=str(home / 'system'),

@@ -9,63 +9,6 @@ use crate::catalog::tests::{cartridge_with, firmware_with};
 use crate::media::tests::crc32;
 use retroflux_test_host::TestHost;
 
-/// The shipped adapter, except that it accepts a generated system ROM.
-struct Generated(Core);
-
-impl Emulator for Generated {
-    const INFO: CoreInfo = Core::INFO;
-    const STATE_BYTES: usize = Core::STATE_BYTES;
-    const ATOMIC_RESTORE: bool = Core::ATOMIC_RESTORE;
-    const SAVE_RAM_BYTES: usize = Core::SAVE_RAM_BYTES;
-    const OPTIONS: &'static [CoreOption] = Core::OPTIONS;
-    const STARTUP_ONLY_OPTIONS: &'static [&'static str] = Core::STARTUP_ONLY_OPTIONS;
-    const FIRMWARE: &'static [FirmwareRequirement] = &[FirmwareRequirement {
-        name: BIOS,
-        size: 393_502,
-        required: true,
-    }];
-
-    fn load(content: Content<'_>) -> Result<Self, CoreError> {
-        Core::load(content).map(Self)
-    }
-
-    fn load_with_firmware(
-        content: Content<'_>,
-        options: &[(&str, &str)],
-        firmware: Firmware<'_>,
-    ) -> Result<Self, CoreError> {
-        Core::load_with_firmware(content, options, firmware).map(Self)
-    }
-
-    fn save_ram_bytes(&self) -> usize {
-        self.0.save_ram_bytes()
-    }
-
-    fn av_info(&self) -> AvInfo {
-        self.0.av_info()
-    }
-
-    fn system_ram(&self) -> &[u8] {
-        self.0.system_ram()
-    }
-
-    fn run_frame(&mut self, frame: &mut FrameContext<'_>) -> Result<Step, CoreError> {
-        self.0.run_frame(frame)
-    }
-
-    fn reset(&mut self) {
-        self.0.reset();
-    }
-
-    fn serialize(&self, bytes: &mut [u8]) -> Result<(), CoreError> {
-        self.0.serialize(bytes)
-    }
-
-    fn unserialize(&mut self, bytes: &[u8]) -> Result<(), CoreError> {
-        self.0.unserialize(bytes)
-    }
-}
-
 #[derive(Default)]
 struct Case<'a> {
     game: &'a str,
@@ -127,7 +70,7 @@ impl<'a> Case<'a> {
             .map(|(_, bytes)| bytes.as_slice())
     }
 
-    fn load(&self) -> TestHost<Generated> {
+    fn load(&self) -> TestHost<Core> {
         let sound = self.chip("sound").unwrap();
         let game = cartridge_with(self.game, |index, last, size| match (index, last) {
             (0, _) => swapped(self.chip("cart").unwrap()),
@@ -160,7 +103,7 @@ impl<'a> Case<'a> {
     }
 
     /// Run one frame and compare every recorded channel.
-    fn step(&self, host: &mut TestHost<Generated>, frame: usize) {
+    fn step(&self, host: &mut TestHost<Core>, frame: usize) {
         if self.reset == Some(frame) {
             host.reset().unwrap();
         }
@@ -328,6 +271,7 @@ programs! {
     host_reset_with_contacts_held: "reset",
     watchdog_reset: "watchdog",
     another_bios_position: "firmware",
+    a_universe_bios_position: "universe",
     standard_panel: "panel-standard",
     paddle_panel: "panel-paddle",
     trackball_panel: "panel-trackball",

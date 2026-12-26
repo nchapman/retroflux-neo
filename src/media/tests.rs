@@ -72,39 +72,81 @@ pub(crate) fn named_fixture<'a>(
 fn member_identity_uses_size_and_crc_not_order_or_names() {
     let bytes = fixture(&[b"abc", b"123456789"]);
     let mut archive = Archive::open(&bytes).unwrap();
-    assert_eq!(
-        archive.program(PROGRAM, &[EXTRA], true).unwrap(),
-        b"123456789"
-    );
-    assert!(
-        archive
-            .program(Member::new(8, PROGRAM.crc), &[EXTRA], true)
-            .is_err()
-    );
-    assert!(archive.program(PROGRAM, &[], true).is_err());
-    assert_eq!(archive.program(PROGRAM, &[], false).unwrap(), b"123456789");
+    assert_eq!(archive.read(PROGRAM).unwrap(), b"123456789");
+    assert_eq!(archive.read(EXTRA).unwrap(), b"abc");
+    assert!(archive.read(Member::new(8, PROGRAM.crc)).is_err());
+    assert!(archive.read(Member::new(9, PROGRAM.crc ^ 1)).is_err());
 }
 
 #[test]
-fn missing_and_duplicate_dependencies_fail_even_in_a_multi_bios_archive() {
-    for files in [
-        vec![b"123456789".as_slice()],
-        vec![b"123456789", b"abc", b"abc"],
-    ] {
-        let bytes = fixture(&files);
-        let mut archive = Archive::open(&bytes).unwrap();
-        assert!(archive.program(PROGRAM, &[EXTRA], false).is_err());
+fn a_cartridge_chip_must_appear_exactly_once() {
+    let bytes = fixture(&[b"123456789", b"abc", b"abc"]);
+    let mut archive = Archive::open(&bytes).unwrap();
+    assert!(archive.read(EXTRA).unwrap_err().contains("ambiguous"));
+}
+
+#[test]
+fn reading_a_damaged_member_fails_its_crc() {
+    let mut bytes = fixture(&[b"abc", b"123456789"]);
+    let offset = bytes.windows(3).position(|w| w == b"abc").unwrap();
+    bytes[offset] ^= 1;
+    for open in [Archive::open, Archive::open_firmware] {
+        let mut archive = open(&bytes).unwrap();
+        assert!(archive.members().contains(&EXTRA));
+        assert!(archive.read(EXTRA).is_err());
+        assert!(archive.read(PROGRAM).is_ok());
     }
 }
 
 #[test]
-fn crc_check_covers_discarded_streams_not_just_the_program() {
-    let mut bytes = fixture(&[b"abc", b"123456789"]);
-    let offset = bytes.windows(3).position(|w| w == b"abc").unwrap();
-    bytes[offset] ^= 1;
-    let mut archive = Archive::open(&bytes).unwrap();
-    assert!(archive.members().contains(&EXTRA));
-    assert!(archive.program(PROGRAM, &[EXTRA], true).is_err());
+fn firmware_ignores_folders_notes_and_copies_that_a_cartridge_may_not_have() {
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    let options = SimpleFileOptions::default();
+    zip.add_directory("neogeo", options).unwrap();
+    for (name, bytes) in [
+        ("neogeo/README.txt", b"notes".as_slice()),
+        ("neogeo/a.rom", b"123456789"),
+        ("copy of a.rom", b"123456789"),
+    ] {
+        zip.start_file(name, options).unwrap();
+        zip.write_all(bytes).unwrap();
+    }
+    let bytes = zip.finish().unwrap().into_inner();
+    assert!(Archive::open(&bytes).is_err());
+    let mut archive = Archive::open_firmware(&bytes).unwrap();
+    assert_eq!(archive.read_first(PROGRAM).unwrap(), b"123456789");
+    assert!(archive.read_first(EXTRA).unwrap_err().contains("352441c2"));
+}
+
+#[test]
+fn firmware_limits_apply_before_indexing() {
+    let bytes = vec![0; MAX_FIRMWARE + 1];
+    let error = Archive::open_firmware(&bytes).err().unwrap();
+    assert!(error.contains("16 MiB"));
+    assert!(Archive::open_firmware(&[]).is_err());
+    let crowded = fixture(&vec![b"".as_slice(); MAX_FIRMWARE_ENTRIES + 1]);
+    let error = Archive::open_firmware(&crowded).err().unwrap();
+    assert!(error.contains("too many"));
+}
+
+#[test]
+fn a_decoy_directory_cannot_hide_the_number_of_firmware_entries() {
+    // The last end record claims two entries, but its second header is blank and
+    // its directory stops a byte short of it. The reader then takes the record
+    // for stray data and falls back to the crowded directory before it.
+    let mut bytes = fixture(&vec![b"".as_slice(); MAX_FIRMWARE_ENTRIES + 1]);
+    let header = bytes.windows(4).position(|w| w == b"PK\x01\x02").unwrap();
+    let name = usize::from(u16::from_le_bytes([bytes[header + 28], bytes[header + 29]]));
+    let first = bytes[header..header + 46 + name].to_vec();
+    let offset = u32::try_from(bytes.len()).unwrap();
+    bytes.extend(&first);
+    bytes.extend([0; 46]);
+    bytes.extend(b"PK\x05\x06\0\0\0\0\x02\0\x02\0");
+    bytes.extend(u32::try_from(first.len() + 45).unwrap().to_le_bytes());
+    bytes.extend(offset.to_le_bytes());
+    bytes.extend([0, 0]);
+    let error = Archive::open_firmware(&bytes).err().unwrap();
+    assert!(error.contains("too many"), "{error}");
 }
 
 #[test]

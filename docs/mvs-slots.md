@@ -22,11 +22,32 @@ system uses 320×224, 4:3, independent of individual cartridge widths.
 
 ## Firmware
 
+`neogeo.zip` is read from the game's own directory or, if it isn't there, from
+the host's system directory. As in FBNeo, chips are matched by size and CRC and everything
+else in the archive is ignored. Three chips are required: `sp-s3.sp1`
+(`91b64be3`), `sm1.sm1` (`94416d67`) and `sfix.sfix` (`c2ea0cfd`).
+
 `retroflux_ng_bios` is a startup option. The default `asia-europe-v6`
-matches the frozen routes. The other original MVS choices correspond to
-indices 1–14 in `neoMVSRomDesc`; [socket identities](../src/catalog.rs)
-select by size and CRC within the same pinned `neogeo.zip`. A missing
-selection is an error. No region fallback or change to the firmware pin.
+matches the frozen routes. The others are FBNeo's remaining original MVS
+BIOSes and the Universe BIOS versions it runs on MVS hardware;
+[socket identities](../src/catalog.rs) list them all. If the chosen chip is
+absent, the core uses the first one present from the same group (Asia/Europe,
+USA, Japan or Universe), then the default. A snapshot belongs to the BIOS
+that actually ran.
+
+A CRC identifies a chip but doesn't authenticate it. As with a game ZIP, a
+crafted `neogeo.zip` can run its own code on the emulated machine.
+
+Differences from FBNeo:
+
+- AES, development, Deck and NeoOpen BIOSes are unsupported.
+- One `neogeo.zip` is used. Chips are never combined from two of them, or
+  taken from a game ZIP, and `system/fbneo` isn't searched.
+- The file must not be a symbolic link.
+- If two entries have the very same name, only the last is seen.
+- libretro hosts report that validation failed, not which chip is missing or
+  that another BIOS was substituted. Native callers get the missing chips.
+
 The setting does not populate connectors. For example `usa-v5-4` selects
 the four-slot US system ROM; slot 3 or 4 must still be populated for the
 hardware to report four slots.
@@ -58,7 +79,7 @@ encoding consumes zero padding for its new configuration fields.
 
 Source: Team FB Neo and contributors, [pinned revision and terms](reference.md),
 `src/burn/drv/neogeo/d_neogeo.cpp` (BurnDrvNeoGeoMVS, neoFakeDIPList,
-neoMVSRomDesc) and `neo_run.cpp` (NeoInit, NeoLoad68KBIOS, NeoFrame,
+neogeoRomDesc) and `neo_run.cpp` (NeoInit, NeoLoad68KBIOS, NeoFrame,
 NeoUpdateVector, MapVectorTable, NeoMapActiveCartridge, NeoZ80MapROM,
 WriteIO1, neogeoReset, NeoScan). Tests use generated media and programs:
 

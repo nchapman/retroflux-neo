@@ -52,6 +52,39 @@ pub struct ProgramBus {
     empty: bool,
 }
 
+/// The motherboard's chips from neogeo.zip.
+struct System {
+    /// The BIOS found, which isn't always the one asked for.
+    index: u8,
+    bios: Vec<u8>,
+    sm1: Vec<u8>,
+    sfix: Vec<u8>,
+}
+
+impl System {
+    fn load(firmware: &[u8], wanted: u8) -> Result<Self, String> {
+        if usize::from(wanted) >= catalog::SYSTEM_ROMS.len() {
+            return Err("invalid MVS BIOS selection".into());
+        }
+        let mut archive = Archive::open_firmware(firmware)?;
+        let missing: Vec<_> = catalog::REQUIRED_SYSTEM_ROMS
+            .iter()
+            .filter(|(_, chip)| !archive.members().contains(chip))
+            .map(|(name, chip)| format!("{name} (CRC {:08x})", chip.crc))
+            .collect();
+        if !missing.is_empty() {
+            return Err(format!("missing {}", missing.join(", ")));
+        }
+        let index = catalog::available_bios(wanted, archive.members());
+        Ok(Self {
+            index,
+            bios: archive.read_first(catalog::SYSTEM_ROMS[usize::from(index)].1)?,
+            sm1: archive.read_first(catalog::SM1)?,
+            sfix: archive.read_first(catalog::SFIX)?,
+        })
+    }
+}
+
 impl ProgramBus {
     // Generated ROMs for no-content SDK and export checks. The same scheduler,
     // input ports, sound chip and video DAC execute as for a loaded cartridge.
@@ -123,30 +156,23 @@ impl ProgramBus {
             .map(|&m| game.read(m))
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| format!("{}: {e}", set.id))?;
-        let mut board = Archive::open(firmware).map_err(|e| format!("neogeo.zip: {e}"))?;
-        let (_, system) = catalog::SYSTEM_ROMS
-            .get(usize::from(index))
-            .ok_or("invalid MVS firmware selection")?;
-        let (bios, sm1) = if index == 0 {
-            (board.program(*system, &[catalog::SM1], false)?, Vec::new())
-        } else {
-            (board.read(*system)?, board.read(catalog::SM1)?)
-        };
+        let System {
+            index,
+            bios,
+            sm1,
+            sfix,
+        } = System::load(firmware, index).map_err(|e| format!("neogeo.zip: {e}"))?;
         let chips = set
             .sprites
             .iter()
             .map(|&m| game.read(m))
             .collect::<Result<_, _>>()?;
-        let graphics = video::Graphics::new(
-            set.width,
-            game.read(set.fixed)?,
-            board.read(catalog::SFIX)?,
-            chips,
-        );
+        let graphics = video::Graphics::new(set.width, game.read(set.fixed)?, sfix, chips);
         let mut program =
             Self::assemble(set.id, set.placement, cart, bios, sound, samples, graphics);
         program.bios_index = index;
-        program.sm1 = sm1;
+        // The one-slot v6 board has no sound program of its own.
+        program.sm1 = if index == 0 { Vec::new() } else { sm1 };
         if !set.delta.is_empty() {
             program.delta = Some(Self::read_samples(game, set.delta)?);
         }

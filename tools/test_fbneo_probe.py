@@ -96,7 +96,7 @@ class CompareTest(unittest.TestCase):
                          'the reset did not hide an image')
 
     def test_a_wrapped_program_keeps_its_own_checks(self):
-        for wrapper in (programs.reset, programs.firmware):
+        for wrapper in (programs.reset, programs.firmware, programs.universe):
             with self.subTest(wrapper.__name__):
                 self.assertIn(wrapper(0).wraps, programs.PROGRAMS)
         self.case.wraps = 'sound'
@@ -121,20 +121,6 @@ class CoverageTest(unittest.TestCase):
     def test_ten_seeds_reach_every_bios_position(self):
         chips = {programs.firmware(seed, small=True).bios_chip for seed in range(10)}
         self.assertEqual(len(chips), 10)
-
-
-class BuildTest(unittest.TestCase):
-    def test_only_the_firmware_pins_change_in_the_comparison_build(self):
-        source = (media.ROOT / 'src/adapter.rs').read_text()
-        changed = run.unpin(source, 1234)
-        self.assertIn('size: 1234,', changed)
-        self.assertIn('FIRMWARE_BLAKE3: &\'static [(&\'static str, [u8; 32])] = &[];', changed)
-        head, tail = source.split('const FIRMWARE:')[0], source.split('const OPTIONS:')[1]
-        self.assertTrue(changed.startswith(head) and changed.endswith(tail))
-
-    def test_moved_pins_stop_the_build(self):
-        with self.assertRaisesRegex(SystemExit, 'update unpin'):
-            run.unpin('fn main() {}', 1)
 
 
 class ArgumentTest(unittest.TestCase):

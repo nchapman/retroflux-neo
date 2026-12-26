@@ -149,7 +149,7 @@ fn a_complete_cartridge_loads_every_region_with_either_firmware_layout() {
 
     // One program, two sprite chips, one sample chip, then fixed and sound.
     let game = cartridge("puzzledp");
-    for (index, size) in [(0, 0x20000), (1, 0x20000), (11, 0x80000)] {
+    for (index, size) in [(0, 0x20000), (1, 0x20000), (11, 0x80000), (15, 0x20000)] {
         let system = firmware(index, &[0x4e71]);
         let mut bus = ProgramBus::load_with_bios(&game, &system, index as u8).unwrap();
         assert_eq!(
@@ -170,11 +170,45 @@ fn a_complete_cartridge_loads_every_region_with_either_firmware_layout() {
         // Only an alternate BIOS mounts the board's own sound program.
         assert_eq!(bus.sm1.first().copied(), (index != 0).then_some(0x76));
         assert!(size == 0x80000 || bus.bios[size..].iter().all(|&v| v == 0));
-        // The archive holds one BIOS. Never substitute it for another.
-        let other = if index == 0 { 1 } else { 0 };
-        assert!(ProgramBus::load_with_bios(&game, &system, other).is_err());
-        assert!(ProgramBus::load_with_bios(&game, &system, 15).is_err());
+        assert!(ProgramBus::load_with_bios(&game, &system, 28).is_err());
     }
+}
+
+#[test]
+fn a_substituted_bios_is_the_one_the_board_reports() {
+    use crate::catalog::tests::{cartridge, firmware};
+
+    let game = cartridge("puzzledp");
+    let system = firmware(4, &[0x4e71]);
+    for (wanted, found) in [(4, 4), (3, 4), (1, 0), (8, 0), (15, 0)] {
+        let bus = ProgramBus::load_with_bios(&game, &system, wanted).unwrap();
+        assert_eq!(bus.bios_index, found, "{wanted}");
+        assert_eq!(bus.sm1.is_empty(), found == 0);
+    }
+}
+
+#[test]
+fn missing_system_roms_are_all_named() {
+    use crate::catalog::{SYSTEM_ROMS, tests::cartridge};
+    use crate::media::tests::{fixture, generated};
+
+    let game = cartridge("puzzledp");
+    let load = |chips: &[Vec<u8>]| {
+        let system = fixture(&chips.iter().map(Vec::as_slice).collect::<Vec<_>>());
+        ProgramBus::load(&game, &system).err().unwrap()
+    };
+    let [default, usa] = [0, 3].map(|i: usize| generated(SYSTEM_ROMS[i].1, vec![0; 64]));
+    let sound = generated(catalog::SM1, vec![0; 64]);
+    assert_eq!(
+        load(&[usa, sound.clone()]),
+        "neogeo.zip: missing sp-s3.sp1 (CRC 91b64be3), sfix.sfix (CRC c2ea0cfd)"
+    );
+    // A chip of the wrong length is no better than an absent one.
+    let text = generated(Member::new(0x10000, catalog::SFIX.crc), vec![0; 64]);
+    assert_eq!(
+        load(&[default, sound, text]),
+        "neogeo.zip: missing sfix.sfix (CRC c2ea0cfd)"
+    );
 }
 
 #[test]

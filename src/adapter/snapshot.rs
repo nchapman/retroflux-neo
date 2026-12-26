@@ -10,6 +10,12 @@ pub(super) const SIZE: usize = 240 * 1024;
 // wiring stores two additional stick histories before the CPU payload.
 const VERSION: u16 = 1;
 const MAGIC: &[u8] = b"NEO-MVS\0";
+// BLAKE3 of the one neogeo.zip that version 1 accepted. It no longer identifies
+// the loaded file, whose chips have the same CRCs. Kept so old states load.
+const FIRMWARE: [u8; 32] = [
+    0xc5, 0x5f, 0x62, 0x37, 0x23, 0x96, 0x57, 0x7b, 0x15, 0xf9, 0x87, 0xf3, 0x0a, 0x28, 0xb1, 0x01,
+    0xdd, 0x94, 0xc0, 0x7e, 0x6c, 0x48, 0xfd, 0x58, 0x25, 0x13, 0x08, 0x70, 0x22, 0x51, 0x6c, 0x41,
+];
 
 impl Core {
     fn snapshot_version(&self) -> u16 {
@@ -29,7 +35,7 @@ impl Core {
         let mut w = Writer::new(body);
         w.bytes(MAGIC)?;
         w.version(self.snapshot_version())?;
-        w.bytes(&Self::FIRMWARE_BLAKE3[0].1)?;
+        w.bytes(&FIRMWARE)?;
         w.bytes(self.board.set().as_bytes())?;
         w.write(&0_u8)?;
         w.write(&self.verification)?;
@@ -55,9 +61,8 @@ impl Core {
             return Err("snapshot board mismatch".into());
         }
         r.version(self.snapshot_version())?;
-        let firmware = &Self::FIRMWARE_BLAKE3[0].1;
         let set = self.board.set();
-        if r.bytes(firmware.len())? != firmware
+        if r.bytes(FIRMWARE.len())? != FIRMWARE
             || r.bytes(set.len())? != set.as_bytes()
             || r.read::<u8>()? != 0
             || r.read::<bool>()? != self.verification
@@ -113,6 +118,22 @@ mod tests {
             core.serialize(&mut invalid).unwrap();
             assert!(invalid == running);
         }
+    }
+
+    #[test]
+    fn a_state_records_the_firmware_identity_of_earlier_releases() {
+        let core = Core::load(Content::None).unwrap();
+        let mut state = vec![0; SIZE];
+        core.serialize(&mut state).unwrap();
+        // Digest, magic and version come first.
+        let hex: String = state[32 + MAGIC.len() + 2..][..32]
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        assert_eq!(
+            hex,
+            "c55f62372396577b15f987f30a28b101dd94c07e6c48fd582513087022516c41"
+        );
     }
 
     #[test]

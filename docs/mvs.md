@@ -37,7 +37,7 @@ python3 -B tools/mvs_catalog.py --source "$FBNEO_REPO" | cmp - src/catalog/sets.
 ## Power-on contract
 
 Match the pinned software FBNeo core, including its quirks, from cold boot
-through a reviewed event. Follow [port verification](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/docs/port-verification.md).
+through a reviewed event. Follow [port verification](https://github.com/nchapman/retroflux/blob/b849c518b06e27063c3b895ec0eb8c48230013de/docs/port-verification.md).
 The SDK and libretro export share the MVS machine. No content selects a
 generated board self-test. Unsupported cartridges fail rather than falling
 back to that test.

@@ -24,9 +24,10 @@ pub(crate) struct Set {
 mod sets;
 use sets::SETS;
 
-// d_neogeo.cpp neoMVSRomDesc, original MVS BIOS positions 0..14.
-// The index is also the snapshot tag. Never substitute a different ROM.
-pub(crate) const SYSTEM_ROMS: [(&str, Member); 15] = [
+// d_neogeo.cpp neogeoRomDesc: original MVS BIOS positions 0..=14, then the
+// Universe BIOS versions that FBNeo runs on MVS hardware, 19..=31. The index
+// here is also the snapshot tag, so only ever append.
+pub(crate) const SYSTEM_ROMS: [(&str, Member); 28] = [
     ("asia-europe-v6", Member::new(0x20000, 0x91b64be3)),
     ("asia-europe-v5", Member::new(0x20000, 0x9036d879)),
     ("asia-europe-v3", Member::new(0x20000, 0xc7f2fa45)),
@@ -42,6 +43,19 @@ pub(crate) const SYSTEM_ROMS: [(&str, Member); 15] = [
     ("mv1c-japan", Member::new(0x80000, 0x486cb450)),
     ("japan-j3", Member::new(0x20000, 0xdff6d41f)),
     ("japan-j3-alt", Member::new(0x20000, 0xfbc6d469)),
+    ("universe-4.0", Member::new(0x20000, 0xa7aab458)),
+    ("universe-3.3", Member::new(0x20000, 0x24858466)),
+    ("universe-3.2", Member::new(0x20000, 0xa4e8b9b3)),
+    ("universe-3.1", Member::new(0x20000, 0x0c58093f)),
+    ("universe-3.0", Member::new(0x20000, 0xa97c89a9)),
+    ("universe-2.3", Member::new(0x20000, 0x27664eb5)),
+    ("universe-2.3-alt", Member::new(0x20000, 0x601720ae)),
+    ("universe-2.2", Member::new(0x20000, 0x2d50996a)),
+    ("universe-2.1", Member::new(0x20000, 0x8dabf76b)),
+    ("universe-2.0", Member::new(0x20000, 0x0c12c2ad)),
+    ("universe-1.3", Member::new(0x20000, 0xb24b44a0)),
+    ("universe-1.2", Member::new(0x20000, 0x4fa698e9)),
+    ("universe-1.2-alt", Member::new(0x20000, 0xe19d3ce9)),
 ];
 
 pub(crate) const BIOS_NAMES: [&str; SYSTEM_ROMS.len()] = {
@@ -55,6 +69,35 @@ pub(crate) const BIOS_NAMES: [&str; SYSTEM_ROMS.len()] = {
 };
 pub(crate) const SM1: Member = Member::new(0x20000, 0x94416d67);
 pub(crate) const SFIX: Member = Member::new(0x20000, 0xc2ea0cfd);
+
+/// The chips every neogeo.zip must hold, with FBNeo's names for them. Its
+/// other BIOS positions are optional (neogeoRomDesc, BRF_OPT).
+pub(crate) const REQUIRED_SYSTEM_ROMS: [(&str, Member); 3] = [
+    ("sp-s3.sp1", SYSTEM_ROMS[0].1),
+    ("sm1.sm1", SM1),
+    ("sfix.sfix", SFIX),
+];
+
+// retro_common.cpp neogeo_bioses, in search order.
+const BIOS_REGIONS: [&[u8]; 4] = [
+    &[0, 1, 2, 11],
+    &[3, 4, 5, 6, 7],
+    &[8, 9, 10, 12, 13, 14],
+    &[15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27],
+];
+
+/// The BIOS to run when `wanted` may be absent: another from its region if
+/// there is one, otherwise the default. FBNeo also starts from its default.
+pub(crate) fn available_bios(wanted: u8, members: &[Member]) -> u8 {
+    let region = BIOS_REGIONS
+        .into_iter()
+        .find(|region| region.contains(&wanted));
+    std::iter::once(&wanted)
+        .chain(region.unwrap_or_default())
+        .copied()
+        .find(|&index| members.contains(&SYSTEM_ROMS[usize::from(index)].1))
+        .unwrap_or(0)
+}
 
 impl Set {
     fn sockets(&self) -> impl Iterator<Item = Member> {
@@ -108,7 +151,8 @@ pub(crate) mod tests {
         fixture(&chips.iter().map(Vec::as_slice).collect::<Vec<_>>())
     }
 
-    /// System ROMs for one BIOS position, running the given 68000 program.
+    /// System ROMs for one BIOS position, running the given 68000 program. The
+    /// default BIOS is always present and stops at once if it isn't the one.
     pub(crate) fn firmware(index: usize, program: &[u16]) -> Vec<u8> {
         // SSP 0x0010_ff00, PC 0x00c0_0080, low byte first.
         let mut bios = vec![0x10, 0, 0, 0xff, 0xc0, 0, 0x80, 0];
@@ -119,11 +163,36 @@ pub(crate) mod tests {
 
     /// One BIOS position and its sound and text ROM, in chip byte order.
     pub(crate) fn firmware_with(index: usize, [bios, sound, text]: [Vec<u8>; 3]) -> Vec<u8> {
-        fixture(&[
-            &generated(SYSTEM_ROMS[index].1, bios),
-            &generated(SM1, sound),
-            &generated(SFIX, text),
-        ])
+        let mut chips = vec![
+            generated(SYSTEM_ROMS[index].1, bios),
+            generated(SM1, sound),
+            generated(SFIX, text),
+        ];
+        if index != 0 {
+            chips.push(generated(SYSTEM_ROMS[0].1, vec![0xff; 64]));
+        }
+        fixture(&chips.iter().map(Vec::as_slice).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn an_absent_bios_gives_way_to_its_region_and_then_to_the_default() {
+        let run = |wanted: u8, present: &[usize]| {
+            let members: Vec<_> = present.iter().map(|&i| SYSTEM_ROMS[i].1).collect();
+            available_bios(wanted, &members)
+        };
+        assert_eq!(run(6, &[0, 3, 6]), 6);
+        assert_eq!(run(6, &[0, 5, 4, 8]), 4);
+        assert_eq!(run(12, &[0, 11, 14, 13]), 13);
+        assert_eq!(run(11, &[0, 2, 3]), 0);
+        assert_eq!(run(15, &[0, 27, 20, 1]), 20);
+        assert_eq!(run(8, &[0, 1, 3, 15]), 0);
+    }
+
+    #[test]
+    fn every_bios_belongs_to_exactly_one_region() {
+        let mut listed: Vec<_> = BIOS_REGIONS.concat();
+        listed.sort_unstable();
+        assert!(listed.into_iter().eq(0..SYSTEM_ROMS.len() as u8));
     }
 
     #[test]

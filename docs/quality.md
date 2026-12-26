@@ -46,10 +46,8 @@ mise run probe -- --freeze                 # rewrite the test fixtures
 ```
 
 It needs the private reference in `retroflux.local.toml` and stops unless
-its SHA-256 matches `retroflux.toml`. The shipped core refuses a generated
-system ROM, so the tool builds a copy under `target/fbneo-probe` without
-the firmware size and hash. Nothing else differs, and that copy must never
-be distributed. A case whose program doesn't finish, or produces almost
+its SHA-256 matches `retroflux.toml`. It builds the working tree under
+`target/fbneo-probe`. A case whose program doesn't finish, or produces almost
 nothing, counts as blocked, because two stuck machines also match.
 
 [`src/adapter/parity/`](../src/adapter/parity) holds one small case per
@@ -69,6 +67,7 @@ What it covers, and what it can't:
 | `calendar` | uPD4990A commands and rollovers, except [undefined dates](mvs-calendar.md) |
 | `reset`, `watchdog` | both resets during activity |
 | `firmware` | ten other one-slot BIOS positions, one per seed |
+| `universe` | thirteen Universe BIOS positions, one per seed, with `neogeo.zip` beside the game |
 | `panel-*` | every control panel; all but `panel-standard` by system RAM only |
 
 FBNeo wires each panel to particular cartridges, so those cases run another
@@ -155,6 +154,6 @@ comparisons, keep captures private, and treat work counts as leads, not time.
   aliases at access time, and leave unknown instruction PCs absent. Keep
   `retroflux-trace` optional; never ship a diagnostic build as the export.
 - The no-content probe rejects cartridge inputs. When the core can load a
-  cartridge, add `--workload` to the probe with the [bounded reader](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/docs/native-workloads.md).
+  cartridge, add `--workload` to the probe with the [bounded reader](https://github.com/nchapman/retroflux/blob/b849c518b06e27063c3b895ec0eb8c48230013de/docs/native-workloads.md).
   Supply a bounded ZIP resolver matching Lab. Use `bench:suite` on frozen,
   verified routes for gameplay timing. Never commit workload JSON.

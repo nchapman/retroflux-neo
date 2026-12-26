@@ -7,6 +7,9 @@ use zip::{ZipArchive, unstable::read::ZipIterable};
 // (over 63 MiB). Extracted data is bounded separately by each socket size.
 const MAX_ARCHIVE: usize = 64 * 1024 * 1024;
 const MAX_ENTRIES: usize = 64;
+/// Several times the largest known neogeo.zip, which holds every BIOS variant.
+pub(crate) const MAX_FIRMWARE: usize = 16 * 1024 * 1024;
+const MAX_FIRMWARE_ENTRIES: usize = 1024;
 const SLOT_NAMES: [&str; 6] = [
     "slot1.zip",
     "slot2.zip",
@@ -99,28 +102,49 @@ impl<'a> Archive<'a> {
         Ok(Self { zip, members })
     }
 
-    /// Match by size and CRC, not filename or order. Only the selected program
-    /// remains resident. Read all required streams through EOF for CRC checking.
-    pub fn program(
-        &mut self,
-        program: Member,
-        others: &[Member],
-        exact: bool,
-    ) -> Result<Vec<u8>, String> {
-        if exact && self.members.len() != others.len() + 1 {
-            return Err("unexpected parent member count".into());
+    /// Open a set of system ROMs as FBNeo does (libretro.cpp, open_archive):
+    /// use the first member with each wanted CRC and ignore everything else,
+    /// including folders, notes, unknown chips and copies under other names.
+    /// Of entries with the very same name, the ZIP reader keeps only the last.
+    pub fn open_firmware(bytes: &'a [u8]) -> Result<Self, String> {
+        if bytes.len() > MAX_FIRMWARE {
+            return Err(format!("larger than {} MiB", MAX_FIRMWARE >> 20));
         }
-        let program = self.read(program)?;
-        for &member in others {
-            self.read(member)?;
+        let reader = Cursor::new(bytes);
+        let directory =
+            ZipIterable::try_new(reader.clone(), Default::default()).map_err(zip_error)?;
+        if directory.len() > MAX_FIRMWARE_ENTRIES {
+            return Err("too many archive members".into());
         }
-        Ok(program)
+        let mut zip = ZipArchive::new(reader).map_err(zip_error)?;
+        // The two readers can settle on different directories.
+        if zip.len() > MAX_FIRMWARE_ENTRIES {
+            return Err("too many archive members".into());
+        }
+        let members = (0..zip.len())
+            .map(|i| {
+                // An entry this reader can't use never matches a chip.
+                zip.by_index_raw(i)
+                    .ok()
+                    .and_then(|file| Some(Member::new(file.size().try_into().ok()?, file.crc32())))
+                    .unwrap_or(Member::new(0, 0))
+            })
+            .collect();
+        Ok(Self { zip, members })
+    }
+
+    /// The first of any identical members. See [`Self::open_firmware`].
+    pub fn read_first(&mut self, member: Member) -> Result<Vec<u8>, String> {
+        let index = self.members.iter().position(|m| *m == member);
+        self.read_index(index.ok_or_else(|| format!("missing CRC {:08x}", member.crc))?)
     }
 
     pub(crate) fn members(&self) -> &[Member] {
         &self.members
     }
 
+    /// Match by size and CRC, not filename or order. Reading to the end checks
+    /// the CRC.
     pub(crate) fn read(&mut self, member: Member) -> Result<Vec<u8>, String> {
         let mut matches = self
             .members

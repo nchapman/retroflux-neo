@@ -690,21 +690,33 @@ def watchdog(seed, small=False):
                 sound=None if small else sound(seed).sound)
 
 
-# FBNeo's region mode picks one of these positions; its choice depends on which are present.
-REGIONS = {
-    'USA': [0xe72943de, 0x62f021f4, 0x2723a5b5, 0x1179a30f, 0x2025b7a2],
-    'JAP': [0xf0e8f27d, 0xacede59c, 0x9fb0abe4, 0xdff6d41f, 0xfbc6d469],
+# FBNeo's mode option picks one of these positions; its choice depends on which are present.
+MODES = {
+    'MVS_USA': [0xe72943de, 0x62f021f4, 0x2723a5b5, 0x1179a30f, 0x2025b7a2],
+    'MVS_JAP': [0xf0e8f27d, 0xacede59c, 0x9fb0abe4, 0xdff6d41f, 0xfbc6d469],
+    'UNIBIOS': [0xa7aab458, 0x24858466, 0xa4e8b9b3, 0x0c58093f, 0xa97c89a9, 0x27664eb5, 0x601720ae,
+                0x2d50996a, 0x8dabf76b, 0x0c12c2ad, 0xb24b44a0, 0x4fa698e9, 0xe19d3ce9],
 }
 
 
-def firmware(seed, small=False):
-    """Other BIOS positions."""
-    r = generator('firmware', seed)
+def positioned(name, seed, small, positions):
+    r = generator(name, seed)
     source = r.choice([bus, video, sound, system])
     case = source(seed, small)
     case.wraps = source.__name__
-    positions = [crc for zone in REGIONS.values() for crc in zone]
     case.bios_chip = (BIOS[0], positions[seed % len(positions)])
+    return case
+
+
+def firmware(seed, small=False):
+    """Other original BIOS positions."""
+    return positioned('firmware', seed, small, MODES['MVS_USA'] + MODES['MVS_JAP'])
+
+
+def universe(seed, small=False):
+    """Universe BIOS positions, in a neogeo.zip beside the game."""
+    case = positioned('universe', seed, small, MODES['UNIBIOS'])
+    case.beside = True
     return case
 
 
@@ -797,6 +809,7 @@ PROGRAMS = {
     'sound': sound, 'calendar': calendar, 'video': video, 'widths': widths, 'bus': bus,
     'edges': edges, 'card': card, 'arithmetic': arithmetic, 'system': system, 'z80': z80,
     'interrupts': interrupts, 'reset': reset, 'watchdog': watchdog, 'firmware': firmware,
+    'universe': universe,
     **{'panel-' + name: panel_program(name) for name in ('standard', *PANELS)},
 }
 

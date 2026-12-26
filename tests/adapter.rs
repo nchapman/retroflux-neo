@@ -106,12 +106,7 @@ fn host_owns_backup_ram_across_board_reset_and_reload() {
 }
 
 #[test]
-fn firmware_is_required_for_cartridges_and_the_fixed_clock_is_opt_in() {
-    assert!(NativeSession::<Core>::load(Content::Bytes(&[])).is_err());
-    assert!(
-        NativeSession::<Core>::load_with_firmware(Content::None, &[], &[("neogeo.zip", &[0])])
-            .is_err()
-    );
+fn the_fixed_clock_is_opt_in() {
     let option = Core::OPTIONS[0];
     assert_eq!(option.default, "utc");
     let mut session =

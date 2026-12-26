@@ -38,8 +38,10 @@ retroflux run --core target/release/libretroflux_ng_libretro.dylib --headless --
 
 With no content, the core runs generated 68000 and Z80 programs, not a game.
 For a cartridge, supply a supported, self-contained game ZIP and put the
-[required `neogeo.zip`](suites/gameplay/presets/mvs.json) in the host's
-system directory. Keep the archives intact. No games or firmware are included.
+`neogeo.zip` beside the game or in the host's system directory. A complete
+one for current FBNeo will do: chips are found by size and CRC, so names,
+order and extra files don't matter. See
+[firmware](docs/mvs-slots.md#firmware). No games or firmware are included.
 
 ## Work on the emulator
 

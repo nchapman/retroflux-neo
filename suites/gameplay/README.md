@@ -4,8 +4,8 @@
 [fourteen MVS diagnostics](../../docs/lab-diagnostics.md). Reuse the approved
 locks and exact inputs offline. The first two pilots below document the
 recording process; do not regenerate them.
-The [SDK and Lab](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/docs/projects.md)
-are pinned to `b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032`.
+The [SDK and Lab](https://github.com/nchapman/retroflux/blob/b849c518b06e27063c3b895ec0eb8c48230013de/docs/projects.md)
+are pinned to `b849c518b06e27063c3b895ec0eb8c48230013de`.
 
 ## Frozen private diagnostic
 
@@ -219,7 +219,7 @@ for the full minute sweep, shared initial-state control and separate
 checkpoint failure.
 
 The [verification build](../../docs/reference.md#private-verification-build)
-fixes the initial calendar only. Follow [RTC verification](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/docs/rtc-verification.md)
+fixes the initial calendar only. Follow [RTC verification](https://github.com/nchapman/retroflux/blob/b849c518b06e27063c3b895ec0eb8c48230013de/docs/rtc-verification.md)
 when implementing the candidate. Use power-on replay for previews: the
 pinned project generator does not expose that switch. Pulse self-replay passed both synthetic cases;
 the stride-2 negative control caught pixel (1, 0) at frame 2 as expected.
@@ -340,7 +340,7 @@ Freeze repeats the review replays. Recheck cold launches at different times;
 require an independent offline reproduction. Record build, exact content,
 firmware, recording and lock identities, milestones, channel results and
 any first differing boundary. Verify the comparison detects a known mismatch
-separately using the [Pulse procedure](https://github.com/nchapman/retroflux/blob/b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032/docs/suites.md#try-the-whole-loop-without-a-rom).
+separately using the [Pulse procedure](https://github.com/nchapman/retroflux/blob/b849c518b06e27063c3b895ec0eb8c48230013de/docs/suites.md#try-the-whole-loop-without-a-rom).
 A reference self-match is not candidate parity.
 
 ## Promotion and replay
