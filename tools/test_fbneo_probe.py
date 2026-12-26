@@ -76,6 +76,41 @@ class CompareTest(unittest.TestCase):
                 self.assertIsNotNone(programs.idle(name, self.case, still))
 
 
+    def test_a_finished_program_must_still_have_done_its_work(self):
+        ram = bytearray(0x10000)
+        at = programs.DONE & 0xffff
+        ram[at:at + 2] = b'\xaa\x55'
+        still = [(b'image', bytes(4), bytes(ram))] * 8
+        self.case.sound = b'\xad\xd3\x0c' * 10
+        for name, reason in [
+                ('video', 'only 1 different images'), ('widths', 'only 1 different images'),
+                ('sound', 'only 0 audible frames'),
+                ('z80', 'different Z80 digests in a row'),
+                ('interrupts', 'changes of the Z80 reply'),
+                ('watchdog', 'the watchdog did not restart the program'),
+                ('bus', 'only 0 bytes of results')]:
+            with self.subTest(name):
+                self.assertIn(reason, programs.idle(name, self.case, still))
+        self.case.reset_at = 3
+        self.assertEqual(programs.idle('reset', self.case, still),
+                         'the reset did not hide an image')
+
+    def test_a_wrapped_program_keeps_its_own_checks(self):
+        for wrapper in (programs.reset, programs.firmware):
+            with self.subTest(wrapper.__name__):
+                self.assertIn(wrapper(0).wraps, programs.PROGRAMS)
+        self.case.wraps = 'sound'
+        still = [(b'image', bytes(4), bytes(0x10000))] * 8
+        self.assertEqual(programs.idle('firmware', self.case, still), 'only 0 audible frames')
+
+
+class FixtureTest(unittest.TestCase):
+    def test_trailing_zeros_keep_the_length_of_a_chip(self):
+        case = media.Case([], 1, sound=b'\1' + bytes(127))
+        rows = run.fixture('bus', case, [(None, b'', b'')]).split('chip sound\n')[1]
+        self.assertTrue(rows.startswith(f'00000 01{"00" * 31}\n00060 {"00" * 32}\nframes'))
+
+
 class CoverageTest(unittest.TestCase):
     def test_the_frozen_width_case_is_a_320_pixel_board(self):
         catalog = (media.ROOT / 'src/catalog/sets.rs').read_text()

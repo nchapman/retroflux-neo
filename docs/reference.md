@@ -162,7 +162,8 @@ and each relevant file. This summary does not replace the license.
 
 `NOTICE-Retroflux` covers starter material only. Do not assume a translation
 avoids obligations. Resolve applicable terms, compatibility and authorization
-before deriving code or distributing anything; do not publish from this setup.
+before deriving code or distributing builds. This repository publishes source
+only.
 
 ## Board diagnostic provenance
 
@@ -170,7 +171,8 @@ The private source/build tree is read-only for port development. The
 [verbatim FBNeo license](../LICENSE-FBNeo) at the revision above covers
 the upstream notices, including Team FB Neo © 2004–2025, Final Burn ©
 2001 Dave and the MAME notices. Preserve the original file bytes.
-This is a local, noncommercial diagnostic, not distribution clearance.
+This is a noncommercial source port. These notes record where its behavior
+comes from; they are not legal clearance to redistribute it.
 
 - `src/catalog.rs` and `src/catalog/sets.rs`: board indices 0, 37, 38
   and factual cartridge socket sizes, roles and CRCs from `d_neogeo.cpp`.
@@ -200,7 +202,7 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   `NeoMapActiveCartridge`, `NeoUpdateVector`, `MapVectorTable`, `WriteIO2`),
   `burn_memory.cpp` (zeroed allocation) and `cpu/m68k/m68kcpu.c`
   (`m68k_pulse_reset`, stack before PC). No processor source imported.
-- `src/m68k.rs`, `src/m68k/`: local noncommercial arcade fork of
+- `src/m68k.rs`, `src/m68k/`: noncommercial arcade fork of
   retroflux-genesis `4713de3f1a4f70e5087cd4d49ed01344845599e6`.
   See [component review](cpu-traces.md#file-review-and-limits),
   [GX credits](../NOTICE-Genesis-source.md) and

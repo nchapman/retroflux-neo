@@ -666,6 +666,7 @@ def reset(seed, small=False):
     r = generator('reset', seed)
     source = r.choice([bus, video, sound, calendar, interrupts]) if not small else bus
     case = source(seed, small)
+    case.wraps = source.__name__
     case.reset_at = r.randrange(3, 6 if small else 20)
     case.frames += case.reset_at        # time for the program to finish again
     return case
@@ -699,7 +700,9 @@ REGIONS = {
 def firmware(seed, small=False):
     """Other BIOS positions."""
     r = generator('firmware', seed)
-    case = r.choice([bus, video, sound, system])(seed, small)
+    source = r.choice([bus, video, sound, system])
+    case = source(seed, small)
+    case.wraps = source.__name__
     positions = [crc for zone in REGIONS.values() for crc in zone]
     case.bios_chip = (BIOS[0], positions[seed % len(positions)])
     return case
@@ -800,6 +803,7 @@ PROGRAMS = {
 
 def idle(name, case, frames):
     """Why a result proves nothing, or None. Two stuck machines also match."""
+    name = case.wraps or name
     word = lambda ram, at: ram[at + 1] << 8 | ram[at]
     images = len({image for image, _, _ in frames if image})
     audible = sum(any(audio) for _, audio, _ in frames)

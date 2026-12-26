@@ -225,6 +225,7 @@ class Case:
         self.frames, self.game, self.panel = frames, game, panel
         self.bios_chip, self.card, self.reset_at = bios, card, reset_at
         self.blocks = blocks        # a CPU program's last progress report
+        self.wraps = None           # the program that reset or firmware runs
 
     def firmware(self, extra=()):
         """neogeo.zip. FBNeo may need more BIOS positions than it runs."""

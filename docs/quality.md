@@ -69,7 +69,7 @@ What it covers, and what it can't:
 | `calendar` | uPD4990A commands and rollovers, except [undefined dates](mvs-calendar.md) |
 | `reset`, `watchdog` | both resets during activity |
 | `firmware` | ten other one-slot BIOS positions, one per seed |
-| `panel-*` | every control panel, by system RAM only |
+| `panel-*` | every control panel; all but `panel-standard` by system RAM only |
 
 FBNeo wires each panel to particular cartridges, so those cases run another
 cartridge on its side. Its frontend can't press [some contacts](mvs-cabinet.md#controls),

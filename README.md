@@ -54,3 +54,13 @@ system directory. Keep the archives intact. No games or firmware are included.
 - [Source, licenses and attribution](docs/reference.md) — read before
   porting or distributing. `NOTICE-Retroflux` covers starter material only.
   Both packages have publishing disabled.
+
+## License
+
+**Noncommercial use only.** This is a port of FBNeo with a 68000 derived from
+Genesis Plus GX, and both sets of terms apply: the [FBNeo license](LICENSE-FBNeo),
+including its MAME and Final Burn notices, and the
+[Genesis Plus GX license](LICENSE-Genesis-Plus-GX.txt). They restrict selling and
+commercial use and require source for modified versions. See the
+[file-by-file sources](docs/reference.md). [MIT](NOTICE-Retroflux) covers only the
+original Retroflux starter material.

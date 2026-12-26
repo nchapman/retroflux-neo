@@ -167,6 +167,7 @@ impl Ym {
         self.timer_a = 0;
         self.timer_b = 0;
         self.remaining = [0; 2];
+        self.early = 0;
         self.enabled = 0;
         self.status = 0;
         self.stream.start = at;
@@ -265,6 +266,7 @@ impl Ym {
             self.yielded |= (value & (1 << i) == 0) != (self.remaining[i] == 0);
             if value & (1 << i) == 0 {
                 self.remaining[i] = 0;
+                self.early &= !(1 << i);
             } else if self.remaining[i] == 0 {
                 // advance() will charge the entire instruction, but a new
                 // timer starts at its OUT callback, not at opcode fetch.
@@ -651,6 +653,29 @@ mod tests {
             ym.advance(221 * 72 - 1);
             assert_eq!(ym.irq(), ends);
         }
+    }
+
+    #[test]
+    fn stopping_or_resetting_a_truncated_timer_leaves_no_trace_in_a_save() {
+        let saved = |ym: &Ym| {
+            let mut bytes = vec![0; 32768];
+            ym.save(&mut super::Writer::new(&mut bytes)).unwrap();
+            bytes
+        };
+        // Neighbouring presets: only 803 is truncated.
+        let [mut short, mut exact] = [803, 802].map(armed);
+        assert_ne!(short.early, 0);
+        assert_eq!(exact.early, 0);
+        for ym in [&mut short, &mut exact] {
+            reg(ym, 0, 0x25, 0);
+            reg(ym, 0, 0x27, 0);
+            ym.returned(4);
+        }
+        assert!(saved(&short) == saved(&exact), "stopped");
+        let [mut short, mut exact] = [803, 802].map(armed);
+        short.reset(4);
+        exact.reset(4);
+        assert!(saved(&short) == saved(&exact), "reset");
     }
 
     #[test]

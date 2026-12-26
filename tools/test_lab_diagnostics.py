@@ -72,7 +72,8 @@ class DiagnosticsTest(unittest.TestCase):
 class AcceptanceTest(unittest.TestCase):
     def setUp(self):
         self.plan = (ROOT / ACCEPTANCE['plan']).read_bytes()
-        self.cases = json.loads(self.plan)['cases']
+        self.settings = json.loads(self.plan)
+        self.cases = self.settings.pop('cases')
         self.review = (GAMEPLAY / 'acceptance/review.md').read_text()
 
     def test_registration_pins_the_reviewed_lock(self):
@@ -88,9 +89,12 @@ class AcceptanceTest(unittest.TestCase):
     def test_cases_are_unchanged_diagnostics_that_passed_review(self):
         passed = re.findall(r'\| `([\w-]+-pilot-\d+)` \|.*\| Accepted \|', self.review)
         self.assertTrue(passed)
-        self.assertEqual(self.cases, [
-            json.loads((GAMEPLAY / f'diagnostics/{name}.json').read_bytes())['cases'][0]
-            for name in passed])
+        plans = [json.loads((GAMEPLAY / f'diagnostics/{name}.json').read_bytes())
+                 for name in passed]
+        self.assertEqual(self.cases, [plan.pop('cases')[0] for plan in plans])
+        for name, settings in zip(passed, plans):
+            with self.subTest(name):  # options, firmware and required tags
+                self.assertEqual(self.settings, settings)
 
     def test_every_diagnostic_has_a_disposition(self):
         reviewed = re.findall(r'^\| `([\w-]+-pilot-\d+)` \|', self.review, re.M)

@@ -346,15 +346,23 @@ A reference self-match is not candidate parity.
 ## Promotion and replay
 
 `mvs-v1` is frozen. Promote later routes in a new suite against the same
-[criteria](acceptance/review.md#criteria). It was installed privately at
-`.retroflux/gameplay/mvs-v1/`, keeping relative paths. Commit only a reviewed
-portable copy of `plan.json` as `suites/gameplay/acceptance/mvs-v1.json`,
-its SHA-256 manifest below and the `[suites.mvs-v1]` table. Arrange
-private access to the exact inputs; regenerating does not recover a lock.
+[criteria](acceptance/review.md#criteria), and never rewrite its pins. Install
+the new suite privately at `.retroflux/gameplay/$new/`, keeping relative
+paths. Commit only a reviewed portable copy of `plan.json` as
+`suites/gameplay/acceptance/$new.json`, its SHA-256 manifest below and a
+`[suites.$new]` table. Arrange private access to the exact inputs;
+regenerating does not recover a lock.
 
 ```bash
-shasum -a 256 suites/gameplay/acceptance/mvs-v1.json \
-  .retroflux/gameplay/mvs-v1/lock.json > suites/gameplay/acceptance/mvs-v1.sha256
+new=mvs-v2 # must not exist yet
+test ! -e "suites/gameplay/acceptance/$new.sha256" &&
+  shasum -a 256 "suites/gameplay/acceptance/$new.json" \
+    ".retroflux/gameplay/$new/lock.json" > "suites/gameplay/acceptance/$new.sha256"
+```
+
+Check the registered suites:
+
+```bash
 mise run doctor:public
 # After configuring a trusted candidate and verification clock:
 mise run build:export

@@ -180,7 +180,8 @@ def fixture(name, case, expected):
         lines.append(f'chip {chip}')
         for at in range(0, len(data), 32):
             row = data[at:at + 32]
-            if any(row):
+            # The last row records the length; the chip after it isn't zero.
+            if any(row) or at + 32 >= len(data):
                 lines.append(f'{at:05x} {row.hex()}')
     lines.append('frames ' + ' '.join(compared(case)))
     picks = [CHANNELS.index(channel) for channel in compared(case)]
