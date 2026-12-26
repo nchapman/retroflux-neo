@@ -44,7 +44,10 @@ fn generated_members_pass_the_archive_checks() {
     assert_eq!(&data[..4], &[7, 8, 9, 0]);
     let bytes = fixture(&[&data]);
     let mut archive = Archive::open(&bytes).unwrap();
-    assert_eq!(archive.read(Member::new(16, 0x12345678)).unwrap(), data);
+    assert_eq!(
+        archive.read_first(Member::new(16, 0x12345678)).unwrap(),
+        data
+    );
 }
 
 pub(crate) fn fixture(files: &[&[u8]]) -> Vec<u8> {
@@ -72,17 +75,10 @@ pub(crate) fn named_fixture<'a>(
 fn member_identity_uses_size_and_crc_not_order_or_names() {
     let bytes = fixture(&[b"abc", b"123456789"]);
     let mut archive = Archive::open(&bytes).unwrap();
-    assert_eq!(archive.read(PROGRAM).unwrap(), b"123456789");
-    assert_eq!(archive.read(EXTRA).unwrap(), b"abc");
-    assert!(archive.read(Member::new(8, PROGRAM.crc)).is_err());
-    assert!(archive.read(Member::new(9, PROGRAM.crc ^ 1)).is_err());
-}
-
-#[test]
-fn a_cartridge_chip_must_appear_exactly_once() {
-    let bytes = fixture(&[b"123456789", b"abc", b"abc"]);
-    let mut archive = Archive::open(&bytes).unwrap();
-    assert!(archive.read(EXTRA).unwrap_err().contains("ambiguous"));
+    assert_eq!(archive.read_first(PROGRAM).unwrap(), b"123456789");
+    assert_eq!(archive.read_first(EXTRA).unwrap(), b"abc");
+    assert!(archive.read_first(Member::new(8, PROGRAM.crc)).is_err());
+    assert!(archive.read_first(Member::new(9, PROGRAM.crc ^ 1)).is_err());
 }
 
 #[test]
@@ -93,8 +89,8 @@ fn reading_a_damaged_member_fails_its_crc() {
     for open in [Archive::open, Archive::open_firmware] {
         let mut archive = open(&bytes).unwrap();
         assert!(archive.members().contains(&EXTRA));
-        assert!(archive.read(EXTRA).is_err());
-        assert!(archive.read(PROGRAM).is_ok());
+        assert!(archive.read_first(EXTRA).is_err());
+        assert!(archive.read_first(PROGRAM).is_ok());
     }
 }
 
@@ -153,7 +149,7 @@ fn a_decoy_directory_cannot_hide_the_number_of_firmware_entries() {
 fn archive_limit_applies_to_container_bytes_before_indexing() {
     let bytes = vec![0; MAX_ARCHIVE + 1];
     let error = Archive::open(&bytes).err().unwrap();
-    assert!(error.contains("64 MiB"));
+    assert!(error.contains("128 MiB"));
 }
 
 #[test]
@@ -167,14 +163,30 @@ fn rejects_invalid_oversized_and_duplicate_directories() {
     assert!(Archive::open(&bytes).is_err());
 }
 
+fn slots(bytes: &[u8]) -> Result<Option<Vec<Option<Vec<u8>>>>, String> {
+    slot_archives(bytes)?.map(Iterator::collect).transpose()
+}
+
+#[test]
+fn slots_are_inflated_only_when_reached() {
+    let game = fixture(&[b"abc"]);
+    let mut bytes = named_fixture(["slot1.zip", "slot2.zip"].map(|name| (name, game.as_slice())));
+    let second = bytes.windows(3).rposition(|w| w == b"abc").unwrap();
+    bytes[second] ^= 1;
+    let mut slots = slot_archives(&bytes).unwrap().unwrap();
+    assert_eq!(slots.next(), Some(Ok(Some(game))));
+    assert!(slots.next().unwrap().is_err());
+    assert!(slots.next().is_none());
+}
+
 #[test]
 fn only_exact_reserved_names_select_slot_mode() {
     let bytes = named_fixture(
         ["chip.zip", "Slot1.zip", "slot7.zip", "dir/slot2.zip"]
             .map(|name| (name, b"abc".as_slice())),
     );
-    assert_eq!(slot_archives(&bytes).unwrap(), None);
-    assert_eq!(slot_archives(&fixture(&[b"abc"])).unwrap(), None);
+    assert_eq!(slots(&bytes).unwrap(), None);
+    assert_eq!(slots(&fixture(&[b"abc"])).unwrap(), None);
 }
 
 #[test]
@@ -183,7 +195,7 @@ fn slot_order_preserves_holes_and_stops_at_last_supplied_slot() {
     let third = fixture(&[b"123456789"]);
     let bytes = named_fixture([("slot3.zip", third.as_slice()), ("slot1.zip", &first)]);
     assert_eq!(
-        slot_archives(&bytes).unwrap(),
+        slots(&bytes).unwrap(),
         Some(vec![Some(first), None, Some(third)])
     );
 }
@@ -192,7 +204,7 @@ fn slot_order_preserves_holes_and_stops_at_last_supplied_slot() {
 fn all_six_slots_can_hold_identical_cartridges() {
     let game = fixture(&[b"abc"]);
     let bytes = named_fixture(SLOT_NAMES.map(|name| (name, game.as_slice())));
-    assert_eq!(slot_archives(&bytes).unwrap(), Some(vec![Some(game); 6]));
+    assert_eq!(slots(&bytes).unwrap(), Some(vec![Some(game); 6]));
 }
 
 #[test]
@@ -206,7 +218,7 @@ fn rejects_missing_slots_paths_and_extra_members() {
         &["slot1.zip", "slot2.zip", "slot7.zip"],
     ] {
         let bytes = named_fixture(names.iter().map(|&name| (name, game.as_slice())));
-        assert!(slot_archives(&bytes).is_err(), "{names:?}");
+        assert!(slots(&bytes).is_err(), "{names:?}");
     }
 }
 
@@ -218,7 +230,7 @@ fn rejects_mismatched_headers_and_duplicate_slots() {
     for _ in 0..2 {
         let offset = bytes.windows(9).position(|w| w == b"slot3.zip").unwrap();
         bytes[offset + 4] = b'2';
-        assert!(slot_archives(&bytes).is_err());
+        assert!(slots(&bytes).is_err());
     }
 }
 
@@ -235,22 +247,22 @@ fn validates_all_declared_sizes_before_reading_and_checks_crc_and_length() {
     let central = names.next().unwrap().0 - 22;
     let data = bytes.windows(3).position(|w| w == b"abc").unwrap();
     bytes[data] ^= 1;
-    assert!(slot_archives(&bytes).unwrap_err().contains("invalid data"));
+    assert!(slots(&bytes).unwrap_err().contains("invalid data"));
     for offset in [local, central] {
         bytes[offset..offset + 4].copy_from_slice(&((MAX_ARCHIVE + 1) as u32).to_le_bytes());
     }
-    assert!(slot_archives(&bytes).unwrap_err().contains("64 MiB"));
+    assert!(slots(&bytes).unwrap_err().contains("128 MiB"));
     bytes[data] ^= 1;
     for size in [game.len() - 1, game.len() + 1] {
         for offset in [local, central] {
             bytes[offset..offset + 4].copy_from_slice(&(size as u32).to_le_bytes());
         }
-        assert!(slot_archives(&bytes).is_err());
+        assert!(slots(&bytes).is_err());
     }
 }
 
 #[test]
 fn slot_container_limit_applies_before_indexing() {
     let bytes = vec![0; MAX_CONTAINER + 1];
-    assert!(slot_archives(&bytes).unwrap_err().contains("385 MiB"));
+    assert!(slots(&bytes).unwrap_err().contains("769 MiB"));
 }

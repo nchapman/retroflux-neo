@@ -67,11 +67,11 @@ def catalog_sets():
     sets = {}
     for block in re.split(r'\n    Set \{', (ROOT / 'src/catalog/sets.rs').read_text())[1:]:
         def chips(field):
-            row = re.search(field + r': (.*?),\n', block)[1]
+            row = re.search(field + r': (.*?),\n', block)
             return [(int(s, 16), int(c, 16)) for s, c in
-                    re.findall(r'Member::new\((0x\w+), (0x\w+)\)', row)]
+                    re.findall(r'Member::new\((0x\w+), (0x\w+)\)', row[1] if row else '')]
         name = re.search('id: "(.*?)"', block)[1]
-        sets[name] = [m for f in ('program', 'sprites', 'samples', 'fixed', 'sound')
+        sets[name] = [m for f in ('program', 'sprites', 'samples', 'delta', 'bios', 'fixed', 'sound')
                       for m in chips(f)]
     return sets
 

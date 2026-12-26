@@ -44,11 +44,38 @@ pub(super) fn sample(
         )
     };
     // Default FBNeo mouse sensitivity is 0x100, clipped to signed 16 bits.
-    let movement = |port, id| mouse(port, id).saturating_mul(256);
+    let movement = |port, axis, stick| {
+        mouse(port, axis)
+            .saturating_mul(256)
+            .saturating_add(speed(stick))
+    };
+    let analog = |port, id| {
+        read(
+            port,
+            Control {
+                device: Device::Analog,
+                index: 0,
+                id,
+            },
+        )
+    };
     match panel {
-        Panel::Paddle => input.axes = [movement(0, 0), movement(1, 0)],
+        Panel::Paddle => {
+            input.axes = [0, 1].map(|port| movement(port, 0, analog(port, 0)));
+        }
         Panel::Trackball => {
-            input.axes = [movement(0, 0), movement(0, 1)];
+            input.axes = [0, 1].map(|axis| {
+                // This panel has no other use for the directions: Y, then X.
+                let [back, forward] = [[6, 7], [4, 5]][axis as usize];
+                let stick = if read(0, pad(forward)) != 0 {
+                    i16::MAX
+                } else if read(0, pad(back)) != 0 {
+                    -i16::MAX
+                } else {
+                    analog(0, axis)
+                };
+                movement(0, axis, stick)
+            });
             let pair = |i: usize| input.players[i] & 0x30;
             input.players[1] = pair(0)
                 | (pair(1) << 2)
@@ -73,6 +100,14 @@ pub(super) fn sample(
         _ => (),
     }
     input
+}
+
+/// Movement per frame for a stick held off center (InputMake,
+/// GIT_JOYAXIS_FULL): 5% dead zone, then up to four steps a frame.
+fn speed(stick: i16) -> i16 {
+    let raw = stick >> 5;
+    let live = raw.signum() * (raw.abs() - 200).max(0);
+    ((i32::from(live) + 824) * 2047 / 1647 - 1024) as i16
 }
 
 #[cfg(test)]
@@ -142,6 +177,50 @@ mod tests {
         assert_eq!((input.players, input.buttons, input.coins), ([0; 2], 0, 0));
         let input = hold(Panel::Standard, &held);
         assert_eq!((input.extra_players, input.extra_buttons), ([0; 2], 0));
+    }
+
+    fn stick(id: u32) -> Control {
+        Control {
+            device: Device::Analog,
+            index: 0,
+            id,
+        }
+    }
+
+    #[test]
+    fn a_stick_turns_the_ball_or_paddle_at_a_speed_past_its_dead_zone() {
+        for (held, moved) in [
+            (0, 0),
+            (200 << 5, 0),
+            (-200 * 32, 0),
+            (6500, 3),
+            (i16::MAX, 1023),
+            (i16::MIN, -1024),
+        ] {
+            let x = [(0, stick(0), held)];
+            assert_eq!(hold(Panel::Trackball, &x).axes, [moved, 0], "{held}");
+            assert_eq!(hold(Panel::Paddle, &x).axes, [moved, 0], "{held}");
+            assert_eq!(
+                hold(Panel::Trackball, &[(0, stick(1), held)]).axes[1],
+                moved
+            );
+            assert_eq!(hold(Panel::Paddle, &[(1, stick(0), held)]).axes[1], moved);
+        }
+        let both = [(0, stick(0), i16::MAX), (0, mouse(0), 1)];
+        assert_eq!(hold(Panel::Trackball, &both).axes[0], 1023 + 256);
+    }
+
+    #[test]
+    fn directions_roll_the_ball_at_full_speed_but_leave_paddles_alone() {
+        for (id, axes) in [
+            (4, [0, -1024]),
+            (5, [0, 1023]),
+            (6, [-1024, 0]),
+            (7, [1023, 0]),
+        ] {
+            assert_eq!(hold(Panel::Trackball, &[(0, pad(id), 1)]).axes, axes);
+            assert_eq!(hold(Panel::Paddle, &[(0, pad(id), 1)]).axes, [0; 2]);
+        }
     }
 
     #[test]

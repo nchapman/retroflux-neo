@@ -7,22 +7,23 @@ labeled `Neo Geo MVS`. Count each short name once, including clones.
 
 | MVS drivers | Total | Catalogued | Missing |
 | --- | ---: | ---: | ---: |
-| Parents | 245 | 96 | 149 |
-| Clones | 430 | 30 | 400 |
-| Total | 675 | 126 | 549 |
+| Parents | 245 | 166 | 79 |
+| Clones | 430 | 68 | 362 |
+| Total | 675 | 234 | 441 |
 
-The 130 layouts in the Rust table include four AES-labeled clones. Do not
-count those as MVS drivers or infer AES support. The label is a reproducible
+The 241 layouts in the Rust table include five AES-labeled clones and two
+homebrew games labeled only `Neo Geo`. Do not count those as MVS drivers or
+infer AES support. The label is a reproducible
 inventory filter, not an electrical compatibility test. Review ambiguous
 registrations in `d_neogeo.cpp` against their actual hardware before changing
 the scope. The BIOS is a dependency, not a game.
 
 Fourteen catalogued MVS drivers have [frozen gameplay evidence](lab-diagnostics.md).
-The other 112 have no such evidence. Match every socket by size and CRC,
+The other 220 have no such evidence. Match every socket by size and CRC,
 not just the first program chip. Clones require self-contained ZIPs.
-The generator covers standard two-player wiring and linear or P1 half-exchange
-placement. Separate Delta-T loading is wired, but split sets are not
-registered. [Multi-slot cabinets](mvs-slots.md) reuse the same cartridge
+The generator covers FBNeo's official sets on the boards, controls and
+encryption listed below, plus sixteen homebrew games, prototypes and
+bootlegs that were compared one at a time. Others are not registered. [Multi-slot cabinets](mvs-slots.md) reuse the same cartridge
 identities and do not increase the coverage count.
 
 To reproduce, set `FBNEO_REPO` to a checkout of the [pinned source](reference.md).
@@ -33,6 +34,30 @@ python3 -B -m unittest discover -s tools -p 'test_mvs_*.py'
 python3 -B tools/mvs_inventory.py --source "$FBNEO_REPO"
 python3 -B tools/mvs_catalog.py --source "$FBNEO_REPO" | cmp - src/catalog/sets.rs
 ```
+
+## Cartridge hardware
+
+| Hardware | Where |
+| --- | --- |
+| Program placement: linear, exchanged halves, two interleaved chips, SMA | `src/mvs.rs` |
+| Encrypted sprites and text (CMC42, CMC50), sound program (CMC50) and samples (PCM2) | `src/mvs/cipher.rs` |
+| Encrypted programs: KOF '98, SMA and PVC boards, PCM2 block order | `src/mvs/cipher.rs` |
+| Devices in the banked window: link port, Fatal Fury 2, KOF '98, Metal Slug X, SMA, PVC | `src/mvs/protection.rs` |
+| Paddle, trackball, mahjong and gambling controls | [cabinet wiring](mvs-cabinet.md) |
+
+Riding Hero's link port behaves as it does with no second cabinet, as in the
+pin. The Irritating Maze carries its own system ROM, which runs instead of
+the chosen BIOS unless that is a Universe BIOS.
+
+### Boot comparison
+
+Seventy-one of these sets were compared with an FBNeo build of the pin for
+7,200 frames of generated input: picture, sound and system RAM on every
+frame. Seventy matched. `ironclad` differs because FBNeo gives that prototype
+a US two-slot board by default; with the same board and BIOS it matches too.
+This shows that a game boots and runs its opening alike, not that it can be
+finished. About forty official clones share these boards but have
+not been run, because their ROMs were not available.
 
 ## Power-on contract
 

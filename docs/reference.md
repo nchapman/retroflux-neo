@@ -178,6 +178,15 @@ comes from; they are not legal clearance to redistribute it.
   and factual cartridge socket sizes, roles and CRCs from `d_neogeo.cpp`.
   [Generation](mvs.md#cartridge-coverage) cross-checks
   the DAT and registration flags at the same pin. No ROM bytes included.
+- `src/mvs/cipher.rs`, `src/mvs/cipher/tables.rs`: descrambling from
+  `neo_decrypt.cpp`, "based on the MAME source code (see
+  http://www.mame.net/) sources by Bryan McPhail, Fuzz, Ernesto Corvi,
+  Andrew Prime, Zsolt Vasvari, IQ_132", and the start-up routines and
+  `NeoLoadSprites` paths in `d_neogeo.cpp`, `neogeo.cpp` and `neo_run.cpp`.
+  The substitution tables are the scheme's own constants. The tests use
+  generated data and store only its CRC-32 results.
+- `src/mvs/protection.rs`: the SMA, PVC, `fatfury2`, `kof98`, `mslugx` and
+  `ridhero` handlers in `d_neogeo.cpp`. The SMA bank tables are hardware facts.
 - `src/adapter.rs`: SDK and export startup, Classic pad wiring and opposing
   directions from `retro_input.cpp`, `retro_common.cpp`, `devices/joyprocess.h`
   and `neo_run.cpp`. Timing and startup video behavior from `libretro.cpp`.

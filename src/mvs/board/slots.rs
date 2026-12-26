@@ -1,6 +1,6 @@
 //! Cartridge connectors and the shared motherboard. See FBNeo 88e7f4a5,
 //! NeoInit, NeoMapActiveCartridge, WriteIO1, NeoUpdateVector and NeoScan.
-use super::{Boot, CoreError, MainBus, ProgramBus, Reader, Writer};
+use super::{Boot, CoreError, MainBus, ProgramBus, Protection, Reader, Writer};
 
 // The hot path owns its current ROMs directly. Only inactive cartridges
 // live here. An empty selection holds the sound CPU without replacing the
@@ -22,6 +22,9 @@ impl Boot {
             Some(4 | 5) => 6,
             _ => return Err("expected two to six MVS cartridges".into()),
         };
+        if media.iter().flatten().any(|program| program.own_bios) {
+            return Err("this game's own system ROM can't run in a multi-slot board".into());
+        }
         media.resize_with(capacity, || None);
         for program in media.iter_mut().flatten() {
             // BurnDrvNeoGeoMVS owns geometry and raster policy for the rack.
@@ -88,14 +91,14 @@ impl MainBus {
         self.sound.access().sync(at);
         if self.cartridge(slot).is_none() {
             self.bind(slot, self.slots.resident);
-            self.program.board_vectors = true;
-            self.program.bank = 0;
+            self.program.map_vectors(true);
+            self.program.reset_bank();
             return;
         }
         let vectors = self.program.board_vectors;
         self.bind(slot, slot);
-        self.program.board_vectors = vectors;
-        self.program.bank = 0;
+        self.program.map_vectors(vectors);
+        self.program.reset_bank();
         self.sound.access().remap(at);
         self.video.remap();
     }
@@ -113,6 +116,44 @@ impl MainBus {
             w.write(&self.slots.resident)?;
         }
         Ok(())
+    }
+
+    /// Every cartridge's own devices, in slot order.
+    pub(super) fn save_protection(&self, w: &mut Writer<'_>) -> Result<(), CoreError> {
+        (0..self.capacity())
+            .filter_map(|slot| self.cartridge(slot as u8))
+            .try_for_each(|cart| cart.protection.save(w))
+    }
+
+    /// Bytes of RAM on the cartridges themselves.
+    pub(super) fn cartridge_ram(&self) -> usize {
+        (0..self.capacity() as u8)
+            .filter_map(|slot| self.cartridge(slot))
+            .map(|cart| cart.protection.ram())
+            .sum()
+    }
+
+    pub(super) fn decode_protection(
+        &self,
+        r: &mut Reader<'_>,
+    ) -> Result<Vec<(u8, Protection)>, CoreError> {
+        (0..self.capacity() as u8)
+            .filter_map(|slot| Some((slot, self.cartridge(slot)?)))
+            .map(|(slot, cart)| Ok((slot, cart.protection.load(r)?)))
+            .collect()
+    }
+
+    pub(super) fn install_protection(&mut self, decoded: Vec<(u8, Protection)>) {
+        for (slot, protection) in decoded {
+            let cart = if slot == self.slots.resident {
+                &mut self.program
+            } else {
+                self.slots.parked[usize::from(slot)]
+                    .as_mut()
+                    .expect("occupied slot")
+            };
+            cart.protect(protection);
+        }
     }
 
     pub(super) fn decode_slots(&self, r: &mut Reader<'_>) -> Result<(u8, u8), CoreError> {

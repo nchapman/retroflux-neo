@@ -2,7 +2,7 @@
 
 **Current milestone:** [MVS hardware audit and five-route results](docs/mvs-milestone.md).
 Keep all fourteen [frozen routes](docs/lab-diagnostics.md) as regression
-checks. New games and recordings await approval. The checklist below
+checks. New recordings await approval. The checklist below
 applies when extending coverage; it does not replace the broader
 [port and verification criteria](PLAN.md).
 
@@ -26,6 +26,9 @@ watchdog, calendar and input wiring. Reconcile the [remaining drivers](docs/mvs.
 by actual initialization, socket placement and device differences. For
 each new layout, test missing and ambiguous members, first fetch, bank
 transitions and reset before claiming boot. Track unverified sets by name.
+What remains is mostly hacks, homebrew and bootlegs. The official
+gaps are a dozen prototypes and some alternate sets and dedicated boards, such as
+`garouh`, `kof2003h`, `ms5pcb` and `svcpcb`.
 
 ## 3. Display
 

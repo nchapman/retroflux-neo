@@ -7,7 +7,8 @@ one other are required. No manifest, directories or other entries. Omit
 a number to leave a hole. Every child must independently pass the normal
 [cartridge checks](mvs.md#cartridge-coverage). Children cannot themselves
 be racks. The host reads in memory only, checks headers, sizes and CRCs,
-and caps each child at 64 MiB and the container at 385 MiB.
+and caps each child at 128 MiB and the container at 769 MiB. A game with its
+own system ROM (`irrmaze`) can only run alone.
 
 Both hosts use this convention. It is a Retroflux transport, not a claim
 about the FBNeo frontend. Use the standard panel. The guest BIOS interprets

@@ -43,10 +43,9 @@ impl Core {
         if let Some(slots) = media::slot_archives(game)? {
             let bios = bios.ok_or("MVS requires neogeo.zip")?;
             let media = slots
-                .into_iter()
                 .enumerate()
                 .map(|(index, bytes)| {
-                    bytes
+                    bytes?
                         .map(|zip| {
                             ProgramBus::load_with_bios(&zip, bios, system)
                                 .map_err(|e| format!("MVS slot {}: {e}", index + 1))
@@ -124,6 +123,10 @@ impl Emulator for Core {
     const STATE_BYTES: usize = snapshot::SIZE;
     const ATOMIC_RESTORE: bool = true;
 
+    fn state_bytes(&self) -> usize {
+        Self::STATE_BYTES + self.board.extra_state()
+    }
+
     fn serialize(&self, bytes: &mut [u8]) -> Result<(), CoreError> {
         self.check_reset()?;
         self.save(bytes)
@@ -166,8 +169,9 @@ impl Emulator for Core {
         CoreOption {
             key: PANEL,
             description: "MVS controller wiring (gambling changes save size, reload required)",
-            default: "standard",
+            default: "auto",
             values: &[
+                "auto",
                 "standard",
                 "paddle",
                 "trackball",
@@ -234,7 +238,8 @@ impl Emulator for Core {
             .find(|(key, _)| *key == PANEL)
             .map(|(_, value)| *value)
         {
-            None | Some("standard") => Panel::Standard,
+            None | Some("auto") => core.board.own_panel(),
+            Some("standard") => Panel::Standard,
             Some("paddle") => Panel::Paddle,
             Some("trackball") => Panel::Trackball,
             Some("four-player") => Panel::FourPlayer,

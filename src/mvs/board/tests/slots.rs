@@ -146,3 +146,49 @@ fn checkpoint_restores_selected_and_last_populated_slot_independently() {
         );
     }
 }
+
+#[test]
+fn a_rack_takes_no_cartridge_with_its_own_system_rom() {
+    let mut own = ProgramBus::self_test();
+    own.own_bios = true;
+    let error = Boot::verification_slots(vec![Some(ProgramBus::self_test()), Some(own)]);
+    assert!(error.err().unwrap().to_string().contains("multi-slot"));
+}
+
+#[test]
+fn each_cartridge_in_a_rack_keeps_its_own_devices_through_restore() {
+    let rack = || {
+        let carts = [Board::Garou, Board::Svc].map(|b| Some(protected(b, 9 * crate::mvs::BANK)));
+        Boot::verification_slots(carts.into()).unwrap()
+    };
+    let mut boot = rack();
+    boot.advance(Inputs::default()).unwrap();
+    let at = boot.cpu.ticks;
+    assert_eq!(boot.bus.read16(at, 0x2fffcc), 0x2345);
+    boot.bus.select_slot(at, 1);
+    boot.bus.write16(at, 0x2fe000, 0x1234);
+    boot.bus.write16(at, 0x2ffff2, 0x1200);
+    let base = boot.bus.read32(at, 0x200000);
+    let state = snapshot(&boot);
+
+    let mut fresh = rack();
+    fresh
+        .restore(Reader::new(&state), state.len(), true)
+        .unwrap();
+    assert!(snapshot(&fresh) == state);
+    assert_eq!(fresh.bus.read16(at, 0x2fe000), 0x1234);
+    assert_eq!(fresh.bus.read32(at, 0x200000), base);
+    fresh.bus.select_slot(at, 0);
+    assert_eq!(fresh.bus.read16(at, 0x2fffcc), 0x468a);
+}
+
+#[test]
+fn only_cartridge_ram_enlarges_a_snapshot() {
+    let rack = |boards: [Board; 2]| {
+        let carts = boards.map(|b| Some(protected(b, 2 * crate::mvs::BANK)));
+        Boot::verification_slots(carts.into()).unwrap()
+    };
+    assert_eq!(rack([Board::Standard, Board::Garou]).extra_state(), 0);
+    assert_eq!(rack([Board::Svc, Board::Garou]).extra_state(), 0x2000);
+    assert_eq!(rack([Board::Svc, Board::Kof2003]).extra_state(), 0x4000);
+}

@@ -12,9 +12,9 @@ Every step compared video, audio, AV metadata and system RAM. These are
 [diagnostics](docs/lab-diagnostics.md), not full-game tests. Twelve reviewed
 routes form the [acceptance suite](suites/gameplay/acceptance/review.md).
 
-The [cartridge catalog](docs/mvs.md#cartridge-coverage) covers 126 of the
+The [cartridge catalog](docs/mvs.md#cartridge-coverage) covers 234 of the
 675 drivers labeled Neo Geo MVS at the pin. Recognition means the ROM layout
-is known, not that the game boots. The current verification setup uses the
+is known, not that the game can be finished. The current verification setup uses the
 Europe/Asia v6 one-slot BIOS. AES, CD and other arcade systems are out of scope.
 
 ## Build without ROMs

@@ -129,7 +129,7 @@ only one on Puzzle Bobble. Accounting for the final Z80 synchronization
 removed the remaining 402 Metal Slug PCM differences in the first 720 steps.
 
 Snapshot v1 is 245,760 bytes, including a BLAKE3 damage check and zero
-padding. It binds the set, pinned BIOS profile and clock policy. CPU carry,
+padding. Each cartridge with RAM of its own (PVC boards) adds 8,192. It binds the set, pinned BIOS profile and clock policy. CPU carry,
 stick history, calendar, RAM, video registers, pending IRQs, sound banks,
 chip counters and the resampler tail travel with the machine. ROMs, derived
 palette, consumed presentation buffers and host-owned SRAM do not. Restore

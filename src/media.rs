@@ -3,9 +3,9 @@
 use std::io::{Cursor, Read};
 use zip::{ZipArchive, unstable::read::ZipIterable};
 
-// Allow a stored ZIP of the largest standard cartridges in the catalog
-// (over 63 MiB). Extracted data is bounded separately by each socket size.
-const MAX_ARCHIVE: usize = 64 * 1024 * 1024;
+// Allow a stored ZIP of the largest cartridges in the catalog (over 90 MiB).
+// Extracted data is bounded separately by each socket size.
+const MAX_ARCHIVE: usize = 128 * 1024 * 1024;
 const MAX_ENTRIES: usize = 64;
 /// Several times the largest known neogeo.zip, which holds every BIOS variant.
 pub(crate) const MAX_FIRMWARE: usize = 16 * 1024 * 1024;
@@ -20,11 +20,15 @@ const SLOT_NAMES: [&str; 6] = [
 ];
 const MAX_CONTAINER: usize = SLOT_NAMES.len() * MAX_ARCHIVE + (1 << 20);
 
-type SlotArchives = Vec<Option<Vec<u8>>>;
+/// One connector: a cartridge ZIP, nothing, or a damaged entry.
+type SlotArchive = Result<Option<Vec<u8>>, String>;
 
 /// Only exact reserved names select multi-slot mode. The adapter opens each
-/// occupied slot as an ordinary cartridge, never as another container.
-pub(crate) fn slot_archives(bytes: &[u8]) -> Result<Option<SlotArchives>, String> {
+/// occupied slot as an ordinary cartridge, never as another container. Slots
+/// are inflated one at a time, so that a bad one is refused before the next.
+pub(crate) fn slot_archives(
+    bytes: &[u8],
+) -> Result<Option<impl Iterator<Item = SlotArchive>>, String> {
     let mut archive = Archive::open_bounded(bytes, MAX_CONTAINER)?;
     let slots = SLOT_NAMES.map(|name| archive.zip.index_for_name_raw(name.as_bytes()));
     let Some(last) = slots.iter().rposition(Option::is_some) else {
@@ -45,11 +49,9 @@ pub(crate) fn slot_archives(bytes: &[u8]) -> Result<Option<SlotArchives>, String
     }
 
     // Different slots can legitimately hold byte-identical cartridges.
-    let mut result = Vec::with_capacity(last + 1);
-    for &index in &slots[..=last] {
-        result.push(index.map(|i| archive.read_index(i)).transpose()?);
-    }
-    Ok(Some(result))
+    Ok(Some(slots.into_iter().take(last + 1).map(move |index| {
+        index.map(|i| archive.read_index(i)).transpose()
+    })))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,7 +135,8 @@ impl<'a> Archive<'a> {
         Ok(Self { zip, members })
     }
 
-    /// The first of any identical members. See [`Self::open_firmware`].
+    /// Match by size and CRC, not filename or order, and take the first of any
+    /// identical members. Reading to the end checks the CRC.
     pub fn read_first(&mut self, member: Member) -> Result<Vec<u8>, String> {
         let index = self.members.iter().position(|m| *m == member);
         self.read_index(index.ok_or_else(|| format!("missing CRC {:08x}", member.crc))?)
@@ -141,23 +144,6 @@ impl<'a> Archive<'a> {
 
     pub(crate) fn members(&self) -> &[Member] {
         &self.members
-    }
-
-    /// Match by size and CRC, not filename or order. Reading to the end checks
-    /// the CRC.
-    pub(crate) fn read(&mut self, member: Member) -> Result<Vec<u8>, String> {
-        let mut matches = self
-            .members
-            .iter()
-            .enumerate()
-            .filter(|(_, m)| **m == member);
-        let Some((index, _)) = matches.next() else {
-            return Err(format!("missing member with CRC {:08x}", member.crc));
-        };
-        if matches.next().is_some() {
-            return Err(format!("ambiguous member with CRC {:08x}", member.crc));
-        }
-        self.read_index(index)
     }
 
     // Callers first match a catalog size or check the per-slot archive limit.

@@ -27,10 +27,8 @@ impl Graphics {
     }
 
     pub(super) fn configure(&mut self, set: &str) {
-        self.line_by_line = matches!(set, "moshougi" | "neodrift" | "zedblade");
+        self.line_by_line = matches!(set, "crswd2bl" | "moshougi" | "neodrift" | "zedblade");
         self.raster_adjust = if set == "spinmast" { 3 } else { 0 };
-        // No current catalog entry uses NeoSpriteCalcLimit (not even bstars2).
-        self.limit_sprites = false;
     }
 
     pub(super) fn new(width: usize, game: Vec<u8>, board: Vec<u8>, chips: Vec<Vec<u8>>) -> Self {

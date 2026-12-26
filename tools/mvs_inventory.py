@@ -13,6 +13,8 @@ PIN = '88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab'
 DAT = 'dats/FinalBurn Neo (ClrMame Pro XML, Arcade only).dat'
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = 'neogeo/d_neogeo.cpp'
+# FBNeo's own labels. One homebrew cartridge has only the general one.
+LABELS = 'Neo Geo MVS', 'Neo Geo AES', 'Neo Geo'
 CATALOG = ROOT / 'src/catalog/sets.rs'
 
 
@@ -90,8 +92,8 @@ def inventory(dat, gamelist, entries):
     for name, size, crc in entries:
         if name in catalog:
             raise ValueError(f'duplicate Rust catalog ID: {name}')
-        if name not in drivers or labels.get(name) not in ('Neo Geo MVS', 'Neo Geo AES'):
-            raise ValueError(f'not an MVS or AES driver: {name}')
+        if name not in drivers or labels.get(name) not in LABELS:
+            raise ValueError(f'not a Neo Geo cartridge driver: {name}')
         # The generator checks every socket. Here guard against stale IDs with P1.
         first = drivers[name].find('rom')
         if first is None or first.get('size') != str(size) or first.get('crc') != f'{crc:08x}':
@@ -108,7 +110,7 @@ def inventory(dat, gamelist, entries):
 
     return {'revision': PIN, 'Neo Geo MVS': dict(parents=counts(mvs - clones),
                                                 clones=counts(clones), total=counts(mvs)),
-            'Neo Geo AES catalogued': sorted(catalog - mvs)}
+            'Other labels catalogued': {name: labels[name] for name in sorted(catalog - mvs)}}
 
 
 def main():

@@ -17,11 +17,13 @@ struct Tile {
 }
 
 impl Fixed {
-    pub(in crate::mvs) fn new(raw: Vec<u8>) -> Self {
+    pub(in crate::mvs) fn new(mut raw: Vec<u8>) -> Self {
         assert!(
-            matches!(raw.len(), 0x20000 | 0x80000),
-            "expected one or four fixed banks"
+            matches!(raw.len(), 0x10000 | 0x20000 | 0x80000),
+            "expected half, one or four fixed banks"
         );
+        // The upper half of a bank with a smaller chip is transparent.
+        raw.resize(raw.len().max(0x20000), 0);
         // Four vertical strips of pixel pairs, right half first. The left
         // pixel of each pair occupies the low nibble in the original dump.
         let tiles = raw
@@ -268,5 +270,20 @@ mod tests {
                 assert_eq!(pixel, (((x / 8 + y / 8) % 16) * 16 + 1) as u32);
             }
         }
+    }
+
+    #[test]
+    fn a_half_size_chip_leaves_the_upper_tiles_blank() {
+        let fixed = Fixed::new(vec![0x11; 0x10000]);
+        let mut vram = vec![0; 65536];
+        vram[0x7000..0x7500].fill(0x07ff);
+        let palette: Vec<_> = (0..4096).collect();
+        let mut frame = vec![42; 320 * 224];
+        fixed.draw(&mut frame, 320, &vram, &palette, false);
+        assert!(frame.iter().all(|&pixel| pixel == 1));
+        vram[0x7000..0x7500].fill(0x0800);
+        frame.fill(42);
+        fixed.draw(&mut frame, 320, &vram, &palette, false);
+        assert!(frame.iter().all(|&pixel| pixel == 42));
     }
 }

@@ -4,6 +4,7 @@ pub(super) fn fixture(placement: Placement) -> ProgramBus {
     let cart = match placement {
         Placement::Linear => vec![0x55; BANK / 2],
         Placement::ExchangeHalves => [vec![0x66; BANK], vec![0x77; BANK]].concat(),
+        _ => unreachable!("not a one-chip board"),
     };
     with_program(placement, vec![cart])
 }
@@ -16,6 +17,17 @@ pub(super) fn banked() -> ProgramBus {
             [vec![0x66; BANK], vec![0xaa; BANK]].concat(),
         ],
     )
+}
+
+/// A cartridge whose program space is `size` bytes, each long holding its
+/// own address, with one of the catalog's boards around it.
+pub(crate) fn protected(board: Board, size: usize) -> ProgramBus {
+    let cart = (0..size as u32 / 4)
+        .flat_map(|i| (i * 4).rotate_left(16).to_le_bytes())
+        .collect();
+    let mut bus = with_program(Placement::Linear, vec![cart]);
+    bus.protect(Protection::new(board, &bus.cart));
+    bus
 }
 
 fn with_program(placement: Placement, cart: Vec<Vec<u8>>) -> ProgramBus {
@@ -63,15 +75,15 @@ fn switching_vectors_only_exchanges_the_first_128_bytes_and_reset_restores_them(
     let first = bus.reset_fetch().unwrap();
     assert_eq!(bus.read_word(0x7e), Some(0xcdab));
     assert_eq!(bus.read_word(0xc0007e), Some(0x7777));
-    assert!(!bus.write_byte(0x3a0011, 1));
-    assert!(bus.write_byte(0x3a0013, 0));
+    assert!(!bus.vector_strobe(0x3a0011));
+    assert!(bus.vector_strobe(0x3a0013));
     assert_eq!(bus.read_word(0x7e), Some(0x7777));
     assert_eq!(bus.read_word(0xc0007e), Some(0xcdab));
     assert_eq!(bus.read_word(0x80), Some(0x7777));
     assert_eq!(bus.read_word(0xc00080), Some(0x4e71));
-    assert!(bus.write_byte(0x3a0023, 0xff));
+    assert!(bus.vector_strobe(0x3a0023));
     assert_eq!(bus.read_word(0x7e), Some(0xcdab));
-    assert!(bus.write_byte(0x3a0013, 1));
+    assert!(bus.vector_strobe(0x3a0013));
     assert_eq!(bus.reset_fetch().unwrap(), first);
 }
 
@@ -79,7 +91,7 @@ fn switching_vectors_only_exchanges_the_first_128_bytes_and_reset_restores_them(
 fn exchanged_halves_have_independent_fixed_and_initial_banked_windows() {
     let mut bus = fixture(Placement::ExchangeHalves);
     // Selector 1 starts at 2 MiB, beyond this board's last byte.
-    assert!(bus.write_byte(0x2ffff0, 1));
+    bus.write_window(0x2ffff0, 1, false);
     assert_eq!(bus.read_word(0x80), Some(0x7777));
     assert_eq!(bus.read_word(0x0ffffe), Some(0x7777));
     assert_eq!(bus.read_word(0x200000), Some(0x6666));
@@ -117,7 +129,7 @@ fn first_socket_exchange_precedes_concatenation_and_final_page_padding() {
     );
     assert_eq!(bus.read_word(0xffffe), Some(0x2222));
     assert_eq!(bus.read_word(0x2ffffe), Some(0x1111));
-    assert!(bus.write_byte(0x2ffff1, 1));
+    bus.write_window(0x2ffff1, 1, false);
     assert_eq!(bus.read_word(0x27fffe), Some(0x3333));
     assert_eq!(bus.read_word(0x280000), Some(0));
     bus.reset_fetch().unwrap();
@@ -213,10 +225,10 @@ fn missing_system_roms_are_all_named() {
 
 #[test]
 fn a_separate_delta_region_loads_beside_the_first_sample_region() {
-    use crate::catalog::{Set, tests::firmware};
+    use crate::catalog::{PLAIN, Set, tests::firmware};
     use crate::media::tests::{fixture, generated};
 
-    // No current catalog entry has dedicated Delta-T chips.
+    // Only the largest catalog entries have dedicated Delta-T chips.
     const CHIPS: [Member; 7] = [
         Member::new(0x80000, 1),
         Member::new(64, 2),
@@ -228,14 +240,14 @@ fn a_separate_delta_region_loads_beside_the_first_sample_region() {
     ];
     let set = Set {
         id: "generated",
-        placement: Placement::Linear,
         width: 320,
         program: &[CHIPS[0]],
         sprites: &[CHIPS[1], CHIPS[2]],
         samples: &[CHIPS[3]],
         delta: &[CHIPS[4]],
-        fixed: CHIPS[5],
+        fixed: Some(CHIPS[5]),
         sound: CHIPS[6],
+        ..PLAIN
     };
     let chips = CHIPS.map(|m| generated(m, vec![m.crc as u8; m.size - 4]));
     let game = fixture(&chips.each_ref().map(Vec::as_slice));
@@ -244,4 +256,92 @@ fn a_separate_delta_region_loads_beside_the_first_sample_region() {
     let delta = bus.delta.expect("dedicated Delta-T chips");
     assert_eq!((bus.samples.len(), bus.samples[0]), (512, 4));
     assert_eq!((delta.len(), delta[0]), (256, 5));
+}
+
+#[test]
+fn interleaved_program_chips_alternate_words_before_the_banked_chip() {
+    let mut bus = with_program(
+        Placement::Interleaved,
+        vec![
+            [0x11, 0x22].repeat(BANK / 4),
+            [0x33, 0x44].repeat(BANK / 4),
+            vec![0x55; BANK],
+        ],
+    );
+    assert_eq!(bus.rom_long(0x80), Some(0x22114433));
+    assert_eq!(bus.rom_long(0xffffc), Some(0x22114433));
+    assert_eq!(bus.read_word(0x200000), Some(0x5555));
+    bus.write_window(0x2ffff0, 1, true);
+    assert_eq!(bus.read_word(0x200000), Some(0x5555));
+}
+
+#[test]
+fn the_sma_program_sits_at_the_end_of_the_fixed_page() {
+    let bus = with_program(
+        Placement::Sma,
+        vec![vec![0x11; 0x40000], vec![0x22; BANK], vec![0x33; BANK]],
+    );
+    assert_eq!(bus.read_word(0xbfffe), Some(0));
+    assert_eq!(bus.read_word(0xc0000), Some(0x1111));
+    assert_eq!(bus.read_word(0xffffe), Some(0x1111));
+    assert_eq!(bus.read_word(0x200000), Some(0x2222));
+    assert_eq!(bus.cart.len(), 3 * BANK);
+}
+
+#[test]
+fn a_game_with_its_own_bios_runs_it_unless_a_universe_bios_is_chosen() {
+    use crate::catalog::tests::{cartridge, firmware};
+
+    let game = cartridge("irrmaze");
+    let load = |index| {
+        ProgramBus::load_with_bios(&game, &firmware(index, &[0x4e71]), index as u8).unwrap()
+    };
+    for (index, kept, own) in [(0, 0, true), (3, 0, true), (19, 19, false)] {
+        let bus = load(index);
+        assert_eq!(bus.bios[0x80..0x82] != [0x71, 0x4e], own, "{index}");
+        assert_eq!(usize::from(bus.bios_index), kept);
+        assert!(bus.sm1.is_empty());
+        assert!(bus.panel == Panel::Trackball);
+    }
+}
+
+#[test]
+fn a_scrambled_cartridge_is_plain_once_loaded() {
+    use crate::catalog::{PLAIN, Set, tests::firmware};
+    use crate::media::tests::{fixture, generated};
+
+    const CHIPS: [Member; 5] = [
+        Member::new(0x100000, 1),
+        Member::new(0x80000, 2),
+        Member::new(0x80000, 3),
+        Member::new(0x80000, 4),
+        Member::new(0x400000, 5),
+    ];
+    let set = Set {
+        id: "generated",
+        width: 320,
+        wiring: Wiring::Cmc50,
+        board: Board::Pnyaa,
+        program: &[CHIPS[0]],
+        sprites: &[CHIPS[1], CHIPS[2]],
+        sound: CHIPS[3],
+        samples: &[CHIPS[4]],
+        ..PLAIN
+    };
+    let raw = CHIPS.map(|m| {
+        generated(
+            m,
+            (0..m.size - 4)
+                .map(|i| (i ^ (i >> 8) ^ (i >> 16)) as u8)
+                .collect(),
+        )
+    });
+    let game = fixture(&raw.each_ref().map(Vec::as_slice));
+    let mut archive = Archive::open(&game).unwrap();
+    let bus = ProgramBus::load_cartridge(&mut archive, &set, &firmware(0, &[]), 0).unwrap();
+    let sound = cipher::sound(raw[3].clone());
+    assert!(bus.sound == sound);
+    let mut samples = raw[4].clone();
+    cipher::samples(set.board, &mut samples);
+    assert!(bus.samples == samples && samples != raw[4]);
 }

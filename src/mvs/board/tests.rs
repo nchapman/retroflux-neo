@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
-    catalog::Placement,
-    mvs::tests::{banked, fixture},
+    catalog::{Board, Placement},
+    mvs::tests::{banked, fixture, protected},
 };
 
 fn main_bus() -> MainBus {

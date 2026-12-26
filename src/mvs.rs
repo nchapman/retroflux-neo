@@ -10,14 +10,17 @@ mod cabinet;
 mod card;
 pub(crate) use card::Card;
 mod calendar;
+mod cipher;
+mod protection;
 mod sound;
 mod video;
 mod ym;
 
-use crate::catalog::{self, Placement};
+use crate::catalog::{self, Board, Placement, Wiring};
 use crate::media::{Archive, Member};
 pub use board::{Boot, Boundary};
 pub use cabinet::{Inputs, Panel};
+use protection::Protection;
 
 const BANK: usize = 0x100000;
 const BIOS_BASE: u32 = 0xc00000;
@@ -41,6 +44,17 @@ pub struct ProgramBus {
     set: &'static str,
     cart: Vec<u8>,
     bank: u8,
+    // Where the switched window starts in the cartridge, from `bank`.
+    window: usize,
+    protection: Protection,
+    // Addresses its data reads answer, checked before the window.
+    guarded: std::ops::Range<u32>,
+    /// The controls this cartridge was built for.
+    panel: Panel,
+    /// Leaves the coin switches off the board's usual port.
+    no_coins: bool,
+    /// Runs on its own system ROM, so it can't share a motherboard.
+    own_bios: bool,
     sound: Vec<u8>,
     samples: Vec<u8>,
     delta: Option<Vec<u8>>,
@@ -148,31 +162,56 @@ impl ProgramBus {
         firmware: &[u8],
         index: u8,
     ) -> Result<Self, String> {
-        let sound = game.read(set.sound)?;
-        let samples = Self::read_samples(game, set.samples)?;
+        let mut sound = game.read_first(set.sound)?;
+        if set.wiring == Wiring::Cmc50 {
+            sound = cipher::sound(sound);
+        }
+        let mut samples = Self::read_samples(game, set.samples)?;
+        cipher::samples(set.board, &mut samples);
         let cart = set
             .program
             .iter()
-            .map(|&m| game.read(m))
+            .map(|&m| game.read_first(m))
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| format!("{}: {e}", set.id))?;
         let System {
             index,
             bios,
-            sm1,
+            mut sm1,
             sfix,
         } = System::load(firmware, index).map_err(|e| format!("neogeo.zip: {e}"))?;
+        // FBNeo only lets a Universe BIOS replace a cartridge's own.
+        let (index, bios) = match set.bios {
+            Some(own) if !catalog::is_universe(index) => (0, game.read_first(own)?),
+            _ => (index, bios),
+        };
+        // The one-slot v6 board has no sound program of its own.
+        if index == 0 || set.bios.is_some() {
+            sm1.clear();
+        }
         let chips = set
             .sprites
             .iter()
-            .map(|&m| game.read(m))
+            .map(|&m| game.read_first(m))
             .collect::<Result<_, _>>()?;
-        let graphics = video::Graphics::new(set.width, game.read(set.fixed)?, sfix, chips);
+        let chips = cipher::sprites(set.wiring, chips, &sound);
+        let text = match set.fixed {
+            Some(chip) => game.read_first(chip)?,
+            None => cipher::text(&chips),
+        };
+        let mut graphics = video::Graphics::new(set.width, text, sfix, chips);
+        graphics.alternate_text = set.alternate_text;
+        // NeoInitSprites, once per slot. The home run scene depends on it.
+        graphics.limit_sprites = matches!(set.id, "bstars" | "bstarsh");
         let mut program =
             Self::assemble(set.id, set.placement, cart, bios, sound, samples, graphics);
+        cipher::program(set.board, &mut program.cart);
+        program.protect(Protection::new(set.board, &program.cart));
+        program.panel = set.panel;
+        program.no_coins = set.board == Board::VLiner;
+        program.own_bios = set.bios.is_some();
         program.bios_index = index;
-        // The one-slot v6 board has no sound program of its own.
-        program.sm1 = if index == 0 { Vec::new() } else { sm1 };
+        program.sm1 = sm1;
         if !set.delta.is_empty() {
             program.delta = Some(Self::read_samples(game, set.delta)?);
         }
@@ -182,10 +221,12 @@ impl ProgramBus {
     fn read_samples(game: &mut Archive<'_>, members: &[Member]) -> Result<Vec<u8>, String> {
         // NeoLoadADPCM uses the first chip's stride independently per region.
         // A may have a short final chip; catalog B sockets are uniform.
-        let stride = members[0].size;
+        let Some(stride) = members.first().map(|chip| chip.size) else {
+            return Ok(Vec::new());
+        };
         let mut samples = vec![0; members.len() * stride];
         for (slot, &member) in samples.chunks_exact_mut(stride).zip(members) {
-            slot[..member.size].copy_from_slice(&game.read(member)?);
+            slot[..member.size].copy_from_slice(&game.read_first(member)?);
         }
         Ok(samples)
     }
@@ -202,9 +243,18 @@ impl ProgramBus {
         let mut sockets = program.into_iter();
         let mut cart = sockets.next().expect("cartridge requires P1");
         // SWAPP is wired on P1 only. Additional sockets follow in physical order.
-        if matches!(placement, Placement::ExchangeHalves) {
-            let half = cart.len() / 2;
-            cart.rotate_left(half);
+        match placement {
+            Placement::Linear => {}
+            Placement::ExchangeHalves => {
+                let half = cart.len() / 2;
+                cart.rotate_left(half);
+            }
+            Placement::Interleaved => {
+                let other = sockets.next().expect("expected a P pair");
+                let words = cart.as_chunks::<2>().0.iter().zip(other.as_chunks::<2>().0);
+                cart = words.flat_map(|(&[a, b], &[c, d])| [a, b, c, d]).collect();
+            }
+            Placement::Sma => cart.splice(..0, vec![0; BANK - cart.len()]).for_each(drop),
         }
         for chip in sockets {
             cart.extend_from_slice(&chip);
@@ -217,7 +267,13 @@ impl ProgramBus {
         Self {
             set,
             bank: 0,
+            window: if cart.len() > BANK { BANK } else { 0 },
             cart,
+            protection: Protection::None,
+            guarded: 0..0,
+            panel: Panel::Standard,
+            no_coins: false,
+            own_bios: false,
             sound,
             samples,
             delta: None,
@@ -306,7 +362,7 @@ impl ProgramBus {
             0x3fe | 0xc003fe if self.board_vectors || self.empty => 0,
             0x0ffffe | 0x2ffffe if self.empty => 0xffff,
             0x0ffffe => self.cart_word(BANK),
-            0x2ffffe => self.cart_word((2 + usize::from(self.bank)) * BANK),
+            0x2ffffe => self.cart_word(self.window + BANK),
             _ => self.read_word(address + 2).unwrap_or(0),
         };
         Some(u32::from(hi) << 16 | u32::from(lo))
@@ -320,36 +376,33 @@ impl ProgramBus {
 
     #[inline(always)]
     fn bank_offset(&self, address: u32) -> usize {
-        // One-page boards mirror P1. Larger boards start at page 1.
-        let page = if self.cart.len() > BANK {
-            1 + usize::from(self.bank)
-        } else {
-            0
-        };
-        page * BANK + (address as usize - 0x200000)
+        self.window + (address as usize - 0x200000)
+    }
+
+    fn set_bank(&mut self, bank: u8) {
+        self.bank = bank;
+        self.window = self.window_base(bank);
     }
 
     fn valid_bank(&self, bank: u8) -> bool {
-        bank == 0 || (bank < 8 && (1 + usize::from(bank)) * BANK < self.cart.len())
+        match self.protection {
+            Protection::Sma { .. } => bank < 64,
+            Protection::Pvc { .. } => bank == 0,
+            Protection::Bits { .. } => bank < 8,
+            _ => bank == 0 || (bank < 8 && (1 + usize::from(bank)) * BANK < self.cart.len()),
+        }
     }
 
     fn reset_mapping(&mut self) {
-        self.board_vectors = true;
-        self.bank = 0;
+        self.map_vectors(true);
+        self.reset_bank();
     }
 
     /// Write a vector or program-bank strobe. Returns false for unmodeled registers.
-    pub fn write_byte(&mut self, address: u32, value: u8) -> bool {
-        let address = address & 0xffffff;
-        if !self.empty && (0x2ffff0..=0x2fffff).contains(&address) && self.cart.len() > BANK {
-            // Only three bank lines. Absent sockets select the first bank.
-            let bank = value & 7;
-            self.bank = if self.valid_bank(bank) { bank } else { 0 };
-            return true;
-        }
+    pub fn vector_strobe(&mut self, address: u32) -> bool {
         match address & 0xff001f {
-            0x3a0003 => self.board_vectors = true,
-            0x3a0013 => self.board_vectors = false,
+            0x3a0003 => self.map_vectors(true),
+            0x3a0013 => self.map_vectors(false),
             _ => return false,
         }
         true
@@ -357,4 +410,4 @@ impl ProgramBus {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

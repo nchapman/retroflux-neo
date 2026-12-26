@@ -236,3 +236,36 @@ fn an_odd_long_off_the_cartridge_reads_each_byte_from_its_own_device() {
     assert_ne!(bytes[2], bytes[1]);
     assert_eq!(bus.read32(0, 0x2fffff), u32::from_be_bytes(bytes));
 }
+
+#[test]
+fn a_guarded_long_reads_its_device_twice_and_fetches_skip_data_only_devices() {
+    let mut bus = MainBus::new(protected(Board::Garou, 9 * crate::mvs::BANK));
+    assert_eq!(bus.read32(0, 0x2ffff0), 0x2345_fff0);
+    assert_eq!(bus.read32(0, 0x2fffcc), 0x468a_ffcc);
+    assert_eq!(bus.fetch16(0, 0x2fffcc), 0x8d14);
+    assert_eq!(bus.read8(0, 0x2fffcd), 0x29);
+    bus.write32(0, 0x2fffbe, 0x0020);
+    assert_eq!(bus.read32(0, 0x200000), 0x20_0000);
+
+    let mut link = MainBus::new(protected(Board::Link, 2 * crate::mvs::BANK));
+    assert_eq!(link.read16(0, 0x200000), 0x0800);
+    assert_eq!(link.fetch16(0, 0x200000), 0x10);
+    assert_eq!(link.fetch32(0, 0x200000), 0x10_0000);
+    link.write16(0, 0x200000, 1);
+    assert_eq!(link.read16(0, 0x200002), 0);
+}
+
+#[test]
+fn coins_only_reach_the_gambling_port_of_a_board_without_the_usual_wires() {
+    let mut bus = main_bus();
+    bus.input.coins = 3;
+    assert_eq!(bus.read8(0, 0x320001) & 3, 0);
+    bus.program.no_coins = true;
+    assert_eq!(bus.read8(0, 0x320001) & 0x3f, 0x3f);
+    // The rest of that page is open. Later mirrors are the usual port.
+    assert_eq!(bus.read16(0, 0x320002), 0xffff);
+    assert_eq!(bus.stable_input(0x320003), None);
+    assert_eq!(bus.read8(0, 0x320401) & 3, 0);
+    bus.cabinet.panel = Panel::Gambling;
+    assert_eq!(bus.read8(0, 0x280001) & 3, 0);
+}

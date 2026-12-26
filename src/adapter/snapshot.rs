@@ -5,6 +5,7 @@ use retroflux_state::{Reader, Writer};
 
 // Includes space for up to 4096 carried stereo + PSG samples. Keep the host
 // buffer fixed even though the actual interpolation tail varies by frame.
+// Cartridges with RAM of their own add it to this; see `Core::state_bytes`.
 pub(super) const SIZE: usize = 240 * 1024;
 // Keep the original two-player profile byte-compatible. Four-player
 // wiring stores two additional stick histories before the CPU payload.
@@ -118,6 +119,24 @@ mod tests {
             core.serialize(&mut invalid).unwrap();
             assert!(invalid == running);
         }
+    }
+
+    #[test]
+    fn a_cartridge_with_ram_needs_and_restores_a_larger_state() {
+        use crate::{catalog::Board, mvs::tests::protected};
+        let load = || Core::start(protected(Board::Svc, 0x200000), true, true).unwrap();
+        let mut core = load();
+        assert_eq!(core.state_bytes(), SIZE + 0x2000);
+        assert!(core.serialize(&mut vec![0; SIZE]).is_err());
+        core.board.advance(Default::default()).unwrap();
+        let mut saved = vec![0; core.state_bytes()];
+        core.serialize(&mut saved).unwrap();
+        let mut fresh = load();
+        fresh.unserialize(&saved).unwrap();
+        let mut copy = vec![0; saved.len()];
+        fresh.serialize(&mut copy).unwrap();
+        assert!(copy == saved);
+        assert!(fresh.unserialize(&saved[..SIZE]).is_err());
     }
 
     #[test]

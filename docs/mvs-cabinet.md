@@ -1,7 +1,10 @@
 # MVS cabinet wiring and persistent storage
 
-The host selects wiring at load. Leave `retroflux_ng_panel=standard` and
-`retroflux_ng_card=disabled` for the fourteen [frozen routes](lab-diagnostics.md).
+The host selects wiring at load. By default
+(`retroflux_ng_panel=auto`) a single cartridge gets the controls it was made
+for, and a rack gets two joysticks. The fourteen
+[frozen routes](lab-diagnostics.md) use standard wiring and
+`retroflux_ng_card=disabled`.
 A different wiring configuration requires a new session and a matching
 snapshot. It does not authorize a new cartridge layout.
 
@@ -19,8 +22,8 @@ reads and latches contacts once per interval.
 | `four-player` | Ports 3 and 4 on the second bank. Writes to `380061` and `3800e1` switch the entire bank, including coin and diagnostic lines. |
 | `neotap` | The low and high three-bit selectors at `380001` independently choose a player for each socket and echo bit 2 onto Select. |
 | `ftc1b` | Shared player-pair selector and button loopback. |
-| `paddle` | Each port's relative mouse X decrements its encoder. Selector zero reads position, other selectors read the stick. |
-| `trackball` | P1 mouse X/Y increments two counters. The second socket carries mouse buttons and the two players' A/B buttons. |
+| `paddle` | Each port's mouse X or left stick decrements its encoder. Selector zero reads position, other selectors read the stick. |
+| `trackball` | P1's mouse, left stick or D-pad increments two counters. The second socket carries mouse buttons and the two players' A/B buttons. |
 | `mahjong` | Keyboard A–N and O/P/Q/R/S for Pon/Chi/Kan/Ron/Reach. Row selects 1, 2 and 4 on socket one. |
 | `gambling` | Slot sense lines are not forced. R2, L3 and R3 drive operator, clear-credit and hopper-out contacts. This wiring also enables the extra RAM and input aperture below. |
 
@@ -55,7 +58,8 @@ An aligned long at `201ffe` uses a single direct mapping in
 `neo_run.cpp` (`RAMIndex`), the first two card bytes, even though a
 separate word at `202000` reads open. Without a mounted card those two
 bytes are volatile snapshot state, not an extra host save region.
-This is a wiring test, not a new driver registration.
+The V-Liner boards use this wiring. Their coin inputs are not connected to
+`320001`, where the usual coin and service bits read as released.
 
 ## Memory card
 

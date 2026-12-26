@@ -8,6 +8,7 @@ use super::{
     Card, Inputs, Panel, ProgramBus,
     cabinet::Cabinet,
     calendar::Calendar,
+    protection::Protection,
     sound::Sound,
     video::{FRAME, LINE, Renderer, Video},
 };
@@ -78,7 +79,12 @@ impl Boot {
             w.write(&self.bus.unmounted_head)?;
         }
         w.write(&self.bus.led_latch)?;
-        Ok(())
+        self.bus.save_protection(w)
+    }
+
+    /// Room that these cartridges need in a snapshot beyond any other's.
+    pub(crate) fn extra_state(&self) -> usize {
+        self.bus.cartridge_ram()
     }
 
     pub(crate) fn restore(
@@ -127,6 +133,7 @@ impl Boot {
             0
         };
         let led_latch = r.read()?;
+        let protection = self.bus.decode_protection(&mut r)?;
         if !self
             .bus
             .cartridge(resident)
@@ -163,7 +170,8 @@ impl Boot {
             .access()
             .select_board_rom(self.bus.video.board_text);
         self.bus.program.board_vectors = vectors;
-        self.bus.program.bank = bank;
+        self.bus.install_protection(protection);
+        self.bus.program.set_bank(bank);
         Ok(())
     }
 }
@@ -182,6 +190,15 @@ impl Boot {
         self.bus.cabinet.panel = panel;
         self.bus.cabinet.reset();
         self.mount_card(self.bus.card);
+    }
+
+    /// The controls of the only cartridge. A rack has two plain sticks.
+    pub(crate) fn own_panel(&self) -> Panel {
+        if self.bus.capacity() == 1 {
+            self.bus.program.panel
+        } else {
+            Panel::Standard
+        }
     }
 
     /// Contacts supplied to the latest frame.
@@ -409,9 +426,9 @@ impl MainBus {
             && addr & 1 == 0
             && !self.program.empty
             && (addr >= 0x202000 || !self.gambling())
+            && !self.program.guards_fetch(addr)
         {
-            let i = self.program.bank_offset(addr) >> 1;
-            return u16::from_le_bytes(self.program.cart.as_chunks::<2>().0[i]);
+            return self.program.cart_word(self.program.bank_offset(addr));
         }
         self.read16(at, addr)
     }
@@ -428,9 +445,11 @@ impl MainBus {
                 _ => 0xffff,
             };
         }
+        if self.program.guards_read(addr) {
+            return self.program.guarded_read(&self.ram, addr);
+        }
         if (0x200000..0x300000).contains(&addr) && addr & 1 == 0 && !self.program.empty {
-            let i = self.program.bank_offset(addr) >> 1;
-            return u16::from_le_bytes(self.program.cart.as_chunks::<2>().0[i]);
+            return self.program.cart_word(self.program.bank_offset(addr));
         }
         if let Some(word) = self.program.read_word(addr) {
             return word;
@@ -468,8 +487,8 @@ impl MainBus {
             let [hi, lo] = value.to_be_bytes();
             self.video.paint(addr as usize & !1, hi);
             self.video.paint(addr as usize | 1, lo);
-        } else if (0x2ffff0..=0x2fffff).contains(&addr) {
-            self.program.write_byte(addr, value as u8);
+        } else if (0x200000..=0x2fffff).contains(&addr) && (addr >= 0x2ffff0 || !self.gambling()) {
+            self.program.write_window(addr, value, true);
         } else {
             let [hi, lo] = value.to_be_bytes();
             self.write8(at, addr, hi);
@@ -493,6 +512,7 @@ impl MainBus {
                 0x2c0001 => 3,
                 _ => 0xff,
             },
+            _ if self.program.guards_read(addr) => self.program.guarded_read_byte(&self.ram, addr),
             0x800000..=0xbfffff => self.card.read(&self.backup, addr),
             0xd00000..=0xdfffff => self.backup[offset],
             0x300000..=0x31ffff => match addr & 255 {
@@ -501,13 +521,13 @@ impl MainBus {
                     .cabinet
                     .switches(&self.input, offset as u8, self.capacity()),
             },
+            // vliner_timing answers for the first page of a V-Liner.
+            0x320002..=0x3203ff if self.program.no_coins => 0xff,
             0x320000..=0x33ffff if high => {
                 self.reply_reads += 1;
                 self.sound.access().reply(at)
             }
-            0x320000..=0x33ffff => {
-                (self.calendar.read(at) << 6) | self.cabinet.coins(&self.input, self.capacity())
-            }
+            0x320000..=0x33ffff => (self.calendar.read(at) << 6) | self.coins(addr),
             0x340000..=0x35ffff if high => self.cabinet.stick(&self.input, 1),
             0x380000..=0x39ffff if high => self.cabinet.buttons(&self.input, self.card.contacts()),
             0x3c0000..=0x3dffff if high => (self.video.read(at, addr) >> 8) as u8,
@@ -525,9 +545,7 @@ impl MainBus {
         let offset = (addr as usize & 0xffff) ^ 1;
         match addr {
             0x200000..=0x201fff if self.gambling() => self.backup[0x10000 + offset] = value,
-            0x2ffff0..=0x2fffff => {
-                self.program.write_byte(addr, value);
-            }
+            0x200000..=0x2fffff => self.program.write_window(addr, value.into(), false),
             0x800000..=0xbfffff => self.card.write(&mut self.backup, addr, value),
             0xd00000..=0xdfffff if self.writable => self.backup[offset] = value,
             0x300000..=0x30ffff if addr & 1 != 0 => self.kick = Some(at),
@@ -543,7 +561,7 @@ impl MainBus {
             0x380000..=0x38ffff if addr & 0xff == 0x41 => self.led_latch = !value,
             0x380000..=0x38ffff if addr & 0x7f == 0x51 => self.calendar.write(at, value),
             0x380000..=0x38ffff => self.cabinet.write(addr as u8, value),
-            0x3a0000..=0x3affff => self.strobe(addr, value),
+            0x3a0000..=0x3affff => self.strobe(addr),
             0x3c0000..=0x3dffff => {
                 self.video.dirty = true;
                 if addr & 1 == 0 {
@@ -559,6 +577,20 @@ impl MainBus {
         self.cabinet.panel == Panel::Gambling && !self.program.empty
     }
 
+    fn coins(&self, addr: u32) -> u8 {
+        if self.program.no_coins && addr == 0x320001 {
+            0x3f
+        } else {
+            self.cabinet.coins(&self.input, self.capacity())
+        }
+    }
+
+    // FBNeo maps some devices for data only, over the program.
+    fn fetches_around(&self, addr: u32) -> bool {
+        ((0x202000..=0x2fffff).contains(&addr) && self.gambling())
+            || (self.program.guards_read(addr) && !self.program.guards_fetch(addr))
+    }
+
     fn video_write(&mut self, at: u64, addr: u32, value: u16) {
         let adjust = self.video.adjusts_run(addr, value);
         self.video.write(at, addr, value);
@@ -571,11 +603,11 @@ impl MainBus {
         }
     }
 
-    fn strobe(&mut self, addr: u32, value: u8) {
+    fn strobe(&mut self, addr: u32) {
         match addr & 31 {
             1 | 17 => self.video.shadow(addr & 16 != 0),
             3 | 19 => {
-                self.program.write_byte(addr, value);
+                self.program.vector_strobe(addr);
             }
             11 | 27 => {
                 self.video.board_text = addr & 16 == 0;
@@ -590,7 +622,7 @@ impl MainBus {
 
 impl Bus for MainBus {
     fn trace_key(&self) -> Option<u8> {
-        (!self.program.empty).then(|| self.resident())
+        (!self.program.empty).then(|| self.resident() | self.program.revision() << 4)
     }
 
     fn trace_word(&self, addr: u32) -> Option<u16> {
@@ -630,14 +662,14 @@ impl Bus for MainBus {
     }
 
     fn stable_input(&self, addr: u32) -> Option<(u8, u64)> {
-        if !(0x320000..=0x33ffff).contains(&addr) || addr & 1 == 0 {
+        if !(0x320000..=0x33ffff).contains(&addr)
+            || addr & 1 == 0
+            || (self.program.no_coins && (0x320002..=0x3203ff).contains(&addr))
+        {
             return None;
         }
         let (pins, until) = self.calendar.stable_pins()?;
-        Some((
-            (pins << 6) | self.cabinet.coins(&self.input, self.capacity()),
-            until,
-        ))
+        Some(((pins << 6) | self.coins(addr), until))
     }
 
     fn repeat_strobe(&mut self, addr: u32, last: u64) -> Option<()> {
@@ -699,7 +731,7 @@ impl Bus for MainBus {
         #[cfg(feature = "profile")]
         crate::profile::count(|w| w.bus[0] += 1);
         let addr = addr & 0xffffff;
-        if (0x202000..=0x2fffff).contains(&addr) && self.gambling() {
+        if self.fetches_around(addr) {
             return self
                 .program
                 .read_word(addr & !1)
@@ -726,8 +758,7 @@ impl Bus for MainBus {
         #[cfg(feature = "profile")]
         crate::profile::count(|w| w.bus[2] += 1);
         let addr = addr & 0xffffff;
-        if (0x202000..=0x2fffff).contains(&addr)
-            && self.gambling()
+        if self.fetches_around(addr)
             && let Some(long) = self.program.rom_long(addr)
         {
             return long;
@@ -753,6 +784,12 @@ impl Bus for MainBus {
                 0x2ffffe..=0x2fffff => 0xffff,
                 _ => self.read16(at, addr + 2),
             };
+            return u32::from(hi) << 16 | u32::from(lo);
+        }
+        if self.program.guards_read(addr) {
+            // One device answers both words, even past the end of its page.
+            let hi = self.program.guarded_read(&self.ram, addr);
+            let lo = self.program.guarded_read(&self.ram, addr + 2);
             return u32::from(hi) << 16 | u32::from(lo);
         }
         if let Some(long) = self.program.rom_long(addr) {
@@ -850,8 +887,12 @@ impl Bus for MainBus {
                     self.unmounted_head = lo;
                 }
             }
-            0x2ffffe..=0x2fffff if !self.program.empty && self.program.cart.len() > super::BANK => {
-                self.program.write_byte(0x2ffff0, lo as u8);
+            0x2ffffe..=0x2fffff
+                if !self.program.empty
+                    && (self.program.cart.len() > super::BANK
+                        || self.program.guards_read(addr)) =>
+            {
+                self.program.write_window(addr + 2, lo, true);
             }
             0x3dfffe..=0x3dffff => self.video_write(at, addr + 2, lo),
             0x7ffffe..=0x7fffff => self.write16(at, 0x400000, lo),

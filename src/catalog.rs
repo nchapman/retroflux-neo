@@ -1,25 +1,96 @@
 //! MVS cartridge identities from FBNeo 88e7f4a5, d_neogeo.cpp. See docs/reference.md.
 
 use crate::media::Member;
+use crate::mvs::Panel;
 
+/// How the program chips appear in the 68000's address space.
 #[derive(Clone, Copy)]
 pub(crate) enum Placement {
     Linear,
     ExchangeHalves,
+    /// The first two chips supply alternate words.
+    Interleaved,
+    /// The first chip is inside an SMA and fills the end of the first bank.
+    Sma,
+}
+
+/// How the sprite chips are wired or scrambled.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Wiring {
+    Direct,
+    /// Two address lines trade places.
+    Exchanged,
+    /// Scrambled, and holding the text layer. `Cmc50` also scrambles sound.
+    Cmc42,
+    Cmc50,
+}
+
+/// Cartridge hardware or scrambling peculiar to a game.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Board {
+    Standard,
+    Link,
+    FatalFury2,
+    Kof98,
+    MetalSlugX,
+    /// Its coin switches are only wired to the gambling port.
+    VLiner,
+    Kof99,
+    Garou,
+    MetalSlug3,
+    Kof2000,
+    Kof2002,
+    Matrimelee,
+    MetalSlug4,
+    Rotd,
+    Pnyaa,
+    Samsho5,
+    Samsh5sp,
+    MetalSlug5,
+    Svc,
+    Kof2003,
 }
 
 pub(crate) struct Set {
     pub id: &'static str,
+    pub board: Board,
     pub placement: Placement,
-    pub program: &'static [Member],
-    pub sound: Member,
+    pub wiring: Wiring,
+    /// The controls this game was built for.
+    pub panel: Panel,
+    pub alternate_text: bool,
     pub width: usize,
-    pub fixed: Member,
+    /// Replaces the motherboard's system ROM.
+    pub bios: Option<Member>,
+    pub program: &'static [Member],
+    pub fixed: Option<Member>,
     pub sprites: &'static [Member],
+    pub sound: Member,
     // Includes the unused Power Spikes II chips on pbobblen.
     pub samples: &'static [Member],
     pub delta: &'static [Member],
+    /// Chips an archive may include, but which aren't emulated.
+    pub unused: &'static [Member],
 }
+
+/// A cartridge without scrambling or protection.
+pub(crate) const PLAIN: Set = Set {
+    id: "",
+    board: Board::Standard,
+    placement: Placement::Linear,
+    wiring: Wiring::Direct,
+    panel: Panel::Standard,
+    alternate_text: false,
+    width: 320,
+    bios: None,
+    program: &[],
+    fixed: None,
+    sprites: &[],
+    sound: Member::new(0, 0),
+    samples: &[],
+    delta: &[],
+    unused: &[],
+};
 
 mod sets;
 use sets::SETS;
@@ -86,6 +157,10 @@ const BIOS_REGIONS: [&[u8]; 4] = [
     &[15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27],
 ];
 
+pub(crate) fn is_universe(index: u8) -> bool {
+    BIOS_REGIONS[3].contains(&index)
+}
+
 /// The BIOS to run when `wanted` may be absent: another from its region if
 /// there is one, otherwise the default. FBNeo also starts from its default.
 pub(crate) fn available_bios(wanted: u8, members: &[Member]) -> u8 {
@@ -107,15 +182,23 @@ impl Set {
             .chain(self.samples)
             .chain(self.delta)
             .copied()
-            .chain([self.fixed, self.sound])
+            .chain(self.fixed)
+            .chain([self.sound])
+            .chain(self.bios)
     }
 }
 
 // Some cartridges share P1 even though their graphics, sound or later
 // program sockets differ. Match the complete self-contained archive.
 pub(crate) fn identify(members: &[Member]) -> Result<&'static Set, String> {
+    // Homebrew can use the same data twice, so count the copies as well.
+    let count = |chip| members.iter().filter(|&&m| m == chip).count();
     let mut candidates = SETS.iter().filter(|set| {
-        members.len() == set.sockets().count() && set.sockets().all(|m| members.contains(&m))
+        let unused: usize = set.unused.iter().map(|&m| count(m).min(1)).sum();
+        members.len() == set.sockets().count() + unused
+            && set
+                .sockets()
+                .all(|m| count(m) == set.sockets().filter(|&n| n == m).count())
     });
     match (candidates.next(), candidates.next()) {
         (Some(set), None) => Ok(set),
@@ -196,27 +279,53 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_chip_used_twice_must_be_present_twice() {
+        let set = SETS.iter().find(|set| set.id == "ngfrog").unwrap();
+        assert_eq!(set.sprites[2], set.sprites[3]);
+        let mut members: Vec<_> = set.sockets().collect();
+        assert_eq!(identify(&members).unwrap().id, "ngfrog");
+        let copy = members.iter().position(|m| *m == set.sprites[2]).unwrap();
+        members[copy] = members[0];
+        assert!(identify(&members).is_err());
+        members.remove(copy);
+        assert!(identify(&members).is_err());
+    }
+
+    #[test]
+    fn chips_the_board_never_uses_are_optional() {
+        let set = SETS.iter().find(|set| !set.unused.is_empty()).unwrap();
+        let mut members: Vec<_> = set.sockets().collect();
+        assert_eq!(identify(&members).unwrap().id, set.id);
+        members.push(set.unused[0]);
+        assert_eq!(identify(&members).unwrap().id, set.id);
+        members.push(set.unused[0]);
+        assert!(identify(&members).is_err());
+    }
+
+    #[test]
     fn complete_cartridges_have_distinct_identities_and_consistent_socket_sizes() {
         for set in SETS {
             let mut members: Vec<_> = set.sockets().collect();
             members.reverse();
             assert_eq!(identify(&members).unwrap().id, set.id);
-            for (index, member) in members.iter().enumerate() {
-                assert!(!members[..index].contains(member), "{}", set.id);
-            }
-            assert!(members.len() <= 64);
-            assert!(members.iter().map(|m| m.size).sum::<usize>() < 64 * 1024 * 1024);
+            assert!(members.len() <= 60);
+            assert!(members.iter().map(|m| m.size).sum::<usize>() < 128 * 1024 * 1024);
             assert!(
                 members
                     .iter()
                     .all(|m| m.size > 0 && m.size.is_multiple_of(64))
             );
             assert!(set.program.iter().map(|m| m.size).sum::<usize>() <= 0x900000);
-            assert_eq!(set.sound.size, 0x20000);
-            assert_eq!(set.fixed.size, 0x20000);
+            assert!((0x10000..=0x80000).contains(&set.sound.size));
+            // Only a CMC can serve text from the sprite chips.
+            let cmc = matches!(set.wiring, Wiring::Cmc42 | Wiring::Cmc50);
+            assert_eq!(set.fixed.is_none(), cmc, "{}", set.id);
+            assert!(
+                set.fixed
+                    .is_none_or(|m| matches!(m.size, 0x10000 | 0x20000))
+            );
             assert!(matches!(set.width, 304 | 320));
             assert!(set.samples.iter().all(|m| m.size <= set.samples[0].size));
-            // No entry has Delta-T chips yet; this guards the first one.
             assert!(set.delta.iter().all(|m| m.size == set.delta[0].size));
             let (pairs, rest) = set.sprites.as_chunks::<2>();
             assert!(rest.is_empty() && !pairs.is_empty());
@@ -227,7 +336,8 @@ pub(crate) mod tests {
             members.push(Member::new(1, 0));
             assert!(identify(&members).is_err());
             members.pop();
-            members[0] = members[1];
+            let other = members.iter().rposition(|m| *m != members[0]).unwrap();
+            members[0] = members[other];
             assert!(identify(&members).is_err());
             members.pop();
             assert!(identify(&members).is_err());

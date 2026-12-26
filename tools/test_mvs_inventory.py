@@ -43,7 +43,7 @@ class InventoryTest(unittest.TestCase):
             'clones': dict(total=1, catalogued=0, missing=1),
             'total': dict(total=2, catalogued=1, missing=1),
         })
-        self.assertEqual(result['Neo Geo AES catalogued'], ['home'])
+        self.assertEqual(result['Other labels catalogued'], {'home': 'Neo Geo AES'})
 
     def test_reject_inconsistent_metadata(self):
         for entries in [[PARENT, PARENT], [('board', 32, 0)], [('unknown', 32, 0)],
@@ -57,7 +57,7 @@ class InventoryTest(unittest.TestCase):
 
     def test_committed_program_identities(self):
         keys = list(tool.rust_entries(tool.CATALOG.read_text(encoding='utf-8')))
-        self.assertEqual(len({name for name, _, _ in keys}), 130)
+        self.assertEqual(len({name for name, _, _ in keys}), 241)
         self.assertIn(('mslug', 0x200000, 0x08d8daa5), keys)
 
     def test_rust_program_key_not_arbitrary_id_or_crc(self):
