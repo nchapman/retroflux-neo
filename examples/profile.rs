@@ -1,5 +1,5 @@
 //! Capture one synthetic route for offline Lab analysis. Not a hardware benchmark.
-use native_retroflux_neo::Fixture as Core;
+use native_retroflux_ng::Fixture as Core;
 use retroflux_sdk::{Content, CoreError, Step};
 use retroflux_test_host::{TestHost, bench};
 use serde_json::{Value, json};
@@ -68,7 +68,7 @@ fn main() -> Result<(), CoreError> {
     #[cfg(feature = "profile")]
     let mut counters = std::collections::BTreeMap::<_, Vec<_>>::new();
     #[cfg(feature = "profile")]
-    native_retroflux_neo::profile::take(); // Discard the benchmark and verification passes.
+    native_retroflux_ng::profile::take(); // Discard the benchmark and verification passes.
     #[cfg(not(feature = "profile"))]
     let mut times = Vec::new();
     for _ in 0..FRAMES {
@@ -81,7 +81,7 @@ fn main() -> Result<(), CoreError> {
             return Err("unexpected shutdown in synthetic replay".into());
         }
         #[cfg(feature = "profile")]
-        for (name, count) in native_retroflux_neo::profile::take() {
+        for (name, count) in native_retroflux_ng::profile::take() {
             counters.entry(name).or_default().push(count);
         }
     }

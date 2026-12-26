@@ -62,7 +62,7 @@ mise run build:export &&
 ```
 
 No player or prior save is needed. Each plan supplies
-`retroflux_neo_clock=verification` to Rust. Keep reference options on the
+`retroflux_ng_clock=verification` to Rust. Keep reference options on the
 reference side. Do not regenerate missing inputs. Append `--json` to a
 single run for a private report. Check the final frame against the table.
 Exit codes: 0 matched, 1 differing, 2 blocked. Count unrun cases as blocked

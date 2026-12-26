@@ -1,7 +1,7 @@
 # Copy to retroflux.local.toml. The verification pin is macOS arm64 only.
 [paths]
 reference = "/absolute/path/to/trusted/fbneo_rtc.dylib"
-candidate = "target/release/libretroflux_neo_libretro.dylib"
+candidate = "target/release/libretroflux_ng_libretro.dylib"
 # Parent of isolated mvs/ (mslug.zip); no BIOS here.
 content = "/absolute/path/to/private/content"
 

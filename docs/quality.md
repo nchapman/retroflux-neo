@@ -1,4 +1,4 @@
-# Checking retroflux-neo
+# Checking retroflux-ng
 
 The SDK adapter in `src/adapter.rs` owns host callbacks; `libretro/` exports
 it. No content runs generated programs on the MVS machine. The moving bar
@@ -84,7 +84,7 @@ After `mise run build:export`, exercise the trusted library and generate
 metadata with the pinned Lab (Linux: use `.so`):
 
 ```sh
-core=target/release/libretroflux_neo_libretro.dylib
+core=target/release/libretroflux_ng_libretro.dylib
 mise run lab -- conformance --core "$core"
 mise run lab -- core-info --core "$core" --metadata libretro/core-info.toml --output-dir target
 ```

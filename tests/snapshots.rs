@@ -1,9 +1,9 @@
-use native_retroflux_neo::Core;
+use native_retroflux_ng::Core;
 use retroflux_sdk::{Content, Control, Device};
 use retroflux_test_host::TestHost;
 
 fn cold() -> TestHost<Core> {
-    TestHost::load_with_options(Content::None, &[("retroflux_neo_clock", "verification")]).unwrap()
+    TestHost::load_with_options(Content::None, &[("retroflux_ng_clock", "verification")]).unwrap()
 }
 
 fn direction(host: &mut TestHost<Core>, id: u32) {
@@ -62,8 +62,8 @@ fn memory_card_is_host_owned_and_snapshots_require_the_same_wiring() {
         TestHost::<Core>::load_with_options(
             Content::None,
             &[
-                ("retroflux_neo_clock", "verification"),
-                ("retroflux_neo_card", mode),
+                ("retroflux_ng_clock", "verification"),
+                ("retroflux_ng_card", mode),
             ],
         )
         .unwrap()

@@ -1,4 +1,4 @@
-//! Changed for Retroflux Neo (MVS) from retroflux-genesis 4713de3f1a4f70e5087cd4d49ed01344845599e6.
+//! Changed for Retroflux NG (MVS) from retroflux-genesis 4713de3f1a4f70e5087cd4d49ed01344845599e6.
 //! Juergen Buchmueller (Portable Z80), Eke-Eke (Genesis Plus GX); see z80.rs for terms.
 //! Timing and execution reference: FBNeo 88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab, src/cpu/z80 and z80_intf.cpp.
 //! Arithmetic and rotates. Rust port with changes; credits and terms in ../z80.rs.

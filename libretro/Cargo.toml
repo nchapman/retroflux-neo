@@ -1,5 +1,5 @@
 [package]
-name = "retroflux-neo-libretro"
+name = "retroflux-ng-libretro"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -8,7 +8,7 @@ publish.workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
-native_core = { package = "retroflux-neo", path = ".." }
+native_core = { package = "retroflux-ng", path = ".." }
 retroflux-libretro-export.workspace = true
 
 [lints]

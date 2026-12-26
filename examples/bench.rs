@@ -1,5 +1,5 @@
 //! Synthetic SDK throughput, not a hardware correctness test.
-use native_retroflux_neo::Fixture as Core;
+use native_retroflux_ng::Fixture as Core;
 use retroflux_sdk::{Content, CoreError};
 use retroflux_test_host::bench::{self, Inputs};
 

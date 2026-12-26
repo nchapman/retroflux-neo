@@ -1,7 +1,7 @@
 //! Native MVS profiling worker. Use the profile tasks to supply verified inputs.
 #[path = "mvs_profile/transcript.rs"]
 mod transcript;
-use native_retroflux_neo::Core;
+use native_retroflux_ng::Core;
 use retroflux_core::{Host, Session};
 use retroflux_recording::{Frame, Replay, content_id};
 use retroflux_sdk::{Content, CoreError, NativeSession, Step};
@@ -106,7 +106,7 @@ struct Inputs {
 }
 impl Case {
     fn load(&self) -> Result<Inputs> {
-        if self.mode != "mvs" || self.candidate_options != ["retroflux_neo_clock=verification"] {
+        if self.mode != "mvs" || self.candidate_options != ["retroflux_ng_clock=verification"] {
             return Err("expected MVS verification settings and intact cartridge archive".into());
         }
         let game = fs::read(&self.content)?;
@@ -132,7 +132,7 @@ impl Inputs {
     fn boot(&self, bios: &[u8]) -> Result<Machine> {
         NativeSession::load_with_firmware(
             Content::Bytes(&self.game),
-            &[("retroflux_neo_clock", "verification")],
+            &[("retroflux_ng_clock", "verification")],
             &[("neogeo.zip", bios)],
         )
     }
@@ -192,7 +192,7 @@ fn measure(data: &Inputs, bios: &[u8], args: &Args, window: Range<usize>) -> Res
             Mode::Sample => profile_window(&mut machine, &mut counts, frames)?,
             #[cfg(feature = "sample-sound")]
             Mode::Sample => {
-                use native_retroflux_neo::SAMPLE_SOUND;
+                use native_retroflux_ng::SAMPLE_SOUND;
                 use std::sync::atomic::Ordering;
                 SAMPLE_SOUND.store(true, Ordering::Release);
                 let result = advance(&mut machine, &mut counts, frames);
@@ -215,7 +215,7 @@ fn measure(data: &Inputs, bios: &[u8], args: &Args, window: Range<usize>) -> Res
             }
             #[cfg(feature = "profile")]
             Mode::Count => {
-                use native_retroflux_neo::profile::take_mvs;
+                use native_retroflux_ng::profile::take_mvs;
                 // Discard any earlier case, verification replay, load and pre-roll work.
                 for _ in take_mvs() {}
                 for mut input in frames.iter().copied() {
@@ -244,10 +244,10 @@ fn main() -> Result<()> {
     stdin.read_line(&mut line)?;
     let workload: Workload = serde_json::from_str(&line)?;
     if workload.schema != "retroflux.mvs-profile.v1"
-        || workload.project != "retroflux-neo"
+        || workload.project != "retroflux-ng"
         || workload.cases.is_empty()
     {
-        return Err("expected nonempty retroflux-neo workload v1".into());
+        return Err("expected nonempty retroflux-ng workload v1".into());
     }
     if args.mode == Mode::Sample && workload.cases.len() != 1 {
         return Err("sample requires one case".into());

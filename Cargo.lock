@@ -343,7 +343,7 @@ version = "0.2.0"
 source = "git+https://github.com/nchapman/retroflux.git?rev=b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032#b6e28c7e5c8a34e2c0f70a4aa0071c7bad9da032"
 
 [[package]]
-name = "retroflux-neo"
+name = "retroflux-ng"
 version = "0.1.0"
 dependencies = [
  "blake3",
@@ -361,11 +361,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "retroflux-neo-libretro"
+name = "retroflux-ng-libretro"
 version = "0.1.0"
 dependencies = [
  "retroflux-libretro-export",
- "retroflux-neo",
+ "retroflux-ng",
 ]
 
 [[package]]

@@ -19,7 +19,7 @@ CASE = 'mslug-mission1'
 
 
 def workload(suite, case):
-    return dict(schema='retroflux.workload.v1', project='retroflux-neo', cases=[dict(
+    return dict(schema='retroflux.workload.v1', project='retroflux-ng', cases=[dict(
         suite=suite, id=case, frames=4, content_id='a' * 64, recording_checksum='b' * 64,
         recording='private-recording', content='private-cartridge')])
 

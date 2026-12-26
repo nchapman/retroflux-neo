@@ -1,6 +1,6 @@
 //! Offline, read-only reset probe. Never logs paths or ROM contents.
 
-use native_retroflux_neo::mvs::ProgramBus;
+use native_retroflux_ng::mvs::ProgramBus;
 use std::ffi::OsStr;
 use std::io::Read;
 

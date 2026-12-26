@@ -15,10 +15,10 @@ use retroflux_sdk::{
 use std::time::SystemTime;
 
 const BIOS: &str = "neogeo.zip";
-const PANEL: &str = "retroflux_neo_panel";
-const CARD: &str = "retroflux_neo_card";
-const SYSTEM: &str = "retroflux_neo_bios";
-const CLOCK: &str = "retroflux_neo_clock";
+const PANEL: &str = "retroflux_ng_panel";
+const CARD: &str = "retroflux_ng_card";
+const SYSTEM: &str = "retroflux_ng_bios";
+const CLOCK: &str = "retroflux_ng_clock";
 
 /// Native MVS emulator and the implementation behind the libretro export.
 pub struct Core {

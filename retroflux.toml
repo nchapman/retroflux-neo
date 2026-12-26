@@ -1,7 +1,7 @@
 version = 1
 
 [project]
-name = "retroflux-neo"
+name = "retroflux-ng"
 system = "Neo Geo MVS"
 workspace = ".retroflux"
 
@@ -12,7 +12,7 @@ revision = "88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab"
 sha256 = "f3f431af71d1b5146498ea911cac12df4b09d6975c3b3f9e4915b890d9dd9b64"
 
 [modes.mvs]
-candidate_options = ["retroflux_neo_clock=verification"]
+candidate_options = ["retroflux_ng_clock=verification"]
 content = "mvs"
 presets = "suites/gameplay/presets/mvs.json"
 player = "model"

@@ -61,7 +61,7 @@ class DiagnosticsTest(unittest.TestCase):
     def test_replay_profiles(self):
         profile = json.loads((GAMEPLAY / 'presets/mvs.json').read_bytes())
         self.assertEqual(PROJECT['modes']['mvs']['candidate_options'],
-                         ['retroflux_neo_clock=verification'])
+                         ['retroflux_ng_clock=verification'])
         for name, suite in PROJECT['suites'].items():
             with self.subTest(name=name):
                 plan = json.loads((ROOT / suite['plan']).read_bytes())

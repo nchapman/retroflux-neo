@@ -22,7 +22,7 @@ system uses 320×224, 4:3, independent of individual cartridge widths.
 
 ## Firmware
 
-`retroflux_neo_bios` is a startup option. The default `asia-europe-v6`
+`retroflux_ng_bios` is a startup option. The default `asia-europe-v6`
 matches the frozen routes. The other original MVS choices correspond to
 indices 1–14 in `neoMVSRomDesc`; [socket identities](../src/catalog.rs)
 select by size and CRC within the same pinned `neogeo.zip`. A missing

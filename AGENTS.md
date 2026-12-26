@@ -1,4 +1,4 @@
-# Retroflux Neo — Neo Geo MVS only
+# Retroflux NG — Neo Geo MVS only
 
 Port the pinned FBNeo MVS implementation to idiomatic Rust. Read the
 [plan](PLAN.md), [roadmap](ROADMAP.md), [machine boundaries](docs/architecture.md)

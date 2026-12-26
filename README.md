@@ -1,6 +1,6 @@
-# Retroflux Neo
+# Retroflux NG
 
-Retroflux Neo is a **Neo Geo MVS emulator in Rust**. The native Retroflux
+Retroflux NG is a **Neo Geo MVS emulator in Rust**. The native Retroflux
 core and libretro export run the same machine. We port behavior from
 [pinned FBNeo](docs/reference.md), from the BIOS reset vector to the pixels
 and stereo samples delivered to the host.
@@ -33,7 +33,7 @@ With Retroflux on your PATH, run the built-in MVS test program
 (macOS shown; use `.so` on Linux):
 
 ```sh
-retroflux run --core target/release/libretroflux_neo_libretro.dylib --headless --frames 60
+retroflux run --core target/release/libretroflux_ng_libretro.dylib --headless --frames 60
 ```
 
 With no content, the core runs generated 68000 and Z80 programs, not a game.

@@ -36,7 +36,7 @@ jobs:
       - run: mise run build:export
       - name: Exercise the ROM-free export and validate its metadata
         run: |
-          core=target/release/libretroflux_neo_libretro.so
+          core=target/release/libretroflux_ng_libretro.so
           mise run lab -- conformance --core "$core"
           mise run lab -- core-info --core "$core" --metadata libretro/core-info.toml --output-dir target
 

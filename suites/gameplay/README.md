@@ -80,11 +80,11 @@ With the authorized files and both existing locks above, run offline:
 
 ```bash
 mise run build:export
-core=target/release/libretroflux_neo_libretro.dylib
+core=target/release/libretroflux_ng_libretro.dylib
 for trial in mvs-pilot-04 puzzle-pilot-01; do
   mise run lab -- suite run ".retroflux/trials/$trial/lock.json" \
     --reference "$ORACLE" --candidate "$core" --firmware "neogeo.zip=$BIOS" \
-    --candidate-option retroflux_neo_clock=verification
+    --candidate-option retroflux_ng_clock=verification
 done
 ```
 

@@ -1,4 +1,4 @@
-use native_retroflux_neo::Core;
+use native_retroflux_ng::Core;
 use retroflux_sdk::{Content, Control, Device, Emulator, NativeSession};
 use retroflux_test_host::TestHost;
 
@@ -37,7 +37,7 @@ fn relative_controller_selection_reaches_the_running_guest() {
         ("paddle", -250, 0x7f),
     ] {
         let mut host =
-            TestHost::<Core>::load_with_options(Content::None, &[("retroflux_neo_panel", panel)])
+            TestHost::<Core>::load_with_options(Content::None, &[("retroflux_ng_panel", panel)])
                 .unwrap();
         let x = Control {
             device: Device::Mouse,
@@ -132,9 +132,9 @@ fn every_declared_option_loads_and_unknown_values_fail() {
         assert!(load(option.key, "unknown").is_err(), "{}", option.key);
     }
     for (key, value, bytes) in [
-        ("retroflux_neo_panel", "standard", 0x10000),
-        ("retroflux_neo_panel", "gambling", 0x12000),
-        ("retroflux_neo_card", "1mbit", 0x30000),
+        ("retroflux_ng_panel", "standard", 0x10000),
+        ("retroflux_ng_panel", "gambling", 0x12000),
+        ("retroflux_ng_card", "1mbit", 0x30000),
     ] {
         let mut host = TestHost::<Core>::load_with_options(Content::None, &[(key, value)]).unwrap();
         assert_eq!(host.save_ram().unwrap().len(), bytes, "{value}");

@@ -81,7 +81,7 @@ def candidate():
     build = WORK / 'build'
     subprocess.run(['cargo', 'build', '--release', '--locked', '--workspace'], cwd=tree, check=True,
                    env={**os.environ, 'CARGO_TARGET_DIR': str(build)})
-    return next((build / 'release').glob('libretroflux_neo_libretro.*[bo]'))
+    return next((build / 'release').glob('libretroflux_ng_libretro.*[bo]'))
 
 
 def reference_job(case):
@@ -103,10 +103,10 @@ def reference_job(case):
 
 
 def candidate_job(case):
-    options = {'retroflux_neo_clock': 'verification', 'retroflux_neo_panel': case.panel,
-               'retroflux_neo_bios': media.bios_name(case.bios_chip[1])}
+    options = {'retroflux_ng_clock': 'verification', 'retroflux_ng_panel': case.panel,
+               'retroflux_ng_bios': media.bios_name(case.bios_chip[1])}
     if case.card:
-        options['retroflux_neo_card'] = 'normal'
+        options['retroflux_ng_card'] = 'normal'
     return case.game, case.content(media.SETS[case.game]), case.firmware(), options
 
 

@@ -1,4 +1,4 @@
-//! Retroflux Neo Geo MVS core.
+//! Retroflux NG Geo MVS core.
 #![forbid(unsafe_code)]
 
 // Declare each scalar register list once, in wire order. Compound devices
