@@ -1,61 +1,126 @@
 # Retroflux NG
 
-Retroflux NG is a **Neo Geo MVS emulator in Rust**. The native Retroflux
-core and libretro export run the same machine. We port behavior from
-[pinned FBNeo](docs/reference.md), from the BIOS reset vector to the pixels
-and stereo samples delivered to the host.
+A Neo Geo arcade (MVS) emulator for Retroflux, RetroArch and other libretro
+frontends, ported from [FBNeo](https://github.com/libretro/FBNeo) to Rust.
 
-## What works
+It recognizes 241 cartridge sets, counting regional and alternate versions
+separately. There are no downloads yet, so [build it](#build) first.
+No games or BIOS files are included.
 
-The Rust export matched **70,712 steps across 14 frozen gameplay routes**.
-Every step compared video, audio, AV metadata and system RAM. These are
-[diagnostics](docs/lab-diagnostics.md), not full-game tests. Twelve reviewed
-routes form the [acceptance suite](suites/gameplay/acceptance/review.md).
+## Quick start
 
-The [cartridge catalog](docs/mvs.md#cartridge-coverage) covers 234 of the
-675 drivers labeled Neo Geo MVS at the pin. Recognition means the ROM layout
-is known, not that the game can be finished. The current verification setup uses the
-Europe/Asia v6 one-slot BIOS. AES, CD and other arcade systems are out of scope.
+You need two things of your own:
 
-## Build without ROMs
+- **A game ZIP** made for current FBNeo, with every file the game uses
+  ("non-merged"). Leave it zipped. A ZIP with missing or extra files won't load.
+- **`neogeo.zip`**, the BIOS. Any complete one for current FBNeo will do. Put it
+  next to the game or in your frontend's system directory.
 
-Install [mise](https://mise.jdx.dev/) and a C compiler/linker. On Linux also
-install `pkg-config`, `libasound2-dev` and `libudev-dev`. Review `mise.toml`, then:
+### RetroArch
+
+1. [Build the core](#build) and [generate its info file](#retroarch-info-file).
+2. Put the library in **Cores** and the `.info` file in **Core Info**.
+3. Choose **Load Core** and select Retroflux NG, then **Load Content** and
+   open your game ZIP.
+
+### Retroflux
+
+With [Retroflux](https://github.com/nchapman/retroflux) on your PATH (macOS
+shown; use `.so` on Linux):
+
+```sh
+retroflux run --core target/release/libretroflux_ng_libretro.dylib game.zip
+```
+
+## Controls
+
+This is an arcade machine: insert a coin with Select, then press Start.
+
+| Neo Geo | RetroPad | Retroflux keyboard |
+| --- | --- | --- |
+| Joystick | D-pad | Arrow keys |
+| A / B | B / A | Z / X |
+| C / D | Y / X | A / S |
+| Coin | Select | Right Shift |
+| Start | Start | Enter |
+
+Games made for a paddle, trackball, mahjong panel or gambling cabinet get
+those controls automatically. See [cabinet controls](docs/mvs-cabinet.md#controls)
+for their bindings and the service buttons.
+
+## Settings
+
+Changes take effect the next time you load a game.
+
+| Core option | Default | What it does |
+| --- | --- | --- |
+| `retroflux_ng_bios` | `asia-europe-v6` | Chooses the BIOS, including US, Japanese and Universe versions, if it's in your `neogeo.zip`. |
+| `retroflux_ng_panel` | `auto` | Overrides the controls, for example `four-player`. |
+| `retroflux_ng_card` | `disabled` | Adds a memory card. **Back up your saves first:** this changes the save file's size. |
+
+The remaining option, the power-on clock, is for testing. Leave it on `utc`.
+You can also put [several games in one cabinet](docs/mvs-slots.md).
+
+## Saves
+
+Your frontend stores the cabinet's battery-backed memory, and the memory card
+if you enable one. Save states are separate and don't include either. They
+only load with the same game, BIOS and settings, and FBNeo's states won't work.
+
+## Compatibility
+
+- **Games:** the [catalog](docs/mvs.md#cartridge-coverage) covers 234 of the
+  675 arcade sets in the FBNeo version we port. Most of the rest are hacks,
+  homebrew and bootlegs. The [full list](src/catalog/sets.rs) uses FBNeo's
+  short names.
+- **Startup:** we ran 166 sets beside FBNeo for 2,400 frames (about 40 seconds)
+  and 165 matched in picture, sound and memory. The other,
+  [`ironclad`](docs/mvs.md#boot-comparison), starts on a different board there.
+- **Gameplay:** 14 [recorded sessions](docs/lab-diagnostics.md) match FBNeo on
+  all 70,712 frames. They are short routes, not full playthroughs.
+- **Untested:** about 40 alternate versions are recognized but have never been
+  run, because we don't have their ROMs.
+
+Home console (AES) mode and Neo Geo CD aren't supported.
+
+## Build
+
+Install [mise](https://mise.jdx.dev/) and a C compiler. On Debian or Ubuntu,
+also install `pkg-config`, `libasound2-dev` and `libudev-dev`. Review
+[mise.toml](mise.toml), then run this from a checkout:
 
 ```sh
 mise trust
 mise install
-mise run check
 mise run build:export
 ```
 
-With Retroflux on your PATH, run the built-in MVS test program
-(macOS shown; use `.so` on Linux):
+The library is written to `target/release/`: `libretroflux_ng_libretro.dylib`
+on macOS or `libretroflux_ng_libretro.so` on Linux. To try it without a game,
+run it with no content; it plays a small built-in test program.
+
+### RetroArch info file
+
+This writes `target/retroflux_ng_libretro.info` (macOS shown). The first run
+also builds the Retroflux Lab tool:
 
 ```sh
-retroflux run --core target/release/libretroflux_ng_libretro.dylib --headless --frames 60
+mise run lab -- core-info --core target/release/libretroflux_ng_libretro.dylib \
+  --metadata libretro/core-info.toml --output-dir target
 ```
 
-With no content, the core runs generated 68000 and Z80 programs, not a game.
-For a cartridge, supply a supported, self-contained game ZIP and put the
-`neogeo.zip` beside the game or in the host's system directory. A complete
-one for current FBNeo will do: chips are found by size and CRC, so names,
-order and extra files don't matter. See
-[firmware](docs/mvs-slots.md#firmware). No games or firmware are included.
+## Development
 
-## Work on the emulator
+`mise run check` runs formatting, lint, documentation and tests. It needs no
+ROMs, BIOS or reference emulator. Keep all of those out of Git.
 
-- [Roadmap](ROADMAP.md) — next hardware work and how to test it.
-- [Port plan](PLAN.md) and [architecture](docs/architecture.md) — scope,
-  device ownership and timing across one frame.
-- [Cabinet controls and memory cards](docs/mvs-cabinet.md) — startup
-  options, bindings and save sizes. Back up saves before enabling a card.
-- [MVS evidence](docs/mvs.md) and [offline replay](docs/lab-diagnostics.md)
-  — reproduce results without generating recordings.
-- [Quality checks](docs/quality.md) — conformance, profiling and benchmarks.
-- [Source, licenses and attribution](docs/reference.md) — read before
-  porting or distributing. `NOTICE-Retroflux` covers starter material only.
-  Both packages have publishing disabled.
+- [Architecture](docs/architecture.md) and [port plan](PLAN.md): how the machine
+  fits together.
+- [Hardware and test results](docs/mvs.md): what is emulated and how it was checked.
+- [Quality checks](docs/quality.md): comparisons with FBNeo, coverage and benchmarks.
+- [Roadmap](ROADMAP.md): what's next.
+- [Sources and attribution](docs/reference.md): read this before porting code or
+  distributing a build.
 
 ## License
 
