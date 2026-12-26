@@ -39,8 +39,8 @@ At the time of this five-route audit, [catalog coverage](mvs.md#cartridge-covera
 registrations, with 121 catalogued registrations lacking a frozen route
 and 549 not catalogued. No additional game, recording or registration was
 added. The broader [project criteria](../PLAN.md) still require per-driver
-power-on evidence and independent acceptance review. There is no configured
-acceptance suite.
+power-on evidence and independent acceptance review. A later [review](../suites/gameplay/acceptance/review.md)
+accepted twelve routes, including three of these five.
 
 ## What the profiles changed
 

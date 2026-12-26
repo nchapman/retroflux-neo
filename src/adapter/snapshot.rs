@@ -68,7 +68,8 @@ impl Core {
         if skip_image && !self.cartridge {
             return Err("unexpected cartridge presentation delay".into());
         }
-        let mut sticks = [Stick::default(); 4];
+        let mut sticks = self.sticks;
+        sticks.iter_mut().for_each(Stick::forget);
         for stick in &mut sticks[..self.board.panel().ports()] {
             [stick.last_single, stick.previous] = r.read()?;
             if stick.last_single > 15
@@ -111,6 +112,40 @@ mod tests {
             assert!(core.unserialize(&invalid).is_err());
             core.serialize(&mut invalid).unwrap();
             assert!(invalid == running);
+        }
+    }
+
+    #[test]
+    fn reject_headers_and_input_history_from_another_configuration() {
+        let mut core = Core::load(Content::None).unwrap();
+        let mut original = vec![0; SIZE];
+        core.serialize(&mut original).unwrap();
+        // Digest, magic and version, then firmware, set name and terminator.
+        let firmware = 32 + MAGIC.len() + 2;
+        let set = firmware + 32;
+        let clock = set + core.board.set().len() + 1;
+        let (skip, stick) = (clock + 1, clock + 2);
+        let policy = "snapshot firmware, set or clock policy mismatch";
+        let history = "invalid stick history";
+        for (index, value, reason) in [
+            (firmware, original[firmware] ^ 1, policy),
+            (set, b'?', policy),
+            (clock - 1, 1, policy),
+            (clock, 1, policy),
+            (skip, 1, "unexpected cartridge presentation delay"),
+            (stick, 16, history),
+            (stick, 3, history),
+            (stick + 1, 12, history),
+            (stick + 2, 12, history),
+        ] {
+            let mut invalid = original.clone();
+            invalid[index] = value;
+            let (digest, body) = invalid.split_at_mut(32);
+            digest.copy_from_slice(blake3::hash(body).as_bytes());
+            let error = core.unserialize(&invalid).unwrap_err();
+            assert_eq!(error.to_string(), reason, "byte {index}");
+            core.serialize(&mut invalid).unwrap();
+            assert!(invalid == original);
         }
     }
 }

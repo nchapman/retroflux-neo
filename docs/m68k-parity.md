@@ -121,3 +121,13 @@ word calls as in `m68k_in.c`, despite generic PD simulation being off.
   Predecrement stores still issue two separate words in reverse order.
   Generated transfer tests live in `src/mvs/board/tests/transfers.rs`.
   These checks do not establish behavior for nonstandard cartridge maps.
+- A handler chosen by an odd first address also supplies the second byte. An
+  odd word at the end of unmapped space reads `ffff` and an odd write there
+  stops, instead of reaching the next device. An odd long in directly mapped
+  memory is four separate byte reads. `mise run probe -- edges` compares
+  transfers across region boundaries with the pin. It skips the first 16 bytes
+  of work RAM and its mirrors, which hold the results.
+- One difference is deliberate. The pin's SRAM handler (`neogeoWriteWordSRAM`)
+  writes an odd word at `d0ffff`, or a mirror of it, one byte past the 64 KiB
+  array, into the next allocation. Rust does the same when a card or the
+  gambling RAM follows, and otherwise drops that byte.

@@ -12,6 +12,8 @@ and [source and license notes](docs/reference.md).
   `mise run build:export`, review `retroflux.local.toml`, then use the
   [five named MVS suites](docs/lab-diagnostics.md). For one case:
   `mise run lab -- --local retroflux.local.toml suite run --suite mvs-pilot-04 --case mslug-mission1`.
+- `mise run probe` compares generated programs with the private pinned core.
+  See [generated programs](docs/quality.md#generated-programs-against-fbneo).
 - For configured acceptance, run `mise run doctor` and `mise run verify`.
   An empty selection is blocked, not a pass.
 

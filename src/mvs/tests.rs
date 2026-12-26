@@ -142,3 +142,72 @@ fn sample_chips_use_v1_stride_and_leave_the_short_final_socket_zero_filled() {
     assert_eq!(&samples[12..], &[0; 6]);
     assert!(ProgramBus::read_samples(&mut game, &[chips[0], Member::new(3, 0)]).is_err());
 }
+
+#[test]
+fn a_complete_cartridge_loads_every_region_with_either_firmware_layout() {
+    use crate::catalog::tests::{cartridge, firmware};
+
+    // One program, two sprite chips, one sample chip, then fixed and sound.
+    let game = cartridge("puzzledp");
+    for (index, size) in [(0, 0x20000), (1, 0x20000), (11, 0x80000)] {
+        let system = firmware(index, &[0x4e71]);
+        let mut bus = ProgramBus::load_with_bios(&game, &system, index as u8).unwrap();
+        assert_eq!(
+            bus.reset_fetch().unwrap(),
+            ResetFetch {
+                set: "puzzledp",
+                stack: 0x10ff00,
+                pc: 0xc00080,
+                word: 0x4e71,
+            }
+        );
+        assert_eq!(bus.read_word(0x80), Some(0x0101));
+        assert_eq!(bus.graphics.width, 304);
+        assert!(bus.samples[..1024].iter().all(|&v| v == 4));
+        assert_eq!((bus.sound.len(), bus.sound[0]), (0x20000, 6));
+        assert!(bus.delta.is_none());
+        assert_eq!(usize::from(bus.bios_index), index);
+        // Only an alternate BIOS mounts the board's own sound program.
+        assert_eq!(bus.sm1.first().copied(), (index != 0).then_some(0x76));
+        assert!(size == 0x80000 || bus.bios[size..].iter().all(|&v| v == 0));
+        // The archive holds one BIOS. Never substitute it for another.
+        let other = if index == 0 { 1 } else { 0 };
+        assert!(ProgramBus::load_with_bios(&game, &system, other).is_err());
+        assert!(ProgramBus::load_with_bios(&game, &system, 15).is_err());
+    }
+}
+
+#[test]
+fn a_separate_delta_region_loads_beside_the_first_sample_region() {
+    use crate::catalog::{Set, tests::firmware};
+    use crate::media::tests::{fixture, generated};
+
+    // No current catalog entry has dedicated Delta-T chips.
+    const CHIPS: [Member; 7] = [
+        Member::new(0x80000, 1),
+        Member::new(64, 2),
+        Member::new(64, 3),
+        Member::new(512, 4),
+        Member::new(256, 5),
+        Member::new(0x20000, 6),
+        Member::new(0x20000, 7),
+    ];
+    let set = Set {
+        id: "generated",
+        placement: Placement::Linear,
+        width: 320,
+        program: &[CHIPS[0]],
+        sprites: &[CHIPS[1], CHIPS[2]],
+        samples: &[CHIPS[3]],
+        delta: &[CHIPS[4]],
+        fixed: CHIPS[5],
+        sound: CHIPS[6],
+    };
+    let chips = CHIPS.map(|m| generated(m, vec![m.crc as u8; m.size - 4]));
+    let game = fixture(&chips.each_ref().map(Vec::as_slice));
+    let mut archive = Archive::open(&game).unwrap();
+    let bus = ProgramBus::load_cartridge(&mut archive, &set, &firmware(0, &[]), 0).unwrap();
+    let delta = bus.delta.expect("dedicated Delta-T chips");
+    assert_eq!((bus.samples.len(), bus.samples[0]), (512, 4));
+    assert_eq!((delta.len(), delta[0]), (256, 5));
+}

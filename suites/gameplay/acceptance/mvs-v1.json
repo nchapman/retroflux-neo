@@ -1,0 +1,419 @@
+{
+  "version": 1,
+  "reference_options": [
+    "fbneo-neogeo-mode=MVS_EUR",
+    "fbneo-memcard-mode=disabled",
+    "fbneo-cpu-speed-adjust=100%",
+    "fbneo-force-60hz=disabled",
+    "fbneo-fixed-frameskip=0",
+    "fbneo-samplerate=48000",
+    "fbneo-allow-patched-romsets=disabled"
+  ],
+  "firmware": {
+    "neogeo.zip": {
+      "size": 1950045,
+      "blake3": "c55f62372396577b15f987f30a28b101dd94c07e6c48fd582513087022516c41"
+    }
+  },
+  "required_tags": [],
+  "cases": [
+    {
+      "id": "blazstar-gameplay",
+      "recording": "recordings/blazstar-gameplay.rfr",
+      "content": "roms/blazstar.zip",
+      "goal": "Stage 1 is underway. Fly your ship and shoot with B. Release and fire again for a charge shot. Dodge enemies up or down while shooting.",
+      "choices": [
+        "b",
+        "up+b",
+        "down+b",
+        "right",
+        "a",
+        "left"
+      ],
+      "decisions": 114,
+      "hold": 56,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 4312,
+          "label": "Stage 1 The Desert title"
+        },
+        {
+          "frame": 5656,
+          "label": "P1 faces the incoming red formation with the shot gauge charged"
+        },
+        {
+          "frame": 5936,
+          "label": "P1 ship explodes amid the yellow formation"
+        },
+        {
+          "frame": 6008,
+          "label": "Get Ready appears for the next ship; score still zero"
+        }
+      ]
+    },
+    {
+      "id": "bstars2-gameplay",
+      "recording": "recordings/bstars2-gameplay.rfr",
+      "content": "roms/bstars2.zip",
+      "goal": "Play Baseball Stars 2. Pick a team with B. On offense swing at pitches with B. On defense use B to pitch and throw. Score a run. P1: Select inserts a coin. Once credited release Select and use Start once. Use B to confirm and skip tutorials; avoid Start during gameplay.",
+      "choices": [
+        "b",
+        "select",
+        "start",
+        "right+b",
+        "a",
+        "right"
+      ],
+      "decisions": 100,
+      "hold": 48,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 1584,
+          "label": "Sasuke faces Joey in the top of the first"
+        },
+        {
+          "frame": 2890,
+          "label": "Sasuke swings and is out on a 98 km/h pitch"
+        },
+        {
+          "frame": 4800,
+          "label": "Kirikaze swings and the second out appears; score remains 0-0"
+        }
+      ]
+    },
+    {
+      "id": "fatfursp-gameplay",
+      "recording": "recordings/fatfursp-gameplay.rfr",
+      "content": "roms/fatfursp.zip",
+      "goal": "Play Fatal Fury Special. Pick fighter and difficulty with B. Get close, hit with right+B or right+A. Win the first round. P1: Select inserts a coin. Once credited release Select and use Start once. Use B to confirm and skip tutorials; avoid Start during gameplay.",
+      "choices": [
+        "b",
+        "select",
+        "start",
+        "right+b",
+        "right+a",
+        "right"
+      ],
+      "decisions": 103,
+      "hold": 48,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 2064,
+          "label": "Cheng faces Andy Bogard on the waterfront"
+        },
+        {
+          "frame": 3120,
+          "label": "P1 loses the first round with 49 on the timer"
+        },
+        {
+          "frame": 3408,
+          "label": "The next round starts at night"
+        }
+      ]
+    },
+    {
+      "id": "kof97-gameplay",
+      "recording": "recordings/kof97-gameplay.rfr",
+      "content": "roms/kof97.zip",
+      "goal": "Play KOF 97 as P1. On title PRESS 1P BUTTON means START (not B). Select is coin. Press Start with credit to start, also skip the control tutorial with Start. Tap B for Advanced, teammates, order, release with right between confirmations. Attack with right+A to win.",
+      "choices": [
+        "select",
+        "start",
+        "b",
+        "right",
+        "right+a",
+        "a"
+      ],
+      "decisions": 124,
+      "hold": 49,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 3479,
+          "label": "P1 Kyo is knocked down in the mirror match"
+        },
+        {
+          "frame": 4998,
+          "label": "The opposing Kyo wins by KO"
+        },
+        {
+          "frame": 6076,
+          "label": "Goro Daimon faces Kyo in round two"
+        }
+      ]
+    },
+    {
+      "id": "magdrop3-gameplay",
+      "recording": "recordings/magdrop3-gameplay.rfr",
+      "content": "roms/magdrop3.zip",
+      "goal": "Play Magical Drop III. Pick a mode and character with B. Grab colored balls with B and throw with A into matching stacks. Try to clear a vertical group of three. P1: Select inserts a coin. Once credited release Select and use Start once. Use B to confirm and skip tutorials; avoid Start during gameplay.",
+      "choices": [
+        "b",
+        "select",
+        "start",
+        "a",
+        "left",
+        "right"
+      ],
+      "decisions": 96,
+      "hold": 44,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 2338,
+          "label": "P1 pulls down the green ball from the center column"
+        },
+        {
+          "frame": 2376,
+          "label": "P1 holds the green ball at the bottom of the left board"
+        },
+        {
+          "frame": 4224,
+          "label": "The left stack reaches P1 without a scoring clear"
+        }
+      ]
+    },
+    {
+      "id": "neobombe-gameplay",
+      "recording": "recordings/neobombe-gameplay.rfr",
+      "content": "roms/neobombe.zip",
+      "goal": "Play Neo Bomberman battle as White. Release B by moving, tap B to confirm White and enter the maze. Place a bomb by a soft block with B. Move away from blast along the free path.",
+      "choices": [
+        "right",
+        "b",
+        "down",
+        "left",
+        "up"
+      ],
+      "decisions": 128,
+      "hold": 44,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 4752,
+          "label": "Black starts battle 1-1 in the upper left"
+        },
+        {
+          "frame": 4928,
+          "label": "P1 has moved right to the wall by the pool"
+        },
+        {
+          "frame": 5192,
+          "label": "A bomb explodes on the right while Black stays by the pool"
+        }
+      ]
+    },
+    {
+      "id": "neodrift-gameplay",
+      "recording": "recordings/neodrift-gameplay.rfr",
+      "content": "roms/neodrift.zip",
+      "goal": "Play Neo Drift Out. The name timer expired; confirm car with B. On the road accelerate with B. Steer while accelerating. Get the car moving through the starting line.",
+      "choices": [
+        "b",
+        "right+b",
+        "left+b",
+        "right",
+        "a"
+      ],
+      "decisions": 128,
+      "hold": 44,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 4884,
+          "label": "The Celica accelerates from the practice start"
+        },
+        {
+          "frame": 5192,
+          "label": "P1 hits the outside of the bend"
+        },
+        {
+          "frame": 5632,
+          "label": "P1 reaches 194 km/h with 47.20 seconds left"
+        }
+      ]
+    },
+    {
+      "id": "samsho2-gameplay",
+      "recording": "recordings/samsho2-gameplay.rfr",
+      "content": "roms/samsho2.zip",
+      "goal": "P1: Select inserts a coin. Once credited use Start. If no response, release then retry. Confirm menus promptly; release buttons between presses. No more coins during play. Play Samurai Shodown II. Confirm a fighter with B, skip instructions with Start. Approach the opponent on the right and alternate slashes B and A or use B+A for a strong slash. Land a hit.",
+      "choices": [
+        "idle",
+        "select",
+        "start",
+        "b",
+        "a",
+        "right",
+        "right+b",
+        "b+a"
+      ],
+      "decisions": 88,
+      "hold": 56,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 2184,
+          "label": "Haohmaru versus Charlotte begins with 99 on the timer"
+        },
+        {
+          "frame": 3528,
+          "label": "Charlotte lunges toward Haohmaru at the left edge"
+        },
+        {
+          "frame": 4928,
+          "label": "Haohmaru is in POW with 500 points and 31 on the timer"
+        }
+      ]
+    },
+    {
+      "id": "shocktro-gameplay",
+      "recording": "recordings/shocktro-gameplay.rfr",
+      "content": "roms/shocktro.zip",
+      "goal": "Play Shock Troopers. Choose a soldier and route with B. Advance up the battlefield firing at enemies. Aim for kills and progress. P1: Select inserts a coin. Once credited release Select and use Start once. Use B to confirm and skip tutorials; avoid Start during gameplay.",
+      "choices": [
+        "b",
+        "select",
+        "start",
+        "up+b",
+        "right+b",
+        "a"
+      ],
+      "decisions": 103,
+      "hold": 48,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 3936,
+          "label": "P1 fires up the gangplank"
+        },
+        {
+          "frame": 4800,
+          "label": "P1 fires toward two soldiers on deck with the timer at 94"
+        }
+      ]
+    },
+    {
+      "id": "sonicwi2-gameplay",
+      "recording": "recordings/sonicwi2-gameplay.rfr",
+      "content": "roms/sonicwi2.zip",
+      "goal": "Play Aero Fighters 2 on P1. Select inserts a coin. Once credited release Select then press Start. Use B to pick a plane and fire in battle. Move left or right while firing to destroy targets. A drops a bomb. Aim for a high score.",
+      "choices": [
+        "b",
+        "select",
+        "start",
+        "right+b",
+        "left+b",
+        "a"
+      ],
+      "decisions": 94,
+      "hold": 44,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 1320,
+          "label": "P1 enters Stage 1 over the forest"
+        },
+        {
+          "frame": 3696,
+          "label": "A blue beam covers the street at 200 points"
+        },
+        {
+          "frame": 3960,
+          "label": "An explosion reveals power-ups with P1 at 1800 points"
+        }
+      ]
+    },
+    {
+      "id": "spinmast-gameplay",
+      "recording": "recordings/spinmast-gameplay.rfr",
+      "content": "roms/spinmast.zip",
+      "goal": "Play Spin Master. Skip instructions with B. Move right and attack enemies with right+B. Use right+A to jump obstacles. Advance through the level. P1: Select inserts a coin. Once credited release Select and use Start once. Use B to confirm and skip tutorials; avoid Start during gameplay.",
+      "choices": [
+        "b",
+        "select",
+        "start",
+        "right+b",
+        "right+a",
+        "right"
+      ],
+      "decisions": 99,
+      "hold": 44,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 1188,
+          "label": "P1 appears beside the fuel truck and soldiers"
+        },
+        {
+          "frame": 1672,
+          "label": "P1 advances to the skull van"
+        },
+        {
+          "frame": 3608,
+          "label": "P1 respawns at 100 points with no reserve lives"
+        }
+      ]
+    },
+    {
+      "id": "wjammers-gameplay",
+      "recording": "recordings/wjammers-gameplay.rfr",
+      "content": "roms/wjammers.zip",
+      "goal": "P1: Select inserts a coin. Once credited use Start. If no response, release then retry. Confirm menus promptly; release buttons between presses. No more coins during play. Play Windjammers. Confirm player and stage with B; Start or A skips instructions. During the match move up or down to catch the disc, then throw to the right with right+B. Score against the opponent.",
+      "choices": [
+        "idle",
+        "select",
+        "start",
+        "b",
+        "a",
+        "up",
+        "down",
+        "right+b"
+      ],
+      "decisions": 88,
+      "hold": 56,
+      "compare": "video,audio,av,system",
+      "fast": true,
+      "tags": [],
+      "milestones": [
+        {
+          "frame": 3976,
+          "label": "Round 1, Korea versus Italy on the sand court"
+        },
+        {
+          "frame": 4200,
+          "label": "P1 has the disc on the left side of the court"
+        },
+        {
+          "frame": 4704,
+          "label": "Italy scores a three-point goal; Korea trails 00-03"
+        }
+      ]
+    }
+  ]
+}

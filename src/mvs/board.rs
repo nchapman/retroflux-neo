@@ -184,6 +184,11 @@ impl Boot {
         self.mount_card(self.bus.card);
     }
 
+    /// Contacts supplied to the latest frame.
+    pub(crate) fn input(&self) -> Inputs {
+        self.bus.input
+    }
+
     pub(crate) fn panel(&self) -> Panel {
         self.bus.cabinet.panel
     }
@@ -435,6 +440,14 @@ impl MainBus {
         }
         let addr = match addr {
             0x300000..=0x31ffff | 0x340000..=0x35ffff | 0x380000..=0x39ffff => addr & !1,
+            // The first address selects one handler for both bytes, so an odd
+            // word at the end of a region cannot reach the next device.
+            0x37ffff | 0x3bffff | 0x3fffff | 0x41ffff | 0xcfffff | 0xffffff => return 0xffff,
+            0x0fffff | 0x2fffff if self.program.empty => return 0xffff,
+            0xbfffff => {
+                let card = |at| self.card.read(&self.backup, at);
+                return u16::from_be_bytes([card(addr), card(addr + 1)]);
+            }
             _ => addr,
         };
         u16::from_be_bytes([self.read8(at, addr), self.read8(at, addr + 1)])
@@ -460,7 +473,12 @@ impl MainBus {
         } else {
             let [hi, lo] = value.to_be_bytes();
             self.write8(at, addr, hi);
-            self.write8(at, addr + 1, lo);
+            match addr {
+                // As for reads, the first address selects the handler.
+                0x0fffff | 0x3bffff | 0x3fffff | 0xcfffff => {}
+                0xbfffff => self.card.write(&mut self.backup, addr + 1, lo),
+                _ => self.write8(at, addr + 1, lo),
+            }
         }
     }
 
@@ -761,6 +779,11 @@ impl Bus for MainBus {
                 self.video.after_palette(addr)
             }
             0x3c0000..=0x3dffff => self.video.read(at, addr + 2),
+            0x0ffffe..=0x0fffff if self.program.empty => 0xffff,
+            // Off the end of direct memory, each byte finds its own device.
+            0x2fffff if !self.program.empty => {
+                u16::from_be_bytes([self.read8(at, addr + 2), self.read8(at, addr + 3)])
+            }
             0x3bfffe..=0x3bffff
             | 0x3ffffe..=0x3fffff
             | 0x41fffe..=0x41ffff

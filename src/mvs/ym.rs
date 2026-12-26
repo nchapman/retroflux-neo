@@ -23,16 +23,31 @@ use stream::Stream;
 // 144 clocks at 8 MHz per OPN count, expressed in 4 MHz Z80 cycles.
 const COUNT: u64 = 72;
 
+/// BurnOPNTimerCallback truncates `TimerBase * count * TIMER_TICKS_PER_SECOND`
+/// to 1/512 cycle. For a few counts the double lands just below the exact
+/// period, and the timer is then due by the end of the previous cycle.
+fn truncated(period: u64) -> bool {
+    const TICKS_PER_SECOND: f64 = 2_048_000_000.0;
+    const TIMER_BASE: f64 = 1.0 / (8_000_000.0 / 144.0);
+    let ticks = (TIMER_BASE * (period / COUNT) as f64 * TICKS_PER_SECOND) as u64;
+    ticks < period * 512
+}
+
 #[derive(Clone)]
 pub(super) struct Ym {
     address: u8,
     upper_bank: bool,
     psg_address: u8,
     psg: [u8; 16],
+    // Timers are charged through `last`. Until `due` nothing can expire, so
+    // `advance` leaves both alone. Zero forces the next call to settle.
     last: u64,
+    due: u64,
     timer_a: u16,
     timer_b: u8,
     remaining: [u64; 2], // zero means stopped
+    early: u8,           // running timers whose period was truncated
+    yielded: bool,       // this instruction ends the CPU's run
     enabled: u8,
     status: u8,
     stream: Stream,
@@ -46,13 +61,14 @@ impl Ym {
         psg,
         timer_a,
         timer_b,
-        remaining,
-        enabled,
-        status
+        remaining
     );
 
     pub(super) fn save(&self, w: &mut Writer<'_>) -> Result<(), CoreError> {
         self.save_registers(w)?;
+        // The high bits were zero before truncated periods were modeled.
+        w.write(&(self.enabled | self.early << 4))?;
+        w.write(&self.status)?;
         self.stream.save(w)
     }
 
@@ -63,11 +79,18 @@ impl Ym {
         ticks: u64,
     ) -> Result<(), CoreError> {
         self.last = ticks;
+        self.due = 0;
         self.load_registers(r)?;
+        let enabled: u8 = r.read()?;
+        self.status = r.read()?;
+        self.early = enabled >> 4;
+        self.enabled = enabled & 15;
+        self.yielded = false;
         if self.psg_address > 15
             || self.timer_a > 1023
             || self.status > 3
             || self.enabled > 3
+            || self.early > 3
             || self.remaining[0] > 1024 * COUNT
             || self.remaining[1] > 4096 * COUNT
         {
@@ -112,9 +135,12 @@ impl Ym {
             psg_address: 0,
             psg: [0; 16],
             last: 0,
+            due: 0,
             timer_a: 0,
             timer_b: 0,
             remaining: [0; 2],
+            early: 0,
+            yielded: false,
             enabled: 0,
             status: 0,
         }
@@ -128,7 +154,7 @@ impl Ym {
         self.stream.start -= interval;
         let now = self.last;
         self.last -= interval;
-        self.advance(now);
+        self.returned(now);
     }
 
     /// YM2610ResetChip leaves the shared address and bank latched. AY8910Reset
@@ -137,9 +163,11 @@ impl Ym {
         self.psg_address = 0;
         self.psg[..14].fill(0);
         self.last = at;
+        self.due = 0;
         self.timer_a = 0;
         self.timer_b = 0;
         self.remaining = [0; 2];
+        self.early = 0;
         self.enabled = 0;
         self.status = 0;
         self.stream.start = at;
@@ -232,13 +260,18 @@ impl Ym {
         // Enable gates future flag setting, not IRQ delivery for latched flags.
         self.status &= !(value >> 4);
         self.enabled = (value >> 2) & 3;
+        self.due = 0;
         for (i, period) in self.periods().into_iter().enumerate() {
+            // BurnOPNTimerCallback ends the run on a start or a stop.
+            self.yielded |= (value & (1 << i) == 0) != (self.remaining[i] == 0);
             if value & (1 << i) == 0 {
                 self.remaining[i] = 0;
+                self.early &= !(1 << i);
             } else if self.remaining[i] == 0 {
                 // advance() will charge the entire instruction, but a new
                 // timer starts at its OUT callback, not at opcode fetch.
                 self.remaining[i] = period + (at - self.last);
+                self.note_period(i, period);
             }
         }
     }
@@ -253,13 +286,23 @@ impl Ym {
                     cycles = cycles.min(remaining);
                 }
             }
-            self.advance(self.last + cycles);
+            self.settle(self.last + cycles);
         }
+        self.returned(target);
     }
 
     /// BurnTimerUpdate calls TimerA/BOver after ZetRun returns. The callback
     /// reloads from the completed instruction, not the ideal expiry time.
+    #[inline(always)]
     pub(super) fn advance(&mut self, at: u64) {
+        if at >= self.due {
+            self.settle(at);
+        }
+    }
+
+    /// Charge both timers through `at`, making `remaining` current.
+    #[inline(never)]
+    fn settle(&mut self, at: u64) {
         let elapsed = at - self.last;
         self.last = at;
         for (i, period) in self.periods().into_iter().enumerate() {
@@ -267,21 +310,68 @@ impl Ym {
             if left == 0 {
                 continue;
             }
-            self.remaining[i] = if elapsed < left {
-                left - elapsed
+            if elapsed < left {
+                self.remaining[i] = left - elapsed;
             } else {
-                if i == 0 {
-                    self.stream.flush_music(at);
-                    self.stream.fm.timer_a_over();
-                }
-                self.status |= self.enabled & (1 << i);
-                #[cfg(feature = "profile")]
-                crate::profile::sound(|w| w.timers += 1);
-                period
-            };
+                self.expire(i, period);
+                self.yielded = true;
+            }
+        }
+        if std::mem::take(&mut self.yielded) {
+            self.expire_early();
+        }
+        self.due = self.last.saturating_add(self.until_timer());
+    }
+
+    fn expire(&mut self, i: usize, period: u64) {
+        if i == 0 {
+            self.stream.flush_music(self.last);
+            self.stream.fm.timer_a_over();
+        }
+        self.status |= self.enabled & (1 << i);
+        #[cfg(feature = "profile")]
+        crate::profile::sound(|w| w.timers += 1);
+        self.remaining[i] = period;
+        self.note_period(i, period);
+    }
+
+    fn note_period(&mut self, i: usize, period: u64) {
+        self.early &= !(1 << i);
+        self.early |= u8::from(truncated(period)) << i;
+    }
+
+    /// ZetRunEnd: the instruction being executed is the last of this run.
+    pub(super) fn end_run(&mut self) {
+        self.yielded = true;
+        self.due = 0;
+    }
+
+    /// ZetRun returned at `at`. This also settles the timers for a save.
+    pub(super) fn returned(&mut self, at: u64) {
+        self.settle(at);
+        self.expire_early();
+    }
+
+    /// BurnTimerUpdate looks at the timers only when ZetRun returns, so only
+    /// then can a truncated period expire in its second to last cycle.
+    fn expire_early(&mut self) {
+        if self.early == 0 {
+            return;
+        }
+        for (i, period) in self.periods().into_iter().enumerate() {
+            if self.early & (1 << i) != 0 && self.remaining[i] == 1 {
+                self.expire(i, period);
+            }
         }
     }
 
+    /// Cycles from a completed instruction to the next expiry. Only valid
+    /// right after `advance(at)`: a timer write clears `due` until then.
+    pub(super) fn cycles_until_due(&self, at: u64) -> u64 {
+        self.due - at
+    }
+
+    /// The shortest running timer, counted from `last` rather than from now.
     pub(super) fn until_timer(&self) -> u64 {
         self.remaining
             .into_iter()
@@ -298,6 +388,32 @@ impl Ym {
 #[cfg(test)]
 mod tests {
     use super::Ym;
+
+    #[test]
+    fn restore_rejects_impossible_timers_addresses_and_history() {
+        let restore = |ym: &Ym| {
+            let mut bytes = vec![0; 16384];
+            ym.save(&mut super::Writer::new(&mut bytes)).unwrap();
+            Ym::new()
+                .load(&mut super::Reader::new(&bytes), 0, 0)
+                .is_ok()
+        };
+        assert!(restore(&Ym::new()));
+        let cases: [fn(&mut Ym); 7] = [
+            |ym| ym.psg_address = 16,
+            |ym| ym.timer_a = 1024,
+            |ym| ym.status = 4,
+            |ym| ym.enabled = 4,
+            |ym| ym.early = 4,
+            |ym| ym.remaining[0] = 1024 * super::COUNT + 1,
+            |ym| ym.remaining[1] = 4096 * super::COUNT + 1,
+        ];
+        for (i, corrupt) in cases.into_iter().enumerate() {
+            let mut ym = Ym::new();
+            corrupt(&mut ym);
+            assert!(!restore(&ym), "case {i}");
+        }
+    }
 
     // Standalone device probes access the bus between completed instructions.
     impl Ym {
@@ -381,6 +497,7 @@ mod tests {
             reg(&mut ym, 0, 0x25, preset as u8 | 0xfc);
             reg(&mut ym, 0, 0x24, (preset >> 2) as u8);
             reg(&mut ym, 7, 0x27, 5);
+            ym.advance(7);
             let due = 7 + (1024 - u64::from(preset)) * 72;
             assert_eq!(ym.read(due - 1, 0), 0);
             assert_eq!(ym.read(due, 0), 1);
@@ -389,6 +506,7 @@ mod tests {
             let mut ym = Ym::new();
             reg(&mut ym, 0, 0x26, preset);
             reg(&mut ym, 7, 0x27, 10);
+            ym.advance(7);
             let due = 7 + (256 - u64::from(preset)) * 1152;
             assert_eq!(ym.read(due - 1, 0), 0);
             assert_eq!(ym.read(due, 0), 2);
@@ -482,5 +600,173 @@ mod tests {
         assert_eq!(ym.read(5000, 0), 0);
         reg(&mut ym, 5000, 0x27, 10);
         assert_eq!(ym.read(5000 + 1152, 0), 0);
+    }
+
+    // FBNeo 88e7f4a5 truncates a floating-point period to 1/512 cycle, and
+    // looks at its timers only when the Z80 returns. These presets come out
+    // one unit short, so they can fire a cycle early, but only on a return.
+    const SHORT_A: [u16; 8] = [114, 119, 135, 140, 151, 569, 582, 803];
+
+    fn armed(preset: u16) -> Ym {
+        let mut ym = Ym::new();
+        reg(&mut ym, 0, 0x24, (preset >> 2) as u8);
+        reg(&mut ym, 0, 0x25, preset as u8 & 3);
+        reg(&mut ym, 0, 0x27, 5);
+        ym.advance(0); // the writing instruction completes
+        ym
+    }
+
+    #[test]
+    fn a_truncated_period_expires_a_cycle_early_when_the_cpu_returns() {
+        let early: Vec<u16> = (0..1024)
+            .filter(|&preset| {
+                let mut ym = armed(preset);
+                let last = (1024 - u64::from(preset)) * 72 - 1;
+                ym.advance(last);
+                assert!(!ym.irq(), "{preset}: fired without a return");
+                ym.returned(last);
+                ym.irq()
+            })
+            .collect();
+        assert_eq!(early, SHORT_A);
+        let early: Vec<u8> = (0..=255)
+            .filter(|&preset| {
+                let mut ym = Ym::new();
+                reg(&mut ym, 0, 0x26, preset);
+                reg(&mut ym, 0, 0x27, 10);
+                ym.advance(0);
+                ym.returned((256 - u64::from(preset)) * 1152 - 1);
+                ym.irq()
+            })
+            .collect();
+        assert_eq!(early, [35]);
+    }
+
+    #[test]
+    fn a_truncated_period_expires_early_after_the_instruction_that_ends_a_run() {
+        for ends in [true, false] {
+            let mut ym = armed(803);
+            ym.advance(221 * 72 - 12);
+            if ends {
+                ym.end_run();
+            }
+            ym.advance(221 * 72 - 1);
+            assert_eq!(ym.irq(), ends);
+        }
+    }
+
+    #[test]
+    fn stopping_or_resetting_a_truncated_timer_leaves_no_trace_in_a_save() {
+        let saved = |ym: &Ym| {
+            let mut bytes = vec![0; 32768];
+            ym.save(&mut super::Writer::new(&mut bytes)).unwrap();
+            bytes
+        };
+        // Neighbouring presets: only 803 is truncated.
+        let [mut short, mut exact] = [803, 802].map(armed);
+        assert_ne!(short.early, 0);
+        assert_eq!(exact.early, 0);
+        for ym in [&mut short, &mut exact] {
+            reg(ym, 0, 0x25, 0);
+            reg(ym, 0, 0x27, 0);
+            ym.returned(4);
+        }
+        assert!(saved(&short) == saved(&exact), "stopped");
+        let [mut short, mut exact] = [803, 802].map(armed);
+        short.reset(4);
+        exact.reset(4);
+        assert!(saved(&short) == saved(&exact), "reset");
+    }
+
+    #[test]
+    fn a_truncated_period_waits_for_the_last_cycle() {
+        let mut ym = armed(803);
+        ym.returned(221 * 72 - 2);
+        assert!(!ym.irq());
+        ym.returned(221 * 72 - 1);
+        assert!(ym.irq());
+        reg(&mut ym, 221 * 72 - 1, 0x27, 0x15);
+        ym.returned(2 * (221 * 72 - 1) - 1);
+        assert!(!ym.irq(), "the reload counts from the early expiry");
+    }
+
+    #[test]
+    fn starting_or_expiring_the_other_timer_is_also_a_return() {
+        let due = 221 * 72;
+        let mut ym = armed(803);
+        ym.write(due - 1, 1, 7); // load B as well
+        ym.advance(due - 1);
+        assert!(ym.irq());
+        let mut ym = armed(803);
+        ym.write(due - 1, 1, 5); // nothing changes
+        ym.advance(due - 1);
+        assert!(!ym.irq());
+
+        let mut ym = armed(803);
+        reg(&mut ym, 0, 0x26, 255);
+        reg(&mut ym, due - 1 - 1152, 0x27, 7);
+        ym.settle(due - 1 - 1152);
+        assert_eq!(ym.remaining, [1153, 1152]);
+        ym.advance(due - 1);
+        assert_eq!(ym.status, 1, "B is not enabled but still stops the CPU");
+    }
+
+    #[test]
+    fn lazy_timers_match_settling_after_every_instruction() {
+        let mut lazy = Ym::new();
+        let mut eager = Ym::new();
+        let (mut at, mut seed, mut fired) = (0, 1_u32, 0);
+        for step in 0..200_000 {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let pick = seed >> 16;
+            // Ports act at the start of an instruction, before it is charged.
+            if step % 97 == 0 {
+                let (address, value) = match pick % 6 {
+                    // Short presets, including truncated periods.
+                    0 => (0x24, [0xff, 0xc8, 0xfa][pick as usize / 6 % 3]),
+                    1 => (0x25, (pick >> 4) as u8),
+                    2 => (0x26, 0xfc | (pick >> 4) as u8),
+                    _ => (0x27, (pick >> 4) as u8 & 0x3f), // load, enable, clear
+                };
+                for ym in [&mut lazy, &mut eager] {
+                    ym.output(at, 0, address);
+                    ym.output(at, 1, value);
+                }
+            } else if step % 61 == 0 {
+                lazy.end_run();
+                eager.end_run();
+            }
+            at += 4 + u64::from(pick % 20);
+            let before = eager.status;
+            lazy.advance(at);
+            eager.settle(at);
+            assert_eq!(lazy.status, eager.status, "step {step}");
+            fired += u32::from(eager.status & !before != 0);
+            if step % 1000 == 999 {
+                let saved = [&mut lazy, &mut eager].map(|ym| {
+                    ym.returned(at);
+                    let mut bytes = vec![0; 32768];
+                    ym.save(&mut super::Writer::new(&mut bytes)).unwrap();
+                    ym.finish(at);
+                    bytes
+                });
+                assert!(saved[0] == saved[1], "step {step}");
+            }
+        }
+        assert!(fired > 100, "only {fired} timer flags were raised");
+    }
+
+    #[test]
+    fn a_truncated_period_survives_a_snapshot() {
+        let mut ym = armed(803);
+        ym.settle(221 * 72 - 1);
+        let mut bytes = vec![0; 16384];
+        ym.save(&mut super::Writer::new(&mut bytes)).unwrap();
+        let mut other = Ym::new();
+        other
+            .load(&mut super::Reader::new(&bytes), 0, 221 * 72 - 1)
+            .unwrap();
+        other.returned(221 * 72 - 1);
+        assert!(other.irq());
     }
 }

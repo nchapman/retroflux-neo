@@ -65,7 +65,8 @@ cannot be dropped in unchanged. The diagnostic now uses an arcade-specific
 models work and backup RAM, input wires, palette and video ports, IRQs,
 the watchdog deadline and the ticking verification calendar. Watchdog
 expiry restarts the devices without clearing work RAM or consuming a hidden
-frame. A host reset clears work RAM and advances one hidden interval.
+frame. A host reset clears work RAM and advances one hidden interval, which
+sees the contacts of the last visible frame because the host isn't polled.
 It renders the standard fixed and sprite layers in XRGB8888
 and synthesizes YM2610 audio. The 4 MHz Z80 runs M1, including bank changes,
 NMI, timers, ADPCM end flags and IRQ delivery.
@@ -130,8 +131,8 @@ internal restart.
   Check actual presentation (driver declares 304×224, 4:3), duplicates and
   stereo sample counts. The wrapper rounds an audio segment per step and
   reports its rate using the core's centi-Hz timing, not necessarily 48000.
-- **Suite:** `mvs-pilot-04` is a private diagnostic, not the proposed
-  `mvs-v1` acceptance suite. Mission 1, bridge contact and respawn verified. [Setup, generation, review and replay](../suites/gameplay/README.md).
+- **Suite:** `mvs-pilot-04` is a private diagnostic, not part of the
+  [`mvs-v1` acceptance suite](../suites/gameplay/acceptance/review.md). Mission 1, bridge contact and respawn verified. [Setup, generation, review and replay](../suites/gameplay/README.md).
   Reuse an approved lock if supplied; never regenerate a missing asset.
 - **Oracle and gap:** reference self-run: 1 matched, 0 differing, 0 blocked
   through frame 5,120 (video, audio, AV timing/geometry and system RAM).

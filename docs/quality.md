@@ -14,6 +14,11 @@ functions in context. Explain surprising timing constants with a regression
 test. For a fast path, compare against simple execution both inside its safe
 window and at the first event that must stop it.
 
+The check tests three builds. Default features are what ships. `profile`
+adds counters that prove a fast path engaged. All features include
+`diagnostics`, which turns off the 68000 fast paths. It also runs the
+Python tool tests (`mise run test:tools`).
+
 - `mise run coverage` reports native library and integration tests with
   default features. CI installs `cargo-llvm-cov` 0.9.1 and
   `mise exec -- rustup component add llvm-tools-preview`. Inline tests
@@ -25,6 +30,53 @@ window and at the first event that must stop it.
   [the policy](../deny.toml) on lockfile changes. The license check excludes
   unpublished packages, including this workspace and the pinned SDK. Review
   those manually and resolve distribution rights separately.
+
+## Generated programs against FBNeo
+
+Recorded play reaches only part of the board. `mise run probe` covers the
+rest without ROMs. It generates seeded 68000 and Z80 programs, gives the
+chips the sizes and CRCs both loaders expect, and runs the pinned FBNeo
+core and this one with the same contacts. Every picture, PCM block and
+system RAM image must match.
+
+```sh
+mise run probe                             # ten seeds of every program
+mise run probe -- --seeds 50-90 sound bus  # more seeds of some
+mise run probe -- --freeze                 # rewrite the test fixtures
+```
+
+It needs the private reference in `retroflux.local.toml` and stops unless
+its SHA-256 matches `retroflux.toml`. The shipped core refuses a generated
+system ROM, so the tool builds a copy under `target/fbneo-probe` without
+the firmware size and hash. Nothing else differs, and that copy must never
+be distributed. A case whose program doesn't finish, or produces almost
+nothing, counts as blocked, because two stuck machines also match.
+
+[`src/adapter/parity/`](../src/adapter/parity) holds one small case per
+program with FBNeo's checksums. The ordinary tests replay each of them, then
+again across a snapshot into a new session. Freeze them only when a program
+changes, and never to make a differing test pass.
+
+What it covers, and what it can't:
+
+| Program | Covers |
+| --- | --- |
+| `sound` | FM, PSG, ADPCM-A, Delta-T, timers, flags and replies |
+| `video`, `widths` | sprites, chains, shrink, animation, text, raster IRQs, 304 and 320 pixels |
+| `bus`, `edges`, `card` | the memory map, its mirrors, odd addresses at region ends, the memory card |
+| `arithmetic`, `system` | 68000 instructions, flags, exceptions, STOP and timing |
+| `z80`, `interrupts` | Z80 instructions, flags, interrupt modes, NMI, block I/O and banks |
+| `calendar` | uPD4990A commands and rollovers, except [undefined dates](mvs-calendar.md) |
+| `reset`, `watchdog` | both resets during activity |
+| `firmware` | ten other one-slot BIOS positions, one per seed |
+| `panel-*` | every control panel; all but `panel-standard` by system RAM only |
+
+FBNeo wires each panel to particular cartridges, so those cases run another
+cartridge on its side. Its frontend can't press [some contacts](mvs-cabinet.md#controls),
+such as the mahjong keys, Service and Test, so nothing presses them here. Its libretro build can't load a multi-slot cabinet, and no
+catalog set reaches alternate text ROM banking. Those three are checked
+against the source only. The programs are synthetic, so a match here isn't
+evidence that a game boots or plays correctly.
 
 ## Check the export
 
@@ -98,7 +150,7 @@ comparisons, keep captures private, and treat work counts as leads, not time.
   before committing it. Pin exact bytes, reject invalid values, and replay
   after a checkpoint as in [the headless tests](../tests/headless.rs).
   Keep host-owned battery data out of snapshots.
-- `mise run test` also enables `diagnostics`. The display watch records
+- The all-features test build enables `diagnostics`. The display watch records
   one real store per step. For a CPU, observe at the bus, resolve physical
   aliases at access time, and leave unknown instruction PCs absent. Keep
   `retroflux-trace` optional; never ship a diagnostic build as the export.

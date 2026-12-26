@@ -15,6 +15,12 @@ fn tone(fm: &mut Fm, channel: u8, pan: u8) {
     fm.write(false, 0x28, 0xf0 | channel);
 }
 
+fn state(chip: &Fm) -> [u8; 4096] {
+    let mut bytes = [0; 4096];
+    chip.save(&mut Writer::new(&mut bytes)).unwrap();
+    bytes
+}
+
 #[test]
 fn channel_blocks_preserve_clock_phase_mix_and_saved_latches() {
     let mut fm = Fm::new();
@@ -34,12 +40,81 @@ fn channel_blocks_preserve_clock_phase_mix_and_saved_latches() {
         for pair in block {
             assert_eq!(pair, scalar.sample());
         }
-        let state = |chip: &Fm| {
-            let mut bytes = [0; 4096];
-            chip.save(&mut Writer::new(&mut bytes)).unwrap();
-            bytes
-        };
         assert!(state(&fm) == state(&scalar));
+    }
+}
+
+#[test]
+fn blocks_with_modulation_or_shared_state_match_clocked_samples() {
+    // Vibrato and tremolo from a running LFO.
+    let lfo = |fm: &mut Fm| {
+        tone(fm, 1, 0xf7);
+        fm.write(false, 0xa5, 0x26);
+        fm.write(false, 0xa1, 0xff);
+        fm.write(false, 0x6d, 0x80);
+        fm.write(false, 0x22, 15);
+    };
+    // Releasing an SSG shape switches every envelope chip-wide. That ends
+    // a decay already at its sustain level without waiting for a slow step,
+    // even on a channel clocked before the one released.
+    let ssg = |fm: &mut Fm| {
+        tone(fm, 2, 0xc0);
+        for (addr, value) in [(0x9e, 8), (0x8e, 15), (0x6d, 1)] {
+            fm.write(false, addr, value);
+        }
+        tone(fm, 1, 0xc0);
+        fm.render(&mut [[0; 2]; 7]);
+        fm.write(false, 0x28, 2);
+    };
+    let split = |fm: &mut Fm| {
+        tone(fm, 2, 0xc0);
+        for i in 0..3 {
+            fm.write(false, 0xac + i, 0x20 + i);
+            fm.write(false, 0xa8 + i, 0x55 + i);
+        }
+        fm.write(false, 0x27, 0x40);
+    };
+    type Setup = fn(&mut Fm);
+    let cases: [(&str, Setup); 3] = [("lfo", lfo), ("ssg", ssg), ("split", split)];
+    for (name, setup) in cases {
+        // Either side of the shortest block, then across many envelope clocks.
+        for lengths in [[11, 12, 13], [128, 1, 128]] {
+            let mut fm = Fm::new();
+            setup(&mut fm);
+            let mut scalar = fm.clone();
+            for n in lengths {
+                let mut block = vec![[1; 2]; n];
+                fm.render(&mut block);
+                for pair in block {
+                    assert_eq!(pair, scalar.sample(), "{name}");
+                }
+                assert!(state(&fm) == state(&scalar), "{name}");
+            }
+        }
+    }
+}
+
+#[test]
+fn restore_rejects_values_the_registers_cannot_hold() {
+    let cases: [fn(&mut Fm); 9] = [
+        |fm| fm.divider = 3,
+        |fm| fm.high = 0x4000,
+        |fm| fm.split_high = 1,
+        |fm| fm.split[2] = Pitch(0x4000),
+        |fm| fm.channels[3].pitch = Pitch(0x4000),
+        |fm| fm.channels[0].feedback = 8,
+        |fm| fm.channels[0].algorithm = 8,
+        |fm| fm.channels[0].history[1] = -8193,
+        |fm| fm.channels[0].delay = 16385,
+    ];
+    for (i, corrupt) in cases.into_iter().enumerate() {
+        let mut fm = Fm::new();
+        assert!(Fm::new().load(&mut Reader::new(&state(&fm))).is_ok());
+        corrupt(&mut fm);
+        assert!(
+            Fm::new().load(&mut Reader::new(&state(&fm))).is_err(),
+            "case {i}"
+        );
     }
 }
 

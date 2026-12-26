@@ -162,7 +162,8 @@ and each relevant file. This summary does not replace the license.
 
 `NOTICE-Retroflux` covers starter material only. Do not assume a translation
 avoids obligations. Resolve applicable terms, compatibility and authorization
-before deriving code or distributing anything; do not publish from this setup.
+before deriving code or distributing builds. This repository publishes source
+only.
 
 ## Board diagnostic provenance
 
@@ -170,7 +171,8 @@ The private source/build tree is read-only for port development. The
 [verbatim FBNeo license](../LICENSE-FBNeo) at the revision above covers
 the upstream notices, including Team FB Neo © 2004–2025, Final Burn ©
 2001 Dave and the MAME notices. Preserve the original file bytes.
-This is a local, noncommercial diagnostic, not distribution clearance.
+This is a noncommercial source port. These notes record where its behavior
+comes from; they are not legal clearance to redistribute it.
 
 - `src/catalog.rs` and `src/catalog/sets.rs`: board indices 0, 37, 38
   and factual cartridge socket sizes, roles and CRCs from `d_neogeo.cpp`.
@@ -182,7 +184,10 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   Ordinary sessions initialize from UTC rather than FBNeo's local time.
   The fixed verification epoch is a separate, reload-only choice.
   For warm reset follow `retro_reset` → `ForceFrameStep` → `NeoFrame` and
-  the host's subsequent `retro_get_system_av_info` call. In `neo_run.cpp`,
+  the host's subsequent `retro_get_system_av_info` call. The forced frame
+  doesn't poll, so it repeats the last contacts and axes. FBNeo's frontend
+  also reloads its default BIOS on a watchdog reset; that is a DIP setting,
+  not board behavior, so Rust keeps the selected one. In `neo_run.cpp`,
   `neogeoReset` remaps the cartridge before resetting the Z80. Its last
   synchronization can fire a timer against the previous frame's cycle count
   (`timer.cpp`: `BurnTimerEndFrame`, `BurnTimerUpdate`). `BurnYM2610Reset`
@@ -197,7 +202,7 @@ This is a local, noncommercial diagnostic, not distribution clearance.
   `NeoMapActiveCartridge`, `NeoUpdateVector`, `MapVectorTable`, `WriteIO2`),
   `burn_memory.cpp` (zeroed allocation) and `cpu/m68k/m68kcpu.c`
   (`m68k_pulse_reset`, stack before PC). No processor source imported.
-- `src/m68k.rs`, `src/m68k/`: local noncommercial arcade fork of
+- `src/m68k.rs`, `src/m68k/`: noncommercial arcade fork of
   retroflux-genesis `4713de3f1a4f70e5087cd4d49ed01344845599e6`.
   See [component review](cpu-traces.md#file-review-and-limits),
   [GX credits](../NOTICE-Genesis-source.md) and
@@ -243,6 +248,13 @@ The YM2610 operator math in `src/mvs/ym/fm/operator.rs` covers the sine
 table, routing, rate and detune. Its source review also included
 `burn/snd/ym2151.c` (© 1997–2002 Jarek Burczynski, optimization ideas
 by Tatsuyuki Satoh). Retain the file-specific notices.
+
+### Generated comparison programs
+
+`tools/fbneo-probe/` and `src/adapter/parity/` are original generated code
+and CRC-32 results of the pinned core above. They contain no ROM data or
+upstream source. Socket sizes and CRCs of the seven panel sets are facts
+from `d_neogeo.cpp`. Input bindings follow `retro_input.cpp`.
 
 ### Four-point audio
 

@@ -24,6 +24,13 @@ of game coverage.
   per unit, B counts 1,152. A crossing IN/OUT completes before delivery;
   reload starts at the returned CPU time. Timer A also requests music
   rendering and can pulse unkeyed CSM slots. EOS is not the timer IRQ.
+- `BurnOPNTimerCallback` truncates a floating-point period to 1/512 cycle.
+  Timer A presets 114, 119, 135, 140, 151, 569, 582 and 803 and timer B
+  preset 35 come out one unit short. `BurnTimerUpdate` checks timers only
+  when `ZetRun` returns: at the requested cycle, at another expiry, after a
+  timer starts or stops, and after a reply (`ZetRunEnd`). A short period
+  that is one cycle from its end at such a moment expires there. Snapshots
+  keep this in formerly zero bits; older states restore as exact periods.
 - `neogeoReset` clears command, reply, pending and NMI enable **before**
   `NeoMapActiveCartridge` catches up a lagging Z80. Final port writes can
   therefore survive `ZetReset`. The generated `IN; CPL; OUT` reset case

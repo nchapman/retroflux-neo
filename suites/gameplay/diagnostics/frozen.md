@@ -2,8 +2,8 @@
 
 Fourteen private recordings cover 70,712 steps. See the [first two pilots](../README.md)
 for Metal Slug and Puzzle Bobble. The routes below use the
-same [MVS options and firmware](../presets/mvs.json). These are diagnostics,
-not acceptance cases.
+same [MVS options and firmware](../presets/mvs.json). The [acceptance review](../acceptance/review.md)
+gives each one's disposition.
 
 ## Reference and review
 

@@ -3,6 +3,7 @@ use super::{alu::Arithmetic::*, *};
 use retroflux_cpu::decoder;
 
 impl M68k {
+    #[inline(always)]
     #[decoder(
         16,
         profile(
@@ -125,6 +126,7 @@ impl M68k {
         Ok(())
     }
 
+    #[inline(always)]
     fn unary(&mut self, bus: &mut impl Bus, op: u16, size: Size, kind: alu::Arithmetic) -> Exec {
         let ea = self.ea(bus, op, size);
         let value = self.load(bus, ea);
@@ -175,6 +177,7 @@ impl M68k {
         Ok(())
     }
 
+    #[inline(always)]
     #[decoder(16)]
     fn system(&mut self, bus: &mut impl Bus, op: u16) -> Exec {
         match op {

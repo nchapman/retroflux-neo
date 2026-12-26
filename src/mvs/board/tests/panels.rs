@@ -72,8 +72,7 @@ fn extra_sram_long_spills_into_card_allocation_even_without_a_mounted_card() {
         } else {
             assert_eq!(board.bus.read16(0, 0x800000), 0xffff);
             assert_eq!(board.storage_bytes(), 0x12000);
-            let mut bytes = vec![0; 240 * 1024];
-            board.save(&mut Writer::new(&mut bytes)).unwrap();
+            let bytes = snapshot(&board);
             board.bus.write32(0, 0x201ffe, 0xabcd_0000);
             board
                 .restore(Reader::new(&bytes), bytes.len(), false)
@@ -86,11 +85,6 @@ fn extra_sram_long_spills_into_card_allocation_even_without_a_mounted_card() {
 
 #[test]
 fn led_latch_is_inverted_scanned_and_not_cleared_by_reset_or_display_strobe() {
-    fn snapshot(board: &Boot) -> Vec<u8> {
-        let mut bytes = vec![0; 240 * 1024];
-        board.save(&mut Writer::new(&mut bytes)).unwrap();
-        bytes
-    }
     let mut board = machine(Panel::Standard);
     let cold = snapshot(&board);
     board.bus.write8(0, 0x380041, 0x35);
@@ -167,8 +161,7 @@ fn encoder_fraction_and_selector_survive_restore_but_not_reset() {
         let mut board = machine(panel);
         board.advance(input).unwrap();
         board.bus.write8(FRAME, 0x380001, 2);
-        let mut bytes = vec![0; 240 * 1024];
-        board.save(&mut Writer::new(&mut bytes)).unwrap();
+        let bytes = snapshot(&board);
         let mut fresh = machine(panel);
         fresh
             .restore(Reader::new(&bytes), bytes.len(), true)
@@ -181,4 +174,23 @@ fn encoder_fraction_and_selector_survive_restore_but_not_reset() {
         fresh.reset();
         assert_eq!(!fresh.bus.read8(2 * FRAME, 0x300000), 0);
     }
+}
+
+#[test]
+fn restore_rejects_latches_the_connected_panel_does_not_have() {
+    // Panel, selector, second bank, then two encoder positions.
+    let decode = |panel, second, position| {
+        let mut cabinet = Cabinet::default();
+        cabinet.panel = panel;
+        let bytes = [panel as u8, 7, second, position, 0, 0, 0];
+        cabinet.decode(&mut Reader::new(&bytes)).is_ok()
+    };
+    assert!(decode(Panel::Standard, 0, 0));
+    assert!(decode(Panel::FourPlayer, 1, 0));
+    assert!(decode(Panel::Paddle, 0, 9));
+    assert!(decode(Panel::Trackball, 0, 9));
+    assert!(!decode(Panel::NeoTap, 1, 0));
+    assert!(!decode(Panel::Standard, 0, 9));
+    let bytes = [Panel::Paddle as u8, 0, 0, 0, 0, 0, 0];
+    assert!(Cabinet::default().decode(&mut Reader::new(&bytes)).is_err());
 }

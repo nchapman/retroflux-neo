@@ -676,6 +676,73 @@ mod tests {
     }
 
     #[test]
+    fn cached_opaque_tiles_match_uncached_lines_as_their_inputs_change() {
+        // Every pixel is opaque and differs by row, column and tile.
+        let graphics = |seed: usize| {
+            let mut chips = vec![vec![0; 1026 * 64]; 2];
+            for tile in [1, 1025] {
+                for y in 0..16 {
+                    for x in 0..16 {
+                        let pen = (x + 3 * y + tile / 256 + seed) % 15 + 1;
+                        let i = tile * 64 + 2 * y + if x < 8 { 32 } else { 0 };
+                        for plane in 0..4 {
+                            chips[plane / 2][i + plane % 2] |=
+                                ((pen >> plane & 1) << (x % 8)) as u8;
+                        }
+                    }
+                }
+            }
+            Sprites::new(chips)
+        };
+        let (first, second) = (graphics(0), graphics(5));
+        let mut colors = palette();
+        let mut vram = vec![0; 65536];
+        let mut state = State {
+            banks: 1,
+            ..State::default()
+        };
+        // Tiles 1 and 1025 compete for one entry. X=304 touches the edge.
+        for (pass, (sprites, tile, attr, x)) in [
+            (&first, 1, 0x100, 0),
+            (&first, 1, 0x101, 0),
+            (&first, 1, 0x102, 304),
+            (&first, 1, 0x103, 304),
+            (&first, 1025, 0x103, 40),
+            (&first, 1, 0x100, 40),
+            (&second, 1, 0x100, 40),
+            (&second, 1, 0x200, 40),
+            (&second, 1, 0x200, 40),
+            (&second, 1, 0x200, 305),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if pass == 8 {
+                colors[2 * 16 + 7] = 123;
+            }
+            bank(&mut vram, 0, x, 16, 1, 0xfff);
+            vram[0] = tile;
+            vram[1] = attr;
+            let mut lines = vec![0; 320 * 224];
+            for y in 16..32 {
+                // A fresh state and a single line never reach the cache.
+                let mut fresh = State {
+                    banks: 1,
+                    ..State::default()
+                };
+                sprites.draw(&mut lines, &mut fresh, y..y + 1, &vram, 0, &colors);
+                assert!(fresh.opaque.iter().all(Option::is_none));
+            }
+            let mut frame = vec![0; 320 * 224];
+            for slice in [16..19, 19..23, 23..32] {
+                sprites.draw(&mut frame, &mut state, slice, &vram, 0, &colors);
+            }
+            assert!(state.opaque[1].is_some());
+            assert!(frame == lines, "pass {pass}");
+        }
+    }
+
+    #[test]
     fn empty_anchors_still_seed_chains_and_the_next_slice() {
         let sprites = Sprites::new(vec![vec![0xff; 64]; 2]);
         let mut vram = vec![0; 65536];

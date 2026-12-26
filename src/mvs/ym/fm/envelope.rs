@@ -288,3 +288,58 @@ fn scaled(step: i32, ssg: bool, variant: bool) -> i32 {
         4 * step
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn restore_accepts_every_stage_and_rejects_impossible_registers() {
+        let save = |envelope: &Envelope| {
+            let mut bytes = [0; 64];
+            let mut writer = Writer::new(&mut bytes);
+            envelope.save(&mut writer).unwrap();
+            let end = writer.position();
+            (bytes, end)
+        };
+        for stage in [
+            Stage::Attack,
+            Stage::Decay,
+            Stage::Sustain,
+            Stage::Release,
+            Stage::Off,
+        ] {
+            let source = Envelope {
+                stage,
+                ..Envelope::default()
+            };
+            let mut restored = Envelope::default();
+            let (mut bytes, end) = save(&source);
+            restored.load(&mut Reader::new(&bytes)).unwrap();
+            assert!(restored.stage == stage);
+            bytes[end - 1] = 5;
+            assert!(restored.load(&mut Reader::new(&bytes)).is_err());
+        }
+        let cases: [fn(&mut Envelope); 10] = [
+            |e| e.shift = 4,
+            |e| e.shape = 16,
+            |e| e.polarity = 4,
+            |e| e.key_rate = 32,
+            |e| e.total = 1017,
+            |e| e.total = -1,
+            |e| e.sustain = 993,
+            |e| e.sustain = -1,
+            |e| e.rates[3] = 63,
+            |e| e.effective[0] = 94,
+        ];
+        for (i, corrupt) in cases.into_iter().enumerate() {
+            let mut envelope = Envelope::default();
+            corrupt(&mut envelope);
+            let (bytes, _) = save(&envelope);
+            assert!(
+                Envelope::default().load(&mut Reader::new(&bytes)).is_err(),
+                "case {i}"
+            );
+        }
+    }
+}

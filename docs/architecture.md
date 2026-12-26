@@ -89,7 +89,8 @@ bus effects and elapsed time. See [CPU reuse evidence](cpu-traces.md).
 ## Reset, saves and snapshots
 
 A watchdog restart preserves work RAM. A host reset clears it and runs a
-hidden interval. Neither is a cold power-on. Normal startup samples host
+hidden interval with the last frame's contacts and motion. Both forget the
+order of opposing directions. Neither is a cold power-on. Normal startup samples host
 UTC; the [verification profile](reference.md#verification-controls) fixes
 the initial calendar, then advances it from guest cycles.
 

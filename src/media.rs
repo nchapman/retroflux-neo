@@ -155,7 +155,7 @@ impl<'a> Archive<'a> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 fn zip_error(error: zip::result::ZipError) -> String {
     format!("invalid ROM archive: {error}")

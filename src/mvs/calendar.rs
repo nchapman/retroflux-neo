@@ -455,6 +455,21 @@ mod tests {
     }
 
     #[test]
+    fn restore_rejects_unknown_output_and_pulse_modes() {
+        let mut bytes = [0; 64];
+        let mut writer = Writer::new(&mut bytes);
+        Calendar::verification().save(&mut writer).unwrap();
+        let end = writer.position();
+        // The last two bytes select the output, then the pulse mode.
+        for index in [end - 2, end - 1] {
+            assert!(Calendar::load(&mut Reader::new(&bytes), 0).is_ok());
+            let mode = std::mem::replace(&mut bytes[index], 3);
+            assert!(Calendar::load(&mut Reader::new(&bytes), 0).is_err());
+            bytes[index] = mode;
+        }
+    }
+
+    #[test]
     fn scan_restores_partial_shift_edge_history_and_pulse_deadline() {
         let mut rtc = Calendar::verification();
         command(&mut rtc, 0, 12);
