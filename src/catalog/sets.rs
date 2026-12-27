@@ -604,6 +604,7 @@ pub(super) const SETS: &[Set] = &[
         sound: Member::new(0x20000, 0x880a1abd),
         samples: &[Member::new(0x200000, 0x5f89c3b4)],
         delta: &[Member::new(0x100000, 0x72e3add7)],
+        unused: &[Member::new(0x20000, 0x02bf4426)],
         ..PLAIN
     },
     Set {

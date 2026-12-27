@@ -292,6 +292,24 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_second_trackball_bios_does_not_replace_the_default() {
+        let set = SETS.iter().find(|set| set.id == "irrmaze").unwrap();
+        let alternate = Member::new(0x20000, 0x02bf4426);
+        let mut chips = vec![generated(alternate, vec![0x22; 2])];
+        chips.extend(set.sockets().map(|m| generated(m, vec![0x11; 2])));
+        let game = fixture(&chips.iter().map(Vec::as_slice).collect::<Vec<_>>());
+        let bus = crate::mvs::ProgramBus::load(&game, &firmware(0, &[0x4e71])).unwrap();
+        assert_eq!(bus.read_word(0), Some(0x1111));
+
+        let mut members: Vec<_> = set.sockets().chain([alternate]).collect();
+        members.push(alternate);
+        assert!(identify(&members).is_err());
+        members.pop();
+        members.retain(|&m| Some(m) != set.bios);
+        assert!(identify(&members).is_err());
+    }
+
+    #[test]
     fn chips_the_board_never_uses_are_optional() {
         let set = SETS.iter().find(|set| !set.unused.is_empty()).unwrap();
         let mut members: Vec<_> = set.sockets().collect();

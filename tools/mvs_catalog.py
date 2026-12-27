@@ -43,8 +43,9 @@ UNOFFICIAL = {'BDF_BOOTLEG', 'BDF_HOMEBREW', 'BDF_PROTOTYPE'}
 COMPARED = set('cnbe columnsn crswd2bl diggerma froman2b ghostlop ironclad lasthope neonopon neopong neotet '
                'neothndr ngem2k ngfrog poknight zintrckb'.split())
 MAX_CARTRIDGE = 128 * 1024 * 1024
-# The Irritating Maze carries its own system ROM.
-OWN_BIOS = {'irrmaze': (0x20000, 0x853e6b96)}
+# neotrackball slots 35 and 36: NeoLoad68KBIOS selects the first by default.
+# Non-merged archives can also carry the Japanese alternate.
+OWN_BIOS = {'irrmaze': [(0x20000, 0x853e6b96), (0x20000, 0x02bf4426)]}
 
 
 # Field offsets follow src/burn/burnint.h at PIN.
@@ -185,7 +186,9 @@ def generate(source):
             yield f'        {key}: {value},'
         yield f'        width: {video["width"]},'
         if name in OWN_BIOS:
-            yield f'        bios: Some({member(*OWN_BIOS[name])}),'
+            default, *alternates = OWN_BIOS[name]
+            yield f'        bios: Some({member(*default)}),'
+            layout['unused'].extend(alternates)
         for key, members in layout.items():
             value = ', '.join(member(*socket) for socket in members)
             if key == 'sound':
