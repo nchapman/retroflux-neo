@@ -4,8 +4,10 @@ A Neo Geo arcade (MVS) emulator for Retroflux, RetroArch and other libretro
 frontends, ported from [FBNeo](https://github.com/libretro/FBNeo) to Rust.
 
 It recognizes 305 cartridge sets, counting regional and alternate versions
-separately. There are no downloads yet, so [build it](#build) first.
-No games or BIOS files are included.
+separately. [Download the v0.1.0 technical preview](https://github.com/nchapman/retroflux-ng/releases/tag/v0.1.0)
+or [build it](#build). Verify the ZIP against `SHA256SUMS`. No games or BIOS
+files are included. Noncommercial use only. Keep the notices and matching
+`source-vendored.tar.gz` archive with the binaries when redistributing.
 
 ## Quick start
 
@@ -18,18 +20,18 @@ You need two things of your own:
 
 ### RetroArch
 
-1. [Build the core](#build) and [generate its info file](#retroarch-info-file).
+1. Extract the release ZIP, or [build the core](#build) and [generate its info file](#retroarch-info-file).
 2. Put the library in **Cores** and the `.info` file in **Core Info**.
 3. Choose **Load Core** and select Retroflux NG, then **Load Content** and
    open your game ZIP.
 
 ### Retroflux
 
-With [Retroflux](https://github.com/nchapman/retroflux) on your PATH (macOS
-shown; use `.so` on Linux):
+From the extracted ZIP, with [Retroflux](https://github.com/nchapman/retroflux)
+on your PATH (macOS shown; use `.so` on Linux):
 
 ```sh
-retroflux run --core target/release/libretroflux_ng_libretro.dylib game.zip
+retroflux run --core ./retroflux_ng_libretro.dylib game.zip
 ```
 
 ## Controls

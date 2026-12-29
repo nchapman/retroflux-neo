@@ -162,8 +162,9 @@ and each relevant file. This summary does not replace the license.
 
 `NOTICE-Retroflux` covers starter material only. Do not assume a translation
 avoids obligations. Resolve applicable terms, compatibility and authorization
-before deriving code or distributing builds. This repository publishes source
-only.
+before deriving code or distributing builds. Release ZIPs include notices;
+use the matching `source-vendored.tar.gz` for complete corresponding source,
+locked dependencies and offline rebuild instructions.
 
 ## Board diagnostic provenance
 

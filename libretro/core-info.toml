@@ -3,5 +3,11 @@ id = "retroflux_ng"
 expected_name = "retroflux-ng"
 display_name = "Retroflux NG (Neo Geo MVS)"
 systemname = "Neo Geo MVS"
+license = "FBNeo and Genesis Plus GX (non-commercial; see notices)"
 supports_no_game = true
 savestate = true
+
+[[firmware]]
+name = "neogeo.zip"
+description = "Neo Geo MVS BIOS (required for games)"
+required = false
