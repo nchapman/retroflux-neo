@@ -79,15 +79,15 @@ run = "cargo run --release --locked --example bench"
 
 [tasks."bench:compare"]
 description = "Compare synthetic native frames against a trusted local Git revision"
-run = "python3 -B tools/bench_compare.py"
+run = "sh tools/lab.sh bench-compare"
 
 [tasks.profile]
 description = "Profile frozen MVS diagnostics or select --suite NAME / --case ID"
-run = "python3 -B tools/profile_run.py"
+run = "python3 -B tools/mvs_profile.py"
 
 [tasks."profile:compare"]
 description = "Time paired MVS replays against a trusted --base REV"
-run = "python3 -B tools/profile_run.py --compare"
+run = "python3 -B tools/mvs_profile.py --compare"
 
 [tasks.lint]
 depends = ["lock"]

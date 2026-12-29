@@ -4,8 +4,10 @@
 [fourteen MVS diagnostics](../../docs/lab-diagnostics.md). Reuse the approved
 locks and exact inputs offline. The first two pilots below document the
 recording process; do not regenerate them.
-The [SDK and Lab](https://github.com/nchapman/retroflux/blob/b849c518b06e27063c3b895ec0eb8c48230013de/docs/projects.md)
-are pinned to `b849c518b06e27063c3b895ec0eb8c48230013de`.
+The pilots used [SDK and Lab revision b849c51](https://github.com/nchapman/retroflux/blob/b849c518b06e27063c3b895ec0eb8c48230013de/docs/projects.md).
+The SDK stays at that revision for firmware archive and sibling BIOS support.
+[Lab](../../tools/lab.sh) now uses `9685e26ec49bc7ca65b957d2e7d945cc77246497`
+for shared profiling and benchmarks. This does not change the frozen inputs.
 
 ## Frozen private diagnostic
 

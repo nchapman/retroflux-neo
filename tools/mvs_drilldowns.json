@@ -1,0 +1,6 @@
+[
+    {"counter": "m68k.dispatch", "groups": ["m68k.family", "m68k.control", "m68k.ea", "bus.access"]},
+    {"counter": "video.sprite_rows", "groups": ["video.rows"]},
+    {"counter": "z80.dispatch", "groups": ["z80.base", "z80.ed", "z80.cb"]},
+    {"counter": "audio.samples", "groups": ["audio.source"]}
+]

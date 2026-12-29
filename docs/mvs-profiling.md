@@ -18,6 +18,14 @@ mise run lab -- profile contrast --input "$map" --counter m68k.dispatch --frames
 mise run lab -- profile explain --input "$map" --case neobombe-pilot-02/neobombe-gameplay --first 4900 --frames 240 --counter m68k.dispatch
 ```
 
+Both profile tasks use the [MVS adapter](../tools/mvs_profile.py) to select
+frozen diagnostics (not the acceptance duplicates). It passes the checked
+routes and BIOS path on stdin to `sh tools/lab.sh profile capture`, with the
+`mvs_profile` example and [counter groups](../tools/mvs_drilldowns.json).
+Lab runs each timing or counting pass over the whole selection in one process;
+`--timeout` now bounds that entire pass (default 600 seconds). The adapter
+withholds results if the MVS sources change during capture.
+
 Open `index.html` locally or read `report.md`. For a sampled comparison
 choose disjoint windows of one recording. Recapture both; zooming in the
 report doesn't narrow stack samples. macOS `sample` or Linux `perf` must
