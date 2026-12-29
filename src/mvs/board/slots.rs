@@ -48,6 +48,10 @@ impl MainBus {
         self.slots.resident
     }
 
+    pub(super) fn empty(&self) -> bool {
+        self.slots.selected != self.slots.resident
+    }
+
     pub(super) fn capacity(&self) -> usize {
         self.slots.parked.len().max(1)
     }

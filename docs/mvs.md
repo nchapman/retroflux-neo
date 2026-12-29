@@ -24,8 +24,9 @@ not just the first program chip. Clones require self-contained ZIPs.
 The generator covers FBNeo's official sets on the boards, controls and
 encryption listed below, plus 67 homebrew games, prototypes, hacks and
 bootlegs that were compared one at a time. Others are not registered.
-`kizuna4p` has the same chips as `kizuna`, so it isn't listed apart. Its
-four-player mode hasn't been matched to the pin yet. [Multi-slot cabinets](mvs-slots.md) reuse the same cartridge
+`kizuna4p` has the same chips as `kizuna`, so it isn't listed apart. With
+`retroflux_ng_panel=ftc1b` and `retroflux_ng_bios=mv1c-asia` it matched the pin
+in picture, sound and system RAM for 7,200 frames, with two players pressing. [Multi-slot cabinets](mvs-slots.md) reuse the same cartridge
 identities and do not increase the coverage count.
 
 To reproduce, set `FBNEO_REPO` to a checkout of the [pinned source](reference.md).

@@ -97,6 +97,10 @@ pub(super) fn sample(
             input.coins |= u8::from(read(0, pad(14)) != 0) << 5;
             input.coins |= u8::from(read(0, pad(15)) != 0) << 7;
         }
+        // FBNeo ships these cabinets with one hard DIP on: the mahjong panel,
+        // which bpanicdx needs, and four players.
+        Panel::NeoTap => input.dips[0] = 4,
+        Panel::Ftc1b => input.dips[0] = 2,
         _ => (),
     }
     input
@@ -158,6 +162,18 @@ mod tests {
             assert_eq!(hold(Panel::Mahjong, &[(0, key(letter), 1)]).rows, rows);
         }
         assert_eq!(hold(Panel::Standard, &[(0, key(b'a'), 1)]).rows, [0; 3]);
+    }
+
+    #[test]
+    fn only_the_splitter_panels_have_a_hard_dip_on() {
+        for (panel, dips) in [
+            (Panel::Standard, [0, 0]),
+            (Panel::FourPlayer, [0, 0]),
+            (Panel::NeoTap, [4, 0]),
+            (Panel::Ftc1b, [2, 0]),
+        ] {
+            assert_eq!(hold(panel, &[]).dips, dips);
+        }
     }
 
     #[test]

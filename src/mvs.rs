@@ -377,6 +377,10 @@ impl ProgramBus {
                     (&self.bios, offset as usize)
                 }
             }
+            // A JAMMA board repeats its last bank through the whole megabyte.
+            0xc80000..=0xcfffff if self.dedicated => {
+                (&self.bios, 0x60000 | address as usize & 0x1ffff)
+            }
             _ => return None,
         };
         // P1 and SP1 dumps store the low byte of each 68000 word first.

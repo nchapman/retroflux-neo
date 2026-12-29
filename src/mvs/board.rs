@@ -79,7 +79,12 @@ impl Boot {
             w.write(&self.bus.unmounted_head)?;
         }
         w.write(&self.bus.led_latch)?;
-        self.bus.save_protection(w)
+        self.bus.save_protection(w)?;
+        // An empty slot holds the Z80 until a reset lets it go.
+        if self.bus.empty() && !self.bus.sound.ready().bus_request() {
+            w.write(&true)?;
+        }
+        Ok(())
     }
 
     /// Room that these cartridges need in a snapshot beyond any other's.
@@ -134,6 +139,7 @@ impl Boot {
         };
         let led_latch = r.read()?;
         let protection = self.bus.decode_protection(&mut r)?;
+        let released = selected != resident && r.read()?;
         if !self
             .bus
             .cartridge(resident)
@@ -165,6 +171,9 @@ impl Boot {
         self.bus.video = video;
         self.bus.sound.access().install(sound);
         self.bus.bind(selected, resident);
+        if released {
+            self.bus.sound.access().set_bus_request(false);
+        }
         self.bus
             .sound
             .access()
@@ -249,10 +258,11 @@ impl Boot {
         self.bus.program.reset_mapping();
         self.bus.writable = false;
         self.bus.video.reset();
+        let occupied = !self.bus.empty();
         self.bus
             .sound
             .access()
-            .reset(self.start / 3, self.cpu.ticks);
+            .reset(self.start / 3, self.cpu.ticks, occupied);
         self.bus.command = None;
         self.bus.reply_reads = 0;
         self.bus.watchdog = 0;

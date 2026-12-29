@@ -279,3 +279,18 @@ fn a_jamma_board_has_no_card_connector() {
     assert_eq!(machine.bus.read8(0, 0x800001), 0xff);
     assert_eq!(machine.storage_bytes(), 0x10000);
 }
+
+#[test]
+fn a_jamma_board_reads_and_runs_its_repeated_bios_bank() {
+    let mut machine = program(&[0x60fe]);
+    machine.bus.program.dedicated = true;
+    machine.bus.program.bios = vec![0; 0x80000];
+    machine.bus.program.bios[0x60010..0x60014].copy_from_slice(&[0x34, 0x12, 0x78, 0x56]);
+    let bus = &mut machine.bus;
+    assert_eq!(bus.read8(0, 0xca0011), 0x34);
+    assert_eq!(bus.read16(0, 0xca0010), 0x1234);
+    assert_eq!(bus.read32(0, 0xca0010), 0x1234_5678);
+    assert_eq!(bus.fetch16(0, 0xca0012), 0x5678);
+    bus.program.dedicated = false;
+    assert_eq!(bus.read16(0, 0xca0010), 0xffff);
+}

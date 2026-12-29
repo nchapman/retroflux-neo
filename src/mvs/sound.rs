@@ -128,6 +128,10 @@ impl Sound {
         self.bus.board_rom = enabled && !self.bus.sm1.is_empty();
     }
 
+    pub(super) fn bus_request(&self) -> bool {
+        self.bus_request
+    }
+
     pub(super) fn set_bus_request(&mut self, held: bool) {
         self.bus_request = held;
     }
@@ -137,7 +141,7 @@ impl Sound {
         &mut self.bus.ram[..2]
     }
 
-    pub(super) fn reset(&mut self, at: u64, main_cycles: u64) {
+    pub(super) fn reset(&mut self, at: u64, main_cycles: u64, occupied: bool) {
         // neogeoReset clears the port latches before remapping the cartridge.
         self.bus.board_rom = false;
         self.bus.latch = 0;
@@ -152,7 +156,12 @@ impl Sound {
         }
         self.cpu.reset();
         self.cpu.ticks = at;
-        self.bus.banks = INITIAL_BANKS;
+        // neogeoReset lets the Z80 run even on an empty slot, where it keeps
+        // the last cartridge's program and banks.
+        self.bus_request = false;
+        if occupied {
+            self.bus.banks = INITIAL_BANKS;
+        }
         self.bus.ym.reset(at);
     }
 
@@ -597,7 +606,7 @@ mod tests {
         let mut sound = Sound::new(rom, vec![]);
         sound.mount_sm1(sm1);
         for (board, target) in [(false, 0x1234), (true, 0x1256)] {
-            sound.reset(0, 0);
+            sound.reset(0, 0, true);
             sound.select_board_rom(board);
             sound.bus.input(0, 0x030b); // Map C000 at 8000.
             sound.sync(3 * 11);
@@ -635,7 +644,7 @@ mod tests {
         sound.command(3 * FRAME, 0x57);
         sound.finish(3 * FRAME);
         // The last OUT crosses the sync target. Its reply survives ZetReset.
-        sound.reset(FRAME, 3 * (FRAME + 16));
+        sound.reset(FRAME, 3 * (FRAME + 16), true);
         assert_eq!(sound.reply(3 * FRAME), 0xff);
     }
 

@@ -447,7 +447,7 @@ impl ProgramBus {
                 replaced,
                 spilled,
                 ..
-            } if addr & !1 == 0x20aaaa => {
+            } if addr == 0x20aaaa || (!word && addr == 0x20aaab) => {
                 // The pin's upper byte handler falls through to the lower one.
                 let low = *command & 0xff00 | value & 0xff;
                 let steps = match (word, addr & 1) {
@@ -543,6 +543,9 @@ impl ProgramBus {
     pub(super) fn reset_bank(&mut self) {
         if let Protection::Pvc { base, .. } = &mut self.protection {
             *base = BANK as u32;
+        }
+        if let Protection::Header { command, .. } = &mut self.protection {
+            *command = 0;
         }
         self.set_bank(0);
     }

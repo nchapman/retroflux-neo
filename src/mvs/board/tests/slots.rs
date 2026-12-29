@@ -192,3 +192,48 @@ fn only_cartridge_ram_enlarges_a_snapshot() {
     assert_eq!(rack([Board::Svc, Board::Garou]).extra_state(), 0x2000);
     assert_eq!(rack([Board::Svc, Board::Kof2003]).extra_state(), 0x4000);
 }
+
+#[test]
+fn a_reset_on_an_empty_slot_restarts_the_last_sound_program() {
+    let mut board = rack(3);
+    board.advance(Inputs::default()).unwrap();
+    board.bus.write8(board.cpu.ticks, 0x380021, 3);
+    assert!(board.bus.sound.access().bus_request());
+    board.reset();
+    assert!(!board.bus.sound.access().bus_request());
+    board.advance(Inputs::default()).unwrap();
+    let running = board.bus.sound.access().bus_request();
+    let bytes = snapshot(&board);
+    let mut other = rack(3);
+    other
+        .restore(Reader::new(&bytes), bytes.len(), false)
+        .unwrap();
+    assert_eq!(other.bus.sound.access().bus_request(), running);
+    assert!(snapshot(&other) == bytes);
+}
+
+#[test]
+fn every_reset_on_an_empty_slot_keeps_the_last_sound_banks() {
+    // LD A,($f000); OUT ($0c),A; LD A,5; IN A,(8); HALT. The reply names the
+    // bank that the reset left behind.
+    let mut first = ProgramBus::self_test();
+    first.sound = vec![0; 0x10000];
+    first.sound[..10].copy_from_slice(&[0x3a, 0, 0xf0, 0xd3, 12, 0x3e, 5, 0xdb, 8, 0x76]);
+    first.sound[0xf000] = 0x11;
+    first.sound[0x2800] = 0x22;
+    let mut board = Boot::verification_slots(vec![Some(first), None, Some(banked())]).unwrap();
+    let mut reply = |empty: bool, reset: bool| {
+        if empty {
+            board.bus.write8(board.cpu.ticks, 0x380021, 1);
+        }
+        if reset {
+            board.reset();
+        }
+        board.advance(Inputs::default()).unwrap();
+        board.bus.read8(board.cpu.ticks, 0x320000)
+    };
+    assert_eq!(reply(false, false), 0x11);
+    assert_eq!(reply(false, true), 0x11);
+    assert_eq!(reply(true, true), 0x22);
+    assert_eq!(reply(false, true), 0x22);
+}

@@ -769,9 +769,8 @@ PANEL_CHIPS = {
 def panel(name, seed, small=False):
     """Selector writes, strobes and every input port, with contacts moving."""
     r = generator('panel-' + name, seed)
-    # vliner installs no word handler at 0x320000 and FBNeo would crash. The
-    # splitter sets ship with a hard DIP on, which the Rust core leaves off.
-    wide, dips = name != 'gambling', name not in ('neotap', 'ftc1b')
+    # vliner installs no word handler at 0x320000 and FBNeo would crash.
+    wide = name != 'gambling'
     out = [('w8', 0x3a001f, 0), ('sr', 0x2000)]
     for _ in range(10 if small else 34):
         for _ in range(3 if small else 6):
@@ -785,9 +784,7 @@ def panel(name, seed, small=False):
             elif wide:
                 out.append(('w16', 0x380000, r.getrandbits(16)))
             for address in (0x300000, 0x300001, 0x300081, 0x340000, 0x380000, 0x320000):
-                if address == 0x300001 and not dips:
-                    continue
-                word = wide and address & 1 == 0 and (dips or address != 0x300000)
+                word = wide and address & 1 == 0
                 out.append((r.choice(['r8', 'r8', 'r16']) if word else 'r8', address))
         if name == 'gambling':
             for _ in range(4):

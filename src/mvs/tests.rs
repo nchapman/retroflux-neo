@@ -360,6 +360,10 @@ fn a_jamma_board_loads_its_own_bios_banks_and_never_shows_the_game_vectors() {
             [0xc00000, 0xc20000, 0xc40000, 0xc60000].map(|at| bus.read_word(at)),
             [0x0101, 0x0202, 0x0202, 0x0202].map(Some)
         );
+        // The last bank repeats through the rest of the megabyte.
+        assert_eq!(bus.read_word(0xc80000), Some(0x0202));
+        assert_eq!(bus.read_word(0xce0000), Some(0x0202));
+        assert_eq!(bus.rom_long(0xc7fffe), Some(0x0202_0202));
         for board in [false, true] {
             bus.map_vectors(board);
             assert_eq!(bus.read_word(0xc00000), Some(0x0101));

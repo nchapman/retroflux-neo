@@ -20,8 +20,8 @@ reads and latches contacts once per interval.
 | --- | --- |
 | `standard` | Two joysticks. |
 | `four-player` | Ports 3 and 4 on the second bank. Writes to `380061` and `3800e1` switch the entire bank, including coin and diagnostic lines. |
-| `neotap` | The low and high three-bit selectors at `380001` independently choose a player for each socket and echo bit 2 onto Select. |
-| `ftc1b` | Shared player-pair selector and button loopback. |
+| `neotap` | The low and high three-bit selectors at `380001` independently choose a player for each socket and echo bit 2 onto Select. Hard DIP 3 is on, as in the pin. |
+| `ftc1b` | Shared player-pair selector and button loopback. Hard DIP 2 (four players) is on, as in the pin. |
 | `paddle` | Each port's mouse X or left stick decrements its encoder. Selector zero reads position, other selectors read the stick. |
 | `trackball` | P1's mouse, left stick or D-pad increments two counters. The second socket carries mouse buttons and the two players' A/B buttons. |
 | `mahjong` | Keyboard A–N and O/P/Q/R/S for Pon/Chi/Kan/Ron/Reach. Row selects 1, 2 and 4 on socket one. |

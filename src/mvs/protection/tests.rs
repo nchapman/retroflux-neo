@@ -365,3 +365,22 @@ fn impossible_device_states_are_rejected() {
         assert!(bus.protection.load(&mut Reader::new(&[])).is_err());
     }
 }
+
+#[test]
+fn a_header_word_command_needs_the_exact_address() {
+    let mut bus = protected(Board::Kof98, 6 * BANK);
+    bus.write_window(0x20aaab, 0x0090, true);
+    assert_eq!(bus.rom_long(0x100), Some(u32::from_be_bytes(*b"NEO-")));
+}
+
+#[test]
+fn a_reset_forgets_half_a_header_command_but_keeps_the_header() {
+    let mut bus = protected(Board::Kof98, 6 * BANK);
+    bus.write_window(0x20aaaa, 0x0090, true);
+    bus.write_window(0x20aaaa, 0x1200, true);
+    bus.reset_bank();
+    assert_eq!(bus.rom_long(0x100), Some(0x00c2_00fd));
+    // The upper byte is zero again, so the lower one completes a command.
+    bus.write_window(0x20aaab, 0xf0, false);
+    assert_eq!(bus.rom_long(0x100), Some(u32::from_be_bytes(*b"NEO-")));
+}

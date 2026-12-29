@@ -27,8 +27,7 @@ by actual initialization, socket placement and device differences. For
 each new layout, test missing and ambiguous members, first fetch, bank
 transitions and reset before claiming boot. Track unverified sets by name.
 What remains is mostly hacks, homebrew and bootlegs. The official gaps we know
-of are `pulstara` and the `kf2k3pcb` board, whose ROMs we don't have,
-and the four-player mode of `kizuna4p`, which hasn't been matched yet.
+of are `pulstara` and the `kf2k3pcb` board, whose ROMs we don't have.
 
 ## 3. Display
 
