@@ -61,7 +61,10 @@ reviewed cases. Run full acceptance separately from diagnostics.
 
 ## After MVS
 
-Start these once MVS meets its [completion criteria](PLAN.md#what-counts-as-complete).
+Start these once every official MVS set meets the
+[completion criteria](PLAN.md#what-counts-as-complete). That includes the
+prototypes, alternate sets and dedicated boards [listed above](#2-motherboard-and-cartridge-mapping),
+but not hacks, homebrew or bootlegs, which can continue alongside.
 Until then, don't add abstractions for them to the MVS code. Each needs its
 own acceptance suite and never counts toward MVS coverage.
 

@@ -18,8 +18,9 @@ it is never a runtime dependency or fallback.
   persistent storage, reset and deterministic state continuation on both hosts.
 
 AES and Neo Geo CD are [later milestones](ROADMAP.md#after-mvs), started once
-MVS is complete. They don't count toward MVS completion. Pocket and unrelated
-arcade boards are not deliverables.
+the official MVS sets are complete. Hacks, homebrew and bootlegs don't delay
+that start, but still count toward MVS completion; AES and CD don't. Pocket
+and unrelated arcade boards are not deliverables.
 Retain source notices and frozen MVS pins.
 
 ## How to port a behavior
