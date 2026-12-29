@@ -81,7 +81,8 @@ only load with the same game, BIOS and settings, and FBNeo's states won't work.
 - **Untested:** about 40 alternate versions are recognized but have never been
   run, because we don't have their ROMs.
 
-Home console (AES) mode and Neo Geo CD aren't supported.
+Home console (AES) mode and Neo Geo CD aren't supported yet. Both are
+[planned](ROADMAP.md#after-mvs) once arcade support is complete.
 
 ## Build
 

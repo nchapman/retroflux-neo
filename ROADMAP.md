@@ -58,3 +58,31 @@ the [acceptance suite](suites/gameplay/acceptance/review.md). Replace its weak
 routes with stronger recordings. The Metal Slug pilot doesn't get past the bridge crate. Identify missing gameplay by hardware behavior;
 request approval before [recording](suites/gameplay/README.md). Promote only
 reviewed cases. Run full acceptance separately from diagnostics.
+
+## After MVS
+
+Start these once MVS meets its [completion criteria](PLAN.md#what-counts-as-complete).
+Until then, don't add abstractions for them to the MVS code. Each needs its
+own acceptance suite and never counts toward MVS coverage.
+
+### 7. AES
+
+Add the home console's BIOS, memory mapping and inputs using the existing
+cartridges. Use it to find where shared chips end and a machine begins.
+
+### 8. Neo Geo CD
+
+Build a second machine in this repository and the same core, selected by
+disc content. Share the 68000, Z80, YM2610 and video devices. Keep its bus,
+media and snapshot format separate from MVS. The pinned FBNeo covers it in
+`neo_run.cpp` (`NEO_SYS_CD`) and the `neocdz` driver.
+
+1. **BIOS boot:** memory map, CD refresh rate, inputs and built-in memory card.
+2. **Data loading:** CHD and CUE images, LC8951 controller, drive commands,
+   sector interrupts and DMA. Review `retroflux-dc` for reusable disc code.
+3. **CD audio:** track playback, position reporting and mixing with the YM2610.
+
+Program, graphics and samples are RAM here, not immutable ROM. Test that
+uploads invalidate cached sprites and tiles, that writes to Z80 or sample
+RAM discard speculative sound work, and that snapshots taken mid-load
+continue exactly. MVS performance must not regress.

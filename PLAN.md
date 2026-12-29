@@ -17,7 +17,9 @@ it is never a runtime dependency or fallback.
 - **Host contract:** loading, controls, frame presentation, memory views,
   persistent storage, reset and deterministic state continuation on both hosts.
 
-AES, Neo Geo CD, Pocket and unrelated arcade boards are not deliverables.
+AES and Neo Geo CD are [later milestones](ROADMAP.md#after-mvs), started once
+MVS is complete. They don't count toward MVS completion. Pocket and unrelated
+arcade boards are not deliverables.
 Retain source notices and frozen MVS pins.
 
 ## How to port a behavior

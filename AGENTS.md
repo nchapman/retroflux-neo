@@ -1,6 +1,7 @@
-# Retroflux NG — Neo Geo MVS only
+# Retroflux NG — Neo Geo MVS
 
-Port the pinned FBNeo MVS implementation to idiomatic Rust. Read the
+Port the pinned FBNeo MVS implementation to idiomatic Rust. AES and Neo Geo
+CD come [after MVS](ROADMAP.md#after-mvs); don't start them early. Read the
 [plan](PLAN.md), [roadmap](ROADMAP.md), [machine boundaries](docs/architecture.md)
 and [source and license notes](docs/reference.md).
 
