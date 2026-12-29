@@ -269,3 +269,13 @@ fn coins_only_reach_the_gambling_port_of_a_board_without_the_usual_wires() {
     bus.cabinet.panel = Panel::Gambling;
     assert_eq!(bus.read8(0, 0x280001) & 3, 0);
 }
+
+#[test]
+fn a_jamma_board_has_no_card_connector() {
+    let mut machine = program(&[0x60fe]);
+    machine.bus.program.dedicated = true;
+    machine.mount_card(Card::Wide);
+    machine.bus.write8(0, 0x800001, 0x12);
+    assert_eq!(machine.bus.read8(0, 0x800001), 0xff);
+    assert_eq!(machine.storage_bytes(), 0x10000);
+}

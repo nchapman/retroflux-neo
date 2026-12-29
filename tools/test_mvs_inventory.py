@@ -57,7 +57,7 @@ class InventoryTest(unittest.TestCase):
 
     def test_committed_program_identities(self):
         keys = list(tool.rust_entries(tool.CATALOG.read_text(encoding='utf-8')))
-        self.assertEqual(len({name for name, _, _ in keys}), 241)
+        self.assertEqual(len({name for name, _, _ in keys}), 305)
         self.assertIn(('mslug', 0x200000, 0x08d8daa5), keys)
 
     def test_rust_program_key_not_arbitrary_id_or_crc(self):

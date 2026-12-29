@@ -3,7 +3,7 @@
 A Neo Geo arcade (MVS) emulator for Retroflux, RetroArch and other libretro
 frontends, ported from [FBNeo](https://github.com/libretro/FBNeo) to Rust.
 
-It recognizes 241 cartridge sets, counting regional and alternate versions
+It recognizes 305 cartridge sets, counting regional and alternate versions
 separately. There are no downloads yet, so [build it](#build) first.
 No games or BIOS files are included.
 
@@ -69,16 +69,17 @@ only load with the same game, BIOS and settings, and FBNeo's states won't work.
 
 ## Compatibility
 
-- **Games:** the [catalog](docs/mvs.md#cartridge-coverage) covers 234 of the
+- **Games:** the [catalog](docs/mvs.md#cartridge-coverage) covers 298 of the
   675 arcade sets in the FBNeo version we port. Most of the rest are hacks,
   homebrew and bootlegs. The [full list](src/catalog/sets.rs) uses FBNeo's
   short names.
-- **Startup:** we ran 166 sets beside FBNeo for 2,400 frames (about 40 seconds)
-  and 165 matched in picture, sound and memory. The other,
-  [`ironclad`](docs/mvs.md#boot-comparison), starts on a different board there.
+- **Startup:** we ran 294 sets beside FBNeo for 2,400 frames (about 40 seconds)
+  and 289 matched in picture, sound and memory. The [other five](docs/mvs.md#boot-comparison)
+  need a different setup to compare. They matched too, three of them in picture
+  and sound only.
 - **Gameplay:** 14 [recorded sessions](docs/lab-diagnostics.md) match FBNeo on
   all 70,712 frames. They are short routes, not full playthroughs.
-- **Untested:** about 40 alternate versions are recognized but have never been
+- **Untested:** nine alternate versions are recognized but have never been
   run, because we don't have their ROMs.
 
 Home console (AES) mode and Neo Geo CD aren't supported yet. Both are

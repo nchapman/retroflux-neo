@@ -55,6 +55,8 @@ pub struct ProgramBus {
     no_coins: bool,
     /// Runs on its own system ROM, so it can't share a motherboard.
     own_bios: bool,
+    /// A one-game board, whose system ROM never shows the cartridge's vectors.
+    dedicated: bool,
     sound: Vec<u8>,
     samples: Vec<u8>,
     delta: Option<Vec<u8>>,
@@ -97,6 +99,16 @@ impl System {
             sfix: archive.read_first(catalog::SFIX)?,
         })
     }
+}
+
+/// The 128 KiB banks a JAMMA board shows with its switches set to Asia/Europe:
+/// one at the start, chosen by the lowest region switch, then one by both.
+fn dedicated_bios(rom: &[u8]) -> Vec<u8> {
+    [1, 2, 2, 2]
+        .iter()
+        .flat_map(|bank| &rom[bank * 0x20000..][..0x20000])
+        .copied()
+        .collect()
 }
 
 impl ProgramBus {
@@ -163,7 +175,8 @@ impl ProgramBus {
         index: u8,
     ) -> Result<Self, String> {
         let mut sound = game.read_first(set.sound)?;
-        if set.wiring == Wiring::Cmc50 {
+        let dedicated = set.wiring == Wiring::Dedicated;
+        if dedicated || set.wiring == Wiring::Cmc50 {
             sound = cipher::sound(sound);
         }
         let mut samples = Self::read_samples(game, set.samples)?;
@@ -182,6 +195,7 @@ impl ProgramBus {
         } = System::load(firmware, index).map_err(|e| format!("neogeo.zip: {e}"))?;
         // FBNeo only lets a Universe BIOS replace a cartridge's own.
         let (index, bios) = match set.bios {
+            Some(own) if dedicated => (0, dedicated_bios(&game.read_first(own)?)),
             Some(own) if !catalog::is_universe(index) => (0, game.read_first(own)?),
             _ => (index, bios),
         };
@@ -197,6 +211,7 @@ impl ProgramBus {
         let chips = cipher::sprites(set.wiring, chips, &sound);
         let text = match set.fixed {
             Some(chip) => game.read_first(chip)?,
+            None if dedicated => cipher::dedicated_text(&chips),
             None => cipher::text(&chips),
         };
         let mut graphics = video::Graphics::new(set.width, text, sfix, chips);
@@ -205,11 +220,18 @@ impl ProgramBus {
         graphics.limit_sprites = matches!(set.id, "bstars" | "bstarsh");
         let mut program =
             Self::assemble(set.id, set.placement, cart, bios, sound, samples, graphics);
+        let mut start = 0;
+        for &member in set.overlay {
+            let chip = game.read_first(member)?;
+            program.cart[start..start + chip.len()].copy_from_slice(&chip);
+            start += chip.len();
+        }
         cipher::program(set.board, &mut program.cart);
         program.protect(Protection::new(set.board, &program.cart));
         program.panel = set.panel;
         program.no_coins = set.board == Board::VLiner;
         program.own_bios = set.bios.is_some();
+        program.dedicated = dedicated;
         program.bios_index = index;
         program.sm1 = sm1;
         if !set.delta.is_empty() {
@@ -225,7 +247,8 @@ impl ProgramBus {
             return Ok(Vec::new());
         };
         let mut samples = vec![0; members.len() * stride];
-        for (slot, &member) in samples.chunks_exact_mut(stride).zip(members) {
+        let chips = samples.chunks_exact_mut(stride).zip(members);
+        for (slot, &member) in chips.filter(|(_, member)| member.crc != 0) {
             slot[..member.size].copy_from_slice(&game.read_first(member)?);
         }
         Ok(samples)
@@ -254,6 +277,14 @@ impl ProgramBus {
                 let words = cart.as_chunks::<2>().0.iter().zip(other.as_chunks::<2>().0);
                 cart = words.flat_map(|(&[a, b], &[c, d])| [a, b, c, d]).collect();
             }
+            Placement::Bytes => {
+                let other = sockets.next().expect("expected a P pair");
+                cart = cart
+                    .into_iter()
+                    .zip(other)
+                    .flat_map(<[u8; 2]>::from)
+                    .collect();
+            }
             Placement::Sma => cart.splice(..0, vec![0; BANK - cart.len()]).for_each(drop),
         }
         for chip in sockets {
@@ -274,6 +305,7 @@ impl ProgramBus {
             panel: Panel::Standard,
             no_coins: false,
             own_bios: false,
+            dedicated: false,
             sound,
             samples,
             delta: None,
@@ -339,7 +371,7 @@ impl ProgramBus {
             0x200000..=0x2fffff => (&self.cart, self.bank_offset(address)),
             BIOS_BASE..=0xc7ffff => {
                 let offset = address - BIOS_BASE;
-                if !self.empty && self.board_vectors && offset < VECTOR_BYTES {
+                if !self.empty && !self.dedicated && self.board_vectors && offset < VECTOR_BYTES {
                     (&self.cart, offset as usize)
                 } else {
                     (&self.bios, offset as usize)

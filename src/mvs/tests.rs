@@ -152,7 +152,7 @@ fn sample_chips_use_v1_stride_and_leave_the_short_final_socket_zero_filled() {
     let samples = ProgramBus::read_samples(&mut game, &chips).unwrap();
     assert_eq!(&samples[..12], b"123456789abc");
     assert_eq!(&samples[12..], &[0; 6]);
-    assert!(ProgramBus::read_samples(&mut game, &[chips[0], Member::new(3, 0)]).is_err());
+    assert!(ProgramBus::read_samples(&mut game, &[chips[0], Member::new(3, 1)]).is_err());
 }
 
 #[test]
@@ -273,6 +273,100 @@ fn interleaved_program_chips_alternate_words_before_the_banked_chip() {
     assert_eq!(bus.read_word(0x200000), Some(0x5555));
     bus.write_window(0x2ffff0, 1, true);
     assert_eq!(bus.read_word(0x200000), Some(0x5555));
+}
+
+#[test]
+fn byte_wide_program_chips_alternate_bytes_before_the_banked_chip() {
+    let bus = with_program(
+        Placement::Bytes,
+        vec![
+            [0x11, 0x22].repeat(BANK / 4),
+            [0x33, 0x44].repeat(BANK / 4),
+            vec![0x55; BANK],
+        ],
+    );
+    assert_eq!(bus.rom_long(0x80), Some(0x33114422));
+    assert_eq!(bus.rom_long(0xffffc), Some(0x33114422));
+    assert_eq!(bus.read_word(0x200000), Some(0x5555));
+}
+
+#[test]
+fn overlay_chips_replace_the_start_of_the_program_and_an_undumped_sample_is_silent() {
+    use crate::catalog::{PLAIN, Set, tests::firmware};
+    use crate::media::tests::{fixture, generated};
+
+    const UNDUMPED: Member = Member::new(256, 0);
+    const CHIPS: [Member; 7] = [
+        Member::new(0x100000, 1),
+        Member::new(0x20000, 2),
+        Member::new(0x20000, 3),
+        Member::new(64, 4),
+        Member::new(64, 5),
+        Member::new(0x20000, 6),
+        Member::new(0x20000, 7),
+    ];
+    let set = Set {
+        id: "generated",
+        program: &[CHIPS[0]],
+        overlay: &[CHIPS[1], CHIPS[2]],
+        sprites: &[CHIPS[3], CHIPS[4]],
+        fixed: Some(CHIPS[5]),
+        sound: CHIPS[6],
+        samples: &[UNDUMPED],
+        ..PLAIN
+    };
+    let chips = CHIPS.map(|m| generated(m, vec![m.crc as u8; m.size - 4]));
+    let game = fixture(&chips.each_ref().map(Vec::as_slice));
+    let mut archive = Archive::open(&game).unwrap();
+    let bus = ProgramBus::load_cartridge(&mut archive, &set, &firmware(0, &[]), 0).unwrap();
+    let words = [0x80, 0x1ff00, 0x20000, 0x3ff00, 0x40000].map(|at| bus.read_word(at).unwrap());
+    assert_eq!(words, [0x0202, 0x0202, 0x0303, 0x0303, 0x0101]);
+    assert_eq!(bus.samples, [0; 256]);
+}
+
+#[test]
+fn a_jamma_board_loads_its_own_bios_banks_and_never_shows_the_game_vectors() {
+    use crate::catalog::{PLAIN, Set, tests::firmware};
+    use crate::media::tests::{fixture, generated};
+
+    const CHIPS: [Member; 5] = [
+        Member::new(0x80000, 1),
+        Member::new(0x100000, 2),
+        Member::new(0x400000, 3),
+        Member::new(0x400000, 4),
+        Member::new(0x80000, 5),
+    ];
+    let set = Set {
+        id: "generated",
+        wiring: Wiring::Dedicated,
+        bios: Some(CHIPS[0]),
+        program: &[CHIPS[1]],
+        sprites: &[CHIPS[2], CHIPS[3]],
+        sound: CHIPS[4],
+        ..PLAIN
+    };
+    let raw = CHIPS.map(|m| {
+        // Each 128 KiB of the system ROM holds its own number.
+        let byte = |i: usize| if m == CHIPS[0] { i >> 17 } else { i ^ (i >> 9) } as u8;
+        generated(m, (0..m.size - 4).map(byte).collect())
+    });
+    let game = fixture(&raw.each_ref().map(Vec::as_slice));
+    let mut archive = Archive::open(&game).unwrap();
+    // Not even a Universe BIOS replaces the board's own.
+    for index in [0, 19] {
+        let system = firmware(usize::from(index), &[]);
+        let mut bus = ProgramBus::load_cartridge(&mut archive, &set, &system, index).unwrap();
+        assert_eq!(
+            [0xc00000, 0xc20000, 0xc40000, 0xc60000].map(|at| bus.read_word(at)),
+            [0x0101, 0x0202, 0x0202, 0x0202].map(Some)
+        );
+        for board in [false, true] {
+            bus.map_vectors(board);
+            assert_eq!(bus.read_word(0xc00000), Some(0x0101));
+        }
+        assert_eq!(bus.bios_index, 0);
+        assert!(bus.sound == cipher::sound(raw[4].clone()));
+    }
 }
 
 #[test]

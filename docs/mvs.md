@@ -7,11 +7,11 @@ labeled `Neo Geo MVS`. Count each short name once, including clones.
 
 | MVS drivers | Total | Catalogued | Missing |
 | --- | ---: | ---: | ---: |
-| Parents | 245 | 166 | 79 |
-| Clones | 430 | 68 | 362 |
-| Total | 675 | 234 | 441 |
+| Parents | 245 | 175 | 70 |
+| Clones | 430 | 123 | 307 |
+| Total | 675 | 298 | 377 |
 
-The 241 layouts in the Rust table include five AES-labeled clones and two
+The 305 layouts in the Rust table include five AES-labeled clones and two
 homebrew games labeled only `Neo Geo`. Do not count those as MVS drivers or
 infer AES support. The label is a reproducible
 inventory filter, not an electrical compatibility test. Review ambiguous
@@ -19,11 +19,13 @@ registrations in `d_neogeo.cpp` against their actual hardware before changing
 the scope. The BIOS is a dependency, not a game.
 
 Fourteen catalogued MVS drivers have [frozen gameplay evidence](lab-diagnostics.md).
-The other 220 have no such evidence. Match every socket by size and CRC,
+The other 284 have no such evidence. Match every socket by size and CRC,
 not just the first program chip. Clones require self-contained ZIPs.
 The generator covers FBNeo's official sets on the boards, controls and
-encryption listed below, plus sixteen homebrew games, prototypes and
-bootlegs that were compared one at a time. Others are not registered. [Multi-slot cabinets](mvs-slots.md) reuse the same cartridge
+encryption listed below, plus 67 homebrew games, prototypes, hacks and
+bootlegs that were compared one at a time. Others are not registered.
+`kizuna4p` has the same chips as `kizuna`, so it isn't listed apart. Its
+four-player mode hasn't been matched to the pin yet. [Multi-slot cabinets](mvs-slots.md) reuse the same cartridge
 identities and do not increase the coverage count.
 
 To reproduce, set `FBNEO_REPO` to a checkout of the [pinned source](reference.md).
@@ -39,8 +41,10 @@ python3 -B tools/mvs_catalog.py --source "$FBNEO_REPO" | cmp - src/catalog/sets.
 
 | Hardware | Where |
 | --- | --- |
-| Program placement: linear, exchanged halves, two interleaved chips, SMA | `src/mvs.rs` |
+| Program placement: linear, exchanged halves, two chips interleaved by word or byte, replacement chips, SMA | `src/mvs.rs` |
 | Encrypted sprites and text (CMC42, CMC50), sound program (CMC50) and samples (PCM2) | `src/mvs/cipher.rs` |
+| Prototype sprites, one bit plane to a chip | `src/mvs/cipher.rs` |
+| One-game JAMMA boards: `ms5pcb`, `svcpcb`, `svcpcba` | `src/mvs.rs`, `src/mvs/cipher.rs` |
 | Encrypted programs: KOF '98, SMA and PVC boards, PCM2 block order | `src/mvs/cipher.rs` |
 | Devices in the banked window: link port, Fatal Fury 2, KOF '98, Metal Slug X, SMA, PVC | `src/mvs/protection.rs` |
 | Paddle, trackball, mahjong and gambling controls | [cabinet wiring](mvs-cabinet.md) |
@@ -49,15 +53,29 @@ Riding Hero's link port behaves as it does with no second cabinet, as in the
 pin. The Irritating Maze carries its own system ROM, which runs instead of
 the chosen BIOS unless that is a Universe BIOS.
 
+The JAMMA boards always run their own system ROM, with its switches set to
+Asia/Europe. They have no memory card and can't share a cabinet. `dragonsh`
+has a sample chip that was never dumped, so it plays without those samples,
+as it does in the pin.
+
 ### Boot comparison
 
-Seventy-one of these sets were compared with an FBNeo build of the pin for
-7,200 frames of generated input: picture, sound and system RAM on every
-frame. Seventy matched. `ironclad` differs because FBNeo gives that prototype
-a US two-slot board by default; with the same board and BIOS it matches too.
+We ran 294 of these sets beside an FBNeo build of the pin for 2,400 frames of
+generated input, comparing picture, sound and system RAM on every frame. In
+the same setup 289 matched. The other five need a different one:
+
+- `ironclad` and `ironclado`: FBNeo gives this prototype a US two-slot board
+  by default. With the same board and BIOS both match.
+- `ms5pcb`, `svcpcb` and `svcpcba`: FBNeo's frontend puts coin and Select on
+  one button. With both pressed together, picture and sound match for 7,200
+  frames. FBNeo exposes no system RAM for them, so that wasn't compared.
+
 This shows that a game boots and runs its opening alike, not that it can be
-finished. About forty official clones share these boards but have
-not been run, because their ROMs were not available.
+finished. A few sets show little in that time: `lhcdb`, `neo2500` and
+`zintrckb` draw fewer than 40 different pictures. Nine sets have not been
+run, because their ROMs were not available: `2020bbh`, `burningfh`,
+`kof2001h`, `kof96a`, `kof96h`, `lastbladh`, `roboarmya`, `samsh3bs` and
+`ss5spfd`. `neotet` and `neothndr` matched in an earlier run.
 
 ## Power-on contract
 

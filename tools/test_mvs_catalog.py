@@ -22,15 +22,15 @@ class CartridgeTest(unittest.TestCase):
                       for _, n, crc in self.chips] + self.bios
         return self.layout()
 
-    def layout(self, name='demo'):
-        return catalog.select(name, self.video, self.media, self.chips, self.bios)
+    def layout(self, name='demo', **options):
+        return catalog.select(name, self.video, self.media, self.chips, self.bios, **options)
 
     def wiring(self, name='demo', **changes):
         return catalog.wiring(name, dict(self.reg, **changes))
 
     def test_full_clone_identifies_each_region(self):
         self.assertEqual(self.select(), dict(
-            program=[(0x100000, 1)], fixed=[(0x20000, 2)],
+            program=[(0x100000, 1)], overlay=[], fixed=[(0x20000, 2)],
             sprites=[(0x100000, 3), (0x100000, 4)], sound=[(0x20000, 5)],
             samples=[(0x100000, 6)], delta=[], unused=[]))
         self.media[0]['crc'] = 'ffffffff'
@@ -60,9 +60,7 @@ class CartridgeTest(unittest.TestCase):
         layout = self.select()
         self.assertEqual((layout['samples'], layout['delta']),
                          ([(0x100000, 6)], [(0x80000, 7), (0x80000, 8)]))
-        self.chips.append((5, 0x100000, 9))
-        self.assertIsNone(self.select())
-        self.chips[-1] = (6, 0x100000, 9)
+        self.chips.append((6, 0x100000, 9))
         self.assertIsNone(self.select())
 
     def test_literal_registration_ignores_bios_and_rejects_ambiguity(self):
@@ -80,7 +78,7 @@ class CartridgeTest(unittest.TestCase):
             catalog.registrations({'parent'}, text + text.replace('Start', 'OtherStart'))
 
     def test_reject_unsafe_lengths_and_counts(self):
-        for index, size in [(0, 0), (0, 0x900040), (1, 64), (2, 65), (4, 64),
+        for index, size in [(0, 0), (0, catalog.MAX_PROGRAM + 64), (1, 64), (2, 65), (4, 64),
                             (5, 0x8000000), (5, 65)]:
             with self.subTest(index=index, size=size):
                 previous = self.chips[index]
@@ -89,6 +87,21 @@ class CartridgeTest(unittest.TestCase):
                 self.chips[index] = previous
         self.chips.extend((5, 64, crc) for crc in range(7, 66))
         self.assertIsNone(self.select())
+
+    def test_chips_loaded_again_go_over_the_program(self):
+        self.chips += [(1, 0x20000, 7), (1, 0x20000, 8)]
+        self.select()
+        layout = self.layout(overlays=2)
+        self.assertEqual((layout['program'], layout['overlay']),
+                         ([(0x100000, 1)], [(0x20000, 7), (0x20000, 8)]))
+        self.chips[-1] = (1, 0x200000, 8)
+        self.select()
+        self.assertIsNone(self.layout(overlays=2))
+
+    def test_a_chip_after_a_gap_in_its_role_is_never_used(self):
+        self.chips.append((1, 0x20000, 7))
+        layout = self.select()
+        self.assertEqual((layout['program'], layout['unused']), ([(0x100000, 1)], [(0x20000, 7)]))
 
     def test_each_board_feature_becomes_a_field(self):
         self.assertEqual(self.wiring(), {})
@@ -102,6 +115,15 @@ class CartridgeTest(unittest.TestCase):
                 hardware = f'{catalog.BASE} | HARDWARE_SNK_{flags}'
                 self.assertEqual(self.wiring(hardware=hardware), fields)
         self.assertEqual(self.wiring(init='garouInit'), {'board': 'Board::Garou'})
+        self.assertEqual(self.wiring(init='BurningfpInit'), {'placement': 'Placement::Bytes'})
+        self.assertEqual(self.wiring(init='aof2aInit'), {})
+
+    def test_a_dedicated_board_needs_its_encryption(self):
+        board = f'{catalog.CARTRIDGE} | {catalog.DEDICATED}'
+        encrypted = board + ' | HARDWARE_SNK_CMC50 | HARDWARE_SNK_ENCRYPTED_M1'
+        self.assertEqual(self.wiring(hardware=encrypted), {'wiring': 'Wiring::Dedicated'})
+        self.assertIsNone(self.wiring(hardware=board))
+        self.assertIsNone(self.wiring(hardware=f'{encrypted} | {catalog.SYSTEM}'))
 
     def test_reject_unmodeled_profiles(self):
         sound = catalog.BASE + ' | HARDWARE_SNK_'
@@ -135,6 +157,18 @@ class CartridgeTest(unittest.TestCase):
                          {'testRomInfo': [(0, 0x20000, 0xaabbccdd)]})
         for change in ('7 | BRF_SND', '1 | BRF_OPT', 'OTHER'):
             self.assertFalse(dict(catalog.sockets(array.replace('1 | BRF_ESS | BRF_PRG', change))))
+
+    def test_shared_chip_lists_need_a_comparison_first(self):
+        source = '\n'.join([
+            '#define PROGRAM \\',
+            '    { "a", 0x20000, 0xaabbccdd, 1 | BRF_ESS | BRF_PRG }, /* program */',
+            '#define ALL PROGRAM',
+            'static struct BurnRomInfo %sRomDesc[] = {',
+            '    ALL',
+            '};'])
+        self.assertFalse(dict(catalog.sockets(source % 'demo')))
+        self.assertEqual(dict(catalog.sockets(source % 'mslug2t')),
+                         {'mslug2tRomInfo': [(1, 0x20000, 0xaabbccdd)]})
 
 
 if __name__ == '__main__':

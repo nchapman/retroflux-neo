@@ -51,6 +51,9 @@ fn scrambled_programs_are_decoded() {
             (Board::MetalSlug5, 8),
             (Board::Svc, 8),
             (Board::Kof2003, 9),
+            (Board::Garouh, 9),
+            (Board::MetalSlug3a, 9),
+            (Board::Kof2003h, 9),
         ],
         program,
     );
@@ -58,7 +61,7 @@ fn scrambled_programs_are_decoded() {
         found,
         [
             0xa7538ec1, 0x6113991f, 0xb8d5845a, 0x98182ffe, 0x002e41fb, 0x3cc25c1b, 0xf6f4ea59,
-            0x6e07a0c1
+            0x6e07a0c1, 0x409d191a, 0x6c59b39f, 0xdbda5b17
         ],
         "{found:08x?}"
     );
@@ -106,12 +109,14 @@ fn pcm2_samples_are_unmasked_and_moved() {
         Board::MetalSlug5,
         Board::Svc,
         Board::Kof2003,
+        Board::Kof2003h,
     ];
     let found = fingerprints(&boards.map(|board| (board, 16)), samples);
     assert_eq!(
         found,
         [
-            0xcabf50ba, 0x7eb6c116, 0xe6b448cf, 0xd3b5875f, 0x63746ff7, 0x15d064e9, 0xa752a7b0
+            0xcabf50ba, 0x7eb6c116, 0xe6b448cf, 0xd3b5875f, 0x63746ff7, 0x15d064e9, 0xa752a7b0,
+            0xa752a7b0
         ],
         "{found:08x?}"
     );
@@ -213,4 +218,37 @@ fn exchanged_sprite_lines_leave_a_gap_after_two_small_chips() {
             .to_vec(),
     );
     assert_eq!(two, [[0x10, 0x30, 0x11, 0x31], [0x20, 0x40, 0x21, 0x41]]);
+}
+
+#[test]
+fn single_plane_chips_alternate_bytes_within_each_pair() {
+    let chips = [0x10, 0x20, 0x30, 0x40]
+        .map(|tag| vec![tag, tag + 1])
+        .to_vec();
+    assert_eq!(
+        sprites(Wiring::Planes, chips, &[]),
+        [[0x10, 0x20, 0x11, 0x21], [0x30, 0x40, 0x31, 0x41]]
+    );
+}
+
+#[test]
+fn a_dedicated_board_reads_the_same_words_from_two_wide_or_four_shared_chips() {
+    const WIDE: usize = 0x2000000;
+    let words = noise(2 * WIDE);
+    let wide = words.chunks(WIDE).map(<[u8]>::to_vec).collect::<Vec<_>>();
+    let half = |chip: &[u8], at: usize| -> Vec<u8> {
+        let longs = chip.as_chunks::<4>().0.iter();
+        longs.flat_map(|long| [long[at], long[at + 1]]).collect()
+    };
+    let shared: Vec<_> = wide
+        .iter()
+        .flat_map(|chip| [half(chip, 0), half(chip, 2)])
+        .collect();
+    let plain = dedicated(&wide);
+    assert!(plain == dedicated(&shared));
+    assert_eq!(plain[0].len(), WIDE);
+    let found = [crc32(&plain[0]), crc32(&plain[1])];
+    assert_eq!(found, [0x602f36a2, 0x35b2660d], "{found:08x?}");
+    let text = crc32(&dedicated_text(&plain));
+    assert_eq!(text, 0x4773e426, "{text:08x}");
 }

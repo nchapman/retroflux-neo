@@ -198,6 +198,18 @@ fn an_sma_bank_number_is_spread_over_six_data_lines() {
             [0x120000, 0x140000, 0x170000, 0x1e0000, 0x2a0000, 0x420000],
         ),
         (
+            Board::Garouh,
+            0x2fffc0,
+            [4, 8, 14, 2, 11, 13],
+            [0x200000, 0x300000, 0x380000, 0x3c8000, 0x698000, 0x558000],
+        ),
+        (
+            Board::MetalSlug3a,
+            0x2fffe4,
+            [15, 3, 1, 6, 12, 11],
+            [0x130000, 0x140000, 0x180000, 0x1f0000, 0x2b0000, 0x430000],
+        ),
+        (
             Board::Kof2000,
             0x2fffec,
             [15, 14, 7, 3, 10, 5],
@@ -214,9 +226,10 @@ fn an_sma_bank_number_is_spread_over_six_data_lines() {
         bus.write_window(port, 0, false);
         bus.write_window(port + 4, 0, true);
         assert_eq!(shown(&bus), banks[5]);
-        // The board has no use for the highest numbers.
+        // Most boards have no use for the highest numbers.
         bus.write_window(port, 0xffff, true);
-        assert_eq!(shown(&bus), 0);
+        let highest = if board == Board::Garouh { 0x100000 } else { 0 };
+        assert_eq!(shown(&bus), highest);
         bus.reset_bank();
         assert_eq!(shown(&bus), 0x100000);
     }

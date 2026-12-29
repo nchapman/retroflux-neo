@@ -26,9 +26,9 @@ watchdog, calendar and input wiring. Reconcile the [remaining drivers](docs/mvs.
 by actual initialization, socket placement and device differences. For
 each new layout, test missing and ambiguous members, first fetch, bank
 transitions and reset before claiming boot. Track unverified sets by name.
-What remains is mostly hacks, homebrew and bootlegs. The official
-gaps are a dozen prototypes and some alternate sets and dedicated boards, such as
-`garouh`, `kof2003h`, `ms5pcb` and `svcpcb`.
+What remains is mostly hacks, homebrew and bootlegs. The official gaps we know
+of are `pulstara` and the `kf2k3pcb` board, whose ROMs we don't have,
+and the four-player mode of `kizuna4p`, which hasn't been matched yet.
 
 ## 3. Display
 
@@ -63,7 +63,7 @@ reviewed cases. Run full acceptance separately from diagnostics.
 
 Start these once every official MVS set meets the
 [completion criteria](PLAN.md#what-counts-as-complete). That includes the
-prototypes, alternate sets and dedicated boards [listed above](#2-motherboard-and-cartridge-mapping),
+prototypes, alternate sets and dedicated boards [described above](#2-motherboard-and-cartridge-mapping),
 but not hacks, homebrew or bootlegs, which can continue alongside.
 Until then, don't add abstractions for them to the MVS code. Each needs its
 own acceptance suite and never counts toward MVS coverage.

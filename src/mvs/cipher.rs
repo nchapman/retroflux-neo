@@ -30,6 +30,8 @@ pub(super) fn program(board: Board, rom: &mut [u8]) {
         Board::Kof98 => kof98(rom),
         Board::Kof99 => sma(rom, &KOF99),
         Board::Garou => sma(rom, &GAROU),
+        Board::Garouh => sma(rom, &GAROUH),
+        Board::MetalSlug3a => sma(rom, &METAL_SLUG_3A),
         Board::MetalSlug3 => sma(rom, &METAL_SLUG_3),
         Board::Kof2000 => sma(rom, &KOF2000),
         Board::Kof2002 | Board::Matrimelee => {
@@ -44,6 +46,7 @@ pub(super) fn program(board: Board, rom: &mut [u8]) {
         Board::MetalSlug5 => pvc(rom, &METAL_SLUG_5),
         Board::Svc => pvc(rom, &SVC),
         Board::Kof2003 => pvc(rom, &KOF2003),
+        Board::Kof2003h => pvc(rom, &KOF2003H),
         _ => {}
     }
 }
@@ -107,6 +110,22 @@ const GAROU: Sma = Sma {
     head_order: [4, 5, 16, 14, 7, 9, 6, 13, 17, 15, 3, 1, 2, 12, 11, 8, 10, 0],
     size: 0x800000,
     order: &[9, 4, 8, 3, 13, 6, 2, 7, 0, 12, 1, 11, 10, 5],
+};
+
+const GAROUH: Sma = Sma {
+    data: [14, 5, 1, 11, 7, 4, 10, 15, 3, 12, 8, 13, 0, 2, 9, 6],
+    head: 0x7f8000,
+    head_order: [5, 16, 11, 2, 6, 7, 17, 3, 12, 8, 14, 4, 0, 9, 1, 10, 15, 13],
+    size: 0x800000,
+    order: &[12, 8, 1, 7, 11, 3, 13, 10, 6, 9, 5, 4, 0, 2],
+};
+
+const METAL_SLUG_3A: Sma = Sma {
+    data: [2, 11, 12, 14, 9, 3, 1, 4, 13, 7, 6, 8, 10, 15, 0, 5],
+    head: 0x5d0000,
+    head_order: [1, 16, 14, 7, 17, 5, 8, 4, 15, 6, 3, 2, 0, 13, 10, 12, 9, 11],
+    size: 0x800000,
+    order: &[12, 0, 11, 3, 4, 13, 6, 8, 14, 7, 5, 2, 10, 9, 1],
 };
 
 const METAL_SLUG_3: Sma = Sma {
@@ -189,6 +208,14 @@ const KOF2003: Pvc = Pvc {
     pages: [4, 5, 6, 7, 1, 0, 3, 2],
     flip: 0x800,
     extra: true,
+};
+
+const KOF2003H: Pvc = Pvc {
+    words: METAL_SLUG_5.words,
+    blocks: [1, 0, 3, 2],
+    pages: [6, 7, 4, 5, 0, 1, 2, 3],
+    flip: 0x400,
+    ..KOF2003
 };
 
 fn pvc(rom: &mut [u8], key: &Pvc) {
@@ -278,7 +305,7 @@ pub(super) fn samples(board: Board, rom: &mut [u8]) {
             0xffac28,
             [0xc3, 0xfd, 0x81, 0xac, 0x6d, 0xe7, 0xbf, 0x9e],
         ),
-        Board::Kof2003 => (
+        Board::Kof2003 | Board::Kof2003h => (
             0xa7001,
             0xff14ea,
             [0x4b, 0xa4, 0x63, 0x46, 0xf0, 0x91, 0xea, 0x62],
@@ -344,10 +371,67 @@ pub(super) fn sound(mut rom: Vec<u8>) -> Vec<u8> {
 pub(super) fn sprites(wiring: Wiring, chips: Vec<Vec<u8>>, sound: &[u8]) -> Vec<Vec<u8>> {
     match wiring {
         Wiring::Direct => chips,
+        Wiring::Dedicated => cmc(&tables::CMC50, &dedicated(&chips), cmc_key(sound)),
+        Wiring::Planes => pair_planes(&chips),
         Wiring::Exchanged => exchange_sprites(&chips),
         Wiring::Cmc42 => cmc(&tables::CMC42, &chips, cmc_key(sound)),
         Wiring::Cmc50 => cmc(&tables::CMC50, &chips, cmc_key(sound)),
     }
+}
+
+/// Undo a JAMMA board's own scrambling of 32-bit words. The largest chips
+/// supply whole words and follow each other. Smaller ones share each word.
+fn dedicated(chips: &[Vec<u8>]) -> Vec<Vec<u8>> {
+    const WIDE: usize = 0x2000000;
+    const BLOCK: usize = 1 << 21;
+    const ADDRESS: [u8; 21] = [
+        4, 11, 14, 8, 12, 16, 0, 10, 19, 3, 6, 2, 7, 13, 1, 17, 9, 20, 15, 18, 5,
+    ];
+    const DATA: [u8; 32] = [
+        9, 13, 19, 0, 23, 15, 3, 5, 4, 12, 17, 30, 18, 21, 11, 6, 27, 10, 26, 28, 20, 2, 14, 29,
+        24, 8, 1, 16, 25, 31, 7, 22,
+    ];
+    let words: Vec<[u8; 4]> = if chips[0].len() == WIDE {
+        chips
+            .iter()
+            .flat_map(|chip| chip.as_chunks().0)
+            .copied()
+            .collect()
+    } else {
+        let pairs = chips.as_chunks::<2>().0.iter();
+        pairs
+            .flat_map(|[a, b]| a.as_chunks::<2>().0.iter().zip(b.as_chunks::<2>().0))
+            .map(|(&[a, b], &[c, d])| [a, b, c, d])
+            .collect()
+    };
+    let mut planes = [(); 2].map(|()| Vec::with_capacity(2 * words.len()));
+    for at in 0..words.len() {
+        let from = at & !(BLOCK - 1) | permute(at & (BLOCK - 1), &ADDRESS) ^ 0x0c8923;
+        let word = u32::from_le_bytes(words[from]) ^ 0xe9c42134;
+        let [a, b, c, d] = (permute(word as usize, &DATA) as u32).to_le_bytes();
+        planes[0].extend([a, c]);
+        planes[1].extend([b, d]);
+    }
+    planes.into()
+}
+
+/// A JAMMA board's text layer, which has one more layer of scrambling.
+pub(super) fn dedicated_text(planes: &[Vec<u8>]) -> Vec<u8> {
+    let plain = |byte| permute(usize::from(byte ^ 0xd2), &[4, 0, 7, 2, 5, 1, 6, 3]) as u8;
+    text(planes).into_iter().map(plain).collect()
+}
+
+/// Join chips that each hold one bit plane into the usual pairs.
+fn pair_planes(chips: &[Vec<u8>]) -> Vec<Vec<u8>> {
+    let (pairs, rest) = chips.as_chunks::<2>();
+    assert!(
+        rest.is_empty() && pairs.len().is_multiple_of(2),
+        "expected C chips in fours"
+    );
+    pairs
+        .iter()
+        .map(|[a, b]| a.iter().zip(b).flat_map(|(&a, &b)| [a, b]).collect())
+        .collect()
 }
 
 // All pairs use the stride of the largest before the last.

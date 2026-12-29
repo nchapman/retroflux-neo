@@ -211,6 +211,12 @@ impl Boot {
     }
 
     pub(crate) fn mount_card(&mut self, card: Card) {
+        // A JAMMA board has no card connector.
+        let card = if self.bus.program.dedicated {
+            Card::Absent
+        } else {
+            card
+        };
         self.bus.card = card;
         let extra = if self.panel() == Panel::Gambling {
             0x2000

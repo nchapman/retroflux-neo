@@ -10,6 +10,8 @@ pub(crate) enum Placement {
     ExchangeHalves,
     /// The first two chips supply alternate words.
     Interleaved,
+    /// The first two chips supply alternate bytes.
+    Bytes,
     /// The first chip is inside an SMA and fills the end of the first bank.
     Sma,
 }
@@ -23,6 +25,10 @@ pub(crate) enum Wiring {
     /// Scrambled, and holding the text layer. `Cmc50` also scrambles sound.
     Cmc42,
     Cmc50,
+    /// A one-game JAMMA board: a CMC50 behind further scrambling.
+    Dedicated,
+    /// Prototype boards: four chips, each supplying one bit plane.
+    Planes,
 }
 
 /// Cartridge hardware or scrambling peculiar to a game.
@@ -37,7 +43,9 @@ pub(crate) enum Board {
     VLiner,
     Kof99,
     Garou,
+    Garouh,
     MetalSlug3,
+    MetalSlug3a,
     Kof2000,
     Kof2002,
     Matrimelee,
@@ -49,6 +57,7 @@ pub(crate) enum Board {
     MetalSlug5,
     Svc,
     Kof2003,
+    Kof2003h,
 }
 
 pub(crate) struct Set {
@@ -63,10 +72,13 @@ pub(crate) struct Set {
     /// Replaces the motherboard's system ROM.
     pub bios: Option<Member>,
     pub program: &'static [Member],
+    /// Added chips that take over the start of the program, in order.
+    pub overlay: &'static [Member],
     pub fixed: Option<Member>,
     pub sprites: &'static [Member],
     pub sound: Member,
     // Includes the unused Power Spikes II chips on pbobblen.
+    // An undumped chip has no CRC and reads as zeros.
     pub samples: &'static [Member],
     pub delta: &'static [Member],
     /// Chips an archive may include, but which aren't emulated.
@@ -84,6 +96,7 @@ pub(crate) const PLAIN: Set = Set {
     width: 320,
     bios: None,
     program: &[],
+    overlay: &[],
     fixed: None,
     sprites: &[],
     sound: Member::new(0, 0),
@@ -181,10 +194,12 @@ impl Set {
             .chain(self.sprites)
             .chain(self.samples)
             .chain(self.delta)
+            .chain(self.overlay)
             .copied()
             .chain(self.fixed)
             .chain([self.sound])
             .chain(self.bios)
+            .filter(|m| m.crc != 0)
     }
 }
 
@@ -310,6 +325,17 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn an_undumped_chip_is_neither_required_nor_accepted() {
+        let set = SETS.iter().find(|set| set.id == "dragonsh").unwrap();
+        assert_eq!(set.samples[0].crc, 0);
+        let mut members: Vec<_> = set.sockets().collect();
+        assert!(!members.contains(&set.samples[0]));
+        assert_eq!(identify(&members).unwrap().id, "dragonsh");
+        members.push(set.samples[0]);
+        assert!(identify(&members).is_err());
+    }
+
+    #[test]
     fn chips_the_board_never_uses_are_optional() {
         let set = SETS.iter().find(|set| !set.unused.is_empty()).unwrap();
         let mut members: Vec<_> = set.sockets().collect();
@@ -333,11 +359,20 @@ pub(crate) mod tests {
                     .iter()
                     .all(|m| m.size > 0 && m.size.is_multiple_of(64))
             );
-            assert!(set.program.iter().map(|m| m.size).sum::<usize>() <= 0x900000);
+            let program = set.program.iter().map(|m| m.size).sum::<usize>();
+            assert!(program <= 0x2000000);
+            assert!(set.overlay.iter().map(|m| m.size).sum::<usize>() <= program);
             assert!((0x10000..=0x80000).contains(&set.sound.size));
-            // Only a CMC can serve text from the sprite chips.
-            let cmc = matches!(set.wiring, Wiring::Cmc42 | Wiring::Cmc50);
-            assert_eq!(set.fixed.is_none(), cmc, "{}", set.id);
+            // Only a CMC can serve text from the sprite chips. Some bootlegs
+            // have one and still add a text chip.
+            let cmc = matches!(
+                set.wiring,
+                Wiring::Cmc42 | Wiring::Cmc50 | Wiring::Dedicated
+            );
+            assert!(set.fixed.is_some() || cmc, "{}", set.id);
+            assert_eq!(set.wiring == Wiring::Dedicated, set.bios.is_some() && cmc);
+            let planes = set.wiring == Wiring::Planes;
+            assert!(!planes || set.sprites.len().is_multiple_of(4));
             assert!(
                 set.fixed
                     .is_none_or(|m| matches!(m.size, 0x10000 | 0x20000))
