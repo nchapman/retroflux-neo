@@ -103,13 +103,21 @@ mise run bench:compare -- HEAD --pairs 4 --json
 ```
 
 This executes both revisions. Use Python 3, Git and tar on an idle machine.
-The task runs `sh tools/lab.sh bench-compare` with the pinned Lab. It builds
-the current [probe](../examples/bench.rs) against both the selected commit
-and the worktree in separate release directories. It alternates order and
-reports the median paired change (negative is faster). Each process warms up
-for 30 steps and times 600 more with counting sinks. A fresh, untimed pass
-digests AV configuration, frames, audio, final machine state and persistent
-memory.
+The pinned Lab builds the current [probes](../examples/bench.rs) and
+[fixture generator](../tests/support/media.rs) against both the selected
+commit and the worktree in separate release directories. It alternates order
+and reports the median paired change (negative is faster).
+
+- `bar` warms up for 30 SDK steps and times 600 more with counting sinks.
+  A fresh, untimed pass digests AV configuration, frames, audio, final
+  machine state and persistent memory. This is not an MVS workload.
+- `ng/m68k-z80` boots generated programs, warms up for five frames and
+  times 120 full MVS board intervals, including display and sound. The
+  68000 sends a counter byte and stores the counter and the Z80's XOR
+  reply together in work RAM. After each interval, including warmup, the
+  probe checks and hashes the last complete exchange outside the timer.
+  This measures both CPUs together, not their individual costs or gameplay.
+
 Case order, step counts and digests must agree across trials. Check p95,
 p99 and the slowest 60-step window as well as throughput. Profile a slow
 window before optimizing; compare the optimized path with a simple stepper

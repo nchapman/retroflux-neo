@@ -74,12 +74,12 @@ run = "cargo llvm-cov --locked -p retroflux-ng --lib --tests"
 
 [tasks."bench:native"]
 depends = ["lock"]
-description = "Time native steps and verify output on a fresh machine"
+description = "Time the SDK fixture and generated MVS CPU programs"
 run = "cargo run --release --locked --example bench"
 
 [tasks."bench:compare"]
 description = "Compare synthetic native frames against a trusted local Git revision"
-run = "sh tools/lab.sh bench-compare"
+run = "sh tools/lab.sh bench-compare --source tests/support/media.rs"
 
 [tasks.profile]
 description = "Profile frozen MVS diagnostics or select --suite NAME / --case ID"

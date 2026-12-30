@@ -32,6 +32,10 @@ profile = []
 sample-sound = []
 
 [[example]]
+name = "bench"
+test = true
+
+[[example]]
 name = "mvs_profile"
 test = true
 
