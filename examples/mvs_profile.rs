@@ -2,9 +2,11 @@
 use native_retroflux_ng::Core;
 use retroflux_recording::Frame;
 use retroflux_sdk::{Content, CoreError, Load, Step};
-use retroflux_test_host::profile as worker;
+#[cfg(not(feature = "sample-sound"))]
+use retroflux_test_host::CountingHost;
+use retroflux_test_host::profile::{self as worker, advance};
 use retroflux_test_host::workload::{self, CheckedContent, Limits, Route};
-use retroflux_test_host::{CountingHost, TestHost, bench};
+use retroflux_test_host::{TestHost, bench};
 use serde_json::json;
 use std::{collections::BTreeMap, fs, io, ops::Range, time::Instant};
 
@@ -104,13 +106,6 @@ fn check(step: Step) -> Result<()> {
     }
     Ok(())
 }
-fn advance(machine: &mut CountingHost<Core>, frames: &[Frame]) -> Result<()> {
-    for mut input in frames.iter().copied() {
-        let (session, host) = machine.parts_with_input(&mut input);
-        check(session.step(&mut std::hint::black_box(host))?)?;
-    }
-    Ok(())
-}
 // The Python stack filter uses this exact boundary. Never include pre-roll here.
 #[cfg(not(feature = "sample-sound"))]
 #[inline(never)]
@@ -143,6 +138,7 @@ fn measure(data: &Inputs, load: Load<'_>, args: &Args, window: Range<usize>) -> 
             result?;
         }
         Mode::Time => {
+            // MVS rejects zero-duration steps rather than rounding up to 1 ns.
             pass.ns.reserve_exact(frames.len());
             for mut input in frames.iter().copied() {
                 let (session, host) = machine.parts_with_input(&mut input);
@@ -162,16 +158,10 @@ fn measure(data: &Inputs, load: Load<'_>, args: &Args, window: Range<usize>) -> 
             use native_retroflux_ng::profile::take_mvs;
             // Discard any earlier case, verification replay, load and pre-roll work.
             for _ in take_mvs() {}
-            for mut input in frames.iter().copied() {
-                let (session, host) = machine.parts_with_input(&mut input);
-                check(session.step(&mut std::hint::black_box(host))?)?;
-                for (key, n) in take_mvs() {
-                    pass.counters.entry(key).or_default().push(n);
-                }
-            }
-            if pass.counters.is_empty() || pass.counters.values().any(|v| v.len() != frames.len()) {
-                return Err("incomplete MVS counter series".into());
-            }
+            pass.counters =
+                worker::counters(&mut machine, frames, worker::MAX_CELLS, |session, host| {
+                    Ok((session.step(host)?, take_mvs()))
+                })?;
         }
         #[cfg(not(feature = "profile"))]
         Mode::Count => unreachable!(),
@@ -251,6 +241,32 @@ mod tests {
         args.frames = Some(1);
         assert!(args.window(5).is_err());
     }
+    #[cfg(feature = "profile")]
+    #[test]
+    fn mvs_counters_exclude_pre_roll_on_the_no_content_fixture() -> Result<()> {
+        // Exercise the worker schema without loading a cartridge or BIOS.
+        let data = Inputs {
+            game: Vec::new(),
+            bios: Vec::new(),
+            frames: vec![Frame::default(); 4],
+        };
+        let args = Args::parse(
+            ["--mode", "summary", "--first", "2", "--frames", "2"]
+                .map(String::from)
+                .into_iter(),
+        )?;
+        let load = Load::content(Content::None).options(&[("retroflux_ng_clock", "verification")]);
+        let full = measure(&data, load, &args, 0..4)?;
+        let pass = measure(&data, load, &args, args.window(data.frames.len())?)?;
+        assert!(pass.ns.is_empty());
+        assert!(pass.counters["m68k.dispatch"].iter().all(|&n| n > 0));
+        assert_eq!(pass.counters.len(), full.counters.len());
+        for (name, values) in pass.counters {
+            assert_eq!(values, full.counters[name][1..3], "{name}");
+        }
+        Ok(())
+    }
+
     #[test]
     fn verification_clock_makes_cold_replays_reproducible() -> Result<()> {
         let frames = [Frame::default(); 3];
