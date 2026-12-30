@@ -183,3 +183,12 @@ pub fn take_mvs() -> impl Iterator<Item = (&'static str, u64)> {
     .chain(Z80::ZCB.into_iter().zip(s.zcb.0))
     .chain(bus.into_iter().zip(w.bus))
 }
+
+#[cfg(test)]
+pub(crate) fn step_work(step: impl FnOnce()) -> Vec<(&'static str, u64)> {
+    let _ = take_mvs();
+    step();
+    let mut work: Vec<_> = take_mvs().filter(|&(_, n)| n != 0).collect();
+    work.sort_unstable();
+    work
+}

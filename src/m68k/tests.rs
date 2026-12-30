@@ -118,6 +118,24 @@ fn setup(program: &[u16]) -> (M68k, Ram) {
     (cpu, ram)
 }
 
+#[cfg(feature = "profile")]
+#[test]
+fn profile_dispatch_counts_timing_rejections_but_families_do_not() {
+    let (mut cpu, mut bus) = setup(&[0x702a, 0x7100]); // MOVEQ #42,D0; reserved bit set
+    bus.words(16, &[0, 0x400]); // Illegal instruction vector.
+
+    let legal = crate::profile::step_work(|| cpu.step(&mut bus));
+    assert_eq!((cpu.r[0], cpu.pc, cpu.ticks), (42, 0x102, 4));
+    assert_eq!(
+        legal,
+        [("dist.m68k.family.MoveQuick", 1), ("m68k.dispatch", 1)]
+    );
+
+    let rejected = crate::profile::step_work(|| cpu.step(&mut bus));
+    assert_eq!((cpu.r[0], cpu.pc, cpu.ticks), (42, 0x400, 38));
+    assert_eq!(rejected, [("m68k.dispatch", 1)]);
+}
+
 #[test]
 fn word_streams_match_single_steps_across_partial_transfers_and_counter_exhaustion() {
     for program in [

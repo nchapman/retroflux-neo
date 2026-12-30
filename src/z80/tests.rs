@@ -48,6 +48,29 @@ impl Bus for TestBus {
     }
 }
 
+#[cfg(feature = "profile")]
+#[test]
+fn profile_dispatch_counts_one_instruction_across_prefix_and_handler() {
+    for (prefix, handler, bc) in [
+        (0xdd, "dist.z80.base.Nop", 0x8100), // Ignored index prefix.
+        (0xed, "dist.z80.ed._", 0x8100),     // Undefined ED opcode.
+        (0xcb, "dist.z80.cb.Shift", 0x0300), // RLC B.
+    ] {
+        let mut bus = TestBus::new(&[prefix, 0x00]);
+        let mut cpu = Z80 {
+            bc: 0x8100,
+            ..Z80::default()
+        };
+        let work = crate::profile::step_work(|| {
+            cpu.step(&mut bus);
+        });
+        assert_eq!((cpu.pc, cpu.ticks, cpu.bc), (2, 8, bc), "{prefix:02x} 00");
+        let mut expected = [("dist.z80.base._", 1), (handler, 1), ("z80.dispatch", 1)];
+        expected.sort_unstable();
+        assert_eq!(work, expected, "{prefix:02x} 00");
+    }
+}
+
 #[test]
 fn bit_samples_memory_mapped_busy_at_the_last_t_state() {
     let mut bus = TestBus::new(&[0xcb, 0x7e]);
