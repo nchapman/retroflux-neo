@@ -3,15 +3,13 @@
 //! with the 68000. At the first interaction, discard the independent
 //! result and resume from the exact (possibly overshot) sound checkpoint.
 
-use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
-use std::thread::{Builder, JoinHandle};
+use retroflux_worker::{Mode, Worker};
 
 use super::Sound;
 
 pub(super) struct SoundLane {
     board: Box<Sound>,
-    worker: Option<Output>,
-    pending: bool,
+    worker: Option<Worker<Job>>,
     // Scheduling hint only: predict the last pre-display interaction.
     touched: bool,
     start: Start,
@@ -28,8 +26,7 @@ impl SoundLane {
     pub(super) fn new(board: Sound) -> Self {
         Self {
             board: Box::new(board),
-            worker: Output::new(),
-            pending: false,
+            worker: Some(Worker::new("mvs-sound", Mode::Thread, Job::run)),
             touched: false,
             start: Start::Frame,
         }
@@ -49,7 +46,7 @@ impl SoundLane {
         } else {
             Start::Frame
         };
-        if !wait && !self.pending {
+        if !wait && !self.pending() {
             self.begin(end);
         }
     }
@@ -58,25 +55,30 @@ impl SoundLane {
         if self.touched {
             self.start = Start::Display;
         }
-        if !self.pending {
+        if !self.pending() {
             self.begin(end);
         }
     }
 
+    fn pending(&self) -> bool {
+        self.worker.as_ref().is_some_and(|w| w.pending() != 0)
+    }
+
     fn begin(&mut self, end: u64) {
-        debug_assert!(!self.pending);
-        // Clone only mutable state. Shared ROMs and waveform tables stay
-        // available to the serial path even if the worker exits mid-job.
-        if let Some(worker) = &self.worker {
-            self.pending = worker
-                .send
-                .as_ref()
-                .unwrap()
-                .send((self.board.clone(), end))
-                .is_ok();
-            if !self.pending {
-                self.worker = None;
-            }
+        debug_assert!(!self.pending());
+        // Inline speculation would duplicate work on an intervening access
+        // and mix speculative counters into the emulation thread's profile.
+        let Some(worker) = self.worker.as_mut().filter(|w| w.threaded()) else {
+            return;
+        };
+        let job = Job {
+            board: self.board.clone(),
+            end,
+            #[cfg(feature = "profile")]
+            work: crate::profile::SoundWork::default(),
+        };
+        if worker.submit(job).is_err() {
+            self.worker = None;
         }
     }
 
@@ -94,15 +96,16 @@ impl SoundLane {
         &mut self.board
     }
 
-    fn receive(&mut self) -> Option<Completed> {
-        if !std::mem::take(&mut self.pending) {
+    fn receive(&mut self) -> Option<Job> {
+        let worker = self.worker.as_mut()?;
+        if worker.pending() == 0 {
             return None;
         }
-        let result = self.worker.as_ref()?.done.recv().ok();
-        if result.is_none() {
+        let job = worker.receive().ok();
+        if job.is_none() {
             self.worker = None;
         }
-        result
+        job
     }
 
     pub(super) fn finish(&mut self, end: u64) {
@@ -116,21 +119,33 @@ impl SoundLane {
     }
 
     pub(super) fn ready(&self) -> &Sound {
-        assert!(!self.pending);
+        assert!(!self.pending());
         &self.board
     }
 }
 
-struct Completed {
+struct Job {
     board: Box<Sound>,
+    end: u64,
     #[cfg(feature = "profile")]
     work: crate::profile::SoundWork,
 }
 
-struct Output {
-    send: Option<SyncSender<(Box<Sound>, u64)>>,
-    done: Receiver<Completed>,
-    thread: Option<JoinHandle<()>>,
+impl Job {
+    fn run(&mut self) {
+        #[cfg(feature = "sample-sound")]
+        if crate::SAMPLE_SOUND.load(std::sync::atomic::Ordering::Acquire) {
+            profile_window(&mut self.board, self.end);
+        } else {
+            self.board.finish(self.end);
+        }
+        #[cfg(not(feature = "sample-sound"))]
+        self.board.finish(self.end);
+        #[cfg(feature = "profile")]
+        {
+            self.work = crate::profile::take_sound();
+        }
+    }
 }
 
 // This is the only profile_window symbol in the worker sampling build.
@@ -140,51 +155,6 @@ struct Output {
 fn profile_window(sound: &mut Sound, end: u64) {
     sound.finish(end);
     std::hint::black_box(sound);
-}
-
-impl Output {
-    fn new() -> Option<Self> {
-        let (send, work) = sync_channel::<(Box<Sound>, u64)>(1);
-        let (finished, done) = sync_channel(1);
-        let thread = Builder::new()
-            .name("mvs-sound".into())
-            .spawn(move || {
-                while let Ok((mut sound, end)) = work.recv() {
-                    #[cfg(feature = "sample-sound")]
-                    if crate::SAMPLE_SOUND.load(std::sync::atomic::Ordering::Acquire) {
-                        profile_window(&mut sound, end);
-                    } else {
-                        sound.finish(end);
-                    }
-                    #[cfg(not(feature = "sample-sound"))]
-                    sound.finish(end);
-                    let job = Completed {
-                        board: sound,
-                        #[cfg(feature = "profile")]
-                        work: crate::profile::take_sound(),
-                    };
-                    if finished.send(job).is_err() {
-                        break;
-                    }
-                }
-            })
-            .ok()?;
-        Some(Self {
-            send: Some(send),
-            done,
-            thread: Some(thread),
-        })
-    }
-}
-
-impl Drop for Output {
-    fn drop(&mut self) {
-        // Close the queue and join before the libretro host unloads the core.
-        drop(self.send.take());
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
-    }
 }
 
 #[cfg(test)]
@@ -220,32 +190,17 @@ mod tests {
     }
 
     #[test]
-    fn a_disconnected_worker_keeps_the_original_roms_and_finishes_serially() {
-        for accept_job in [false, true] {
-            let (send, work) = sync_channel(1);
-            let (_, done) = sync_channel(1);
-            let thread = if accept_job {
-                Some(std::thread::spawn(move || {
-                    drop(work.recv());
-                }))
-            } else {
-                drop(work);
-                None
-            };
-            let mut lane = SoundLane {
-                board: Box::new(board()),
-                worker: Some(Output {
-                    send: Some(send),
-                    done,
-                    thread,
-                }),
-                pending: false,
-                touched: false,
-                start: Start::Frame,
-            };
+    fn unavailable_or_failed_worker_keeps_the_original_roms_and_finishes_serially() {
+        for mode in [Mode::Inline, Mode::Thread] {
+            let mut lane = SoundLane::new(board());
+            lane.worker = Some(Worker::new("fault", mode, |job: &mut Job| {
+                job.board.ram_head()[0] = 42;
+                panic!("lost speculative sound");
+            }));
             lane.begin(FRAME);
+            assert_eq!(lane.pending(), mode == Mode::Thread);
             lane.finish(FRAME);
-            assert!(lane.worker.is_none());
+            assert_eq!(lane.worker.is_none(), mode == Mode::Thread);
             let mut serial = board();
             serial.finish(FRAME);
             assert_eq!(lane.ready().audio(), serial.audio());
@@ -261,7 +216,7 @@ mod tests {
 
         let mut lane = SoundLane::new(board());
         let mut serial = board();
-        let worker = lane.worker.is_some();
+        let worker = lane.worker.as_ref().is_some_and(Worker::threaded);
         drop(take_mvs());
         for frame in 0..3 {
             let end = (frame + 1) * FRAME;

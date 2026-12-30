@@ -40,20 +40,33 @@ integer guest clocks, not the rounded frontend refresh rate.
    The adapter decides whether to present the image. A skipped presentation
    does not mean the CPUs stood still.
 
+### Speculative display and sound
+
+Both lanes use `retroflux-worker` with one outstanding job each. Keep
+`Mode::Thread` even on a single CPU, as before. If spawning falls back to
+inline execution, skip speculation and finish on the live machine instead.
+A completed job is still outstanding until the board reclaims it.
+
+The [renderer](../src/mvs/video/render.rs) can start a pass at line 80.
+At display end it compares the copied inputs with the live latches, graphics,
+palette and VRAM. Adopt pixels and sprite latches only for an unchanged,
+uninterrupted display. A cancelled pass can supply scratch space, not pixels.
+
 ### Parallel sound without changing guest clocks
 
-After the line-40 stop, [SoundLane](../src/mvs/board/output.rs) gives a
-worker a copy of the current Z80, YM, bus and stream state. Immutable ROMs
-and FM tables are shared. The worker finishes the interval assuming no more
-68000 accesses to the sound board. If that holds, join it and use its result.
-If not, the **first** such access joins and discards that result. Continue
-from the untouched board, including its instruction overshoot. This rule
+[SoundLane](../src/mvs/board/output.rs) can submit work at frame start,
+after blanking at line 16 or at line 40, depending on earlier bus accesses.
+It copies the Z80, YM, bus and stream state but shares immutable ROMs and
+FM tables. The worker finishes the interval assuming no more 68000 accesses
+to the sound board. If that holds, reclaim and use the result at frame end.
+Otherwise the **first** such access waits for the result and discards it.
+Continue from the untouched board, including its instruction overshoot. This rule
 covers slot and SM1 switches and even a long crossing from work RAM into
 Z80 RAM. Do not synchronize to a strobe that doesn't itself advance sound.
 
-No worker invokes the frontend, runs across a snapshot boundary or supplies
-state to a later frame before the join. If creation or communication fails,
-finish serially. Drop closes the queue and joins before library unload.
+No job invokes the frontend or runs across a snapshot boundary. If creation
+or communication fails, finish serially. The threads persist between frames.
+Drop closes each queue and joins its thread before library unload.
 Generated tests compare audio, positions and serialized state to serial
 execution, including intervening commands, mapping changes, and worker loss.
 

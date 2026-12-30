@@ -6,6 +6,7 @@ resolver = "3"
 retroflux-dsp = { git = "https://github.com/nchapman/retroflux.git", rev = "3612d95d0fe3bdc1345219abd0ced47f3206eb5c" }
 retroflux-cpu = { git = "https://github.com/nchapman/retroflux.git", rev = "3612d95d0fe3bdc1345219abd0ced47f3206eb5c" }
 retroflux-state = { git = "https://github.com/nchapman/retroflux.git", rev = "3612d95d0fe3bdc1345219abd0ced47f3206eb5c" }
+retroflux-worker = { git = "https://github.com/nchapman/retroflux.git", rev = "3612d95d0fe3bdc1345219abd0ced47f3206eb5c" }
 retroflux-trace = { git = "https://github.com/nchapman/retroflux.git", rev = "3612d95d0fe3bdc1345219abd0ced47f3206eb5c" }
 retroflux-libretro-export = { git = "https://github.com/nchapman/retroflux.git", rev = "3612d95d0fe3bdc1345219abd0ced47f3206eb5c" }
 retroflux-sdk = { git = "https://github.com/nchapman/retroflux.git", rev = "3612d95d0fe3bdc1345219abd0ced47f3206eb5c" }
@@ -45,6 +46,7 @@ retroflux-cpu.workspace = true
 retroflux-dsp.workspace = true
 zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 retroflux-state.workspace = true
+retroflux-worker.workspace = true
 retroflux-trace = { workspace = true, optional = true }
 retroflux-sdk.workspace = true
 

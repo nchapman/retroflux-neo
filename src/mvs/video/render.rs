@@ -1,17 +1,15 @@
 //! Speculate a single uninterrupted pass. The board retains all live latches
 //! and RAM until the rendered inputs are compared at the real display end.
 use super::*;
-use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
-use std::thread::{Builder, JoinHandle};
+use retroflux_worker::{Mode, Worker};
 
 // Tiles, text, selectors and the three sprite control tables.
 const DISPLAY_WORDS: usize = 0x8400 + sprites::BANKS;
 
 pub(in crate::mvs) struct Renderer {
     pub(in crate::mvs) due: u64,
-    worker: Option<Worker>,
+    worker: Option<Worker<Box<Pass>>>,
     spare: Option<Box<Pass>>,
-    busy: bool,
     late: u8,
 }
 
@@ -23,28 +21,20 @@ struct Pass {
     rows: [u64; 3],
 }
 
-struct Worker {
-    send: Option<SyncSender<Box<Pass>>>,
-    done: Receiver<Box<Pass>>,
-    thread: Option<JoinHandle<()>>,
-}
-
 impl Default for Renderer {
     fn default() -> Self {
         Self {
             due: u64::MAX,
             worker: None,
             spare: None,
-            busy: false,
             late: 0,
         }
     }
 }
 
 impl Renderer {
-    #[cfg(test)]
     pub(in crate::mvs) fn running(&self) -> bool {
-        self.busy
+        self.worker.as_ref().is_some_and(|w| w.pending() != 0)
     }
 
     pub(in crate::mvs) fn schedule(&mut self, start: u64, video: &Video) {
@@ -58,10 +48,15 @@ impl Renderer {
         if video.first != 16 || video.empty_slot {
             return;
         }
-        if self.worker.is_none() {
-            self.worker = Worker::new();
+        debug_assert!(!self.running());
+        let worker = self.worker.get_or_insert_with(|| {
+            Worker::<Box<Pass>>::new("mvs-video", Mode::Thread, |pass| pass.render())
+        });
+        if !worker.threaded() {
+            // A later display can retry after a transient spawn failure.
+            self.worker = None;
+            return;
         }
-        let Some(worker) = &self.worker else { return };
         let mut pass = self.spare.take().unwrap_or_else(|| {
             Box::new(Pass {
                 gfx: gfx.clone(),
@@ -81,13 +76,20 @@ impl Renderer {
         copy.vram[..DISPLAY_WORDS].copy_from_slice(&video.vram[..DISPLAY_WORDS]);
         copy.converted[..4096]
             .copy_from_slice(&video.converted[video.palette / 2..video.palette / 2 + 4096]);
-        self.busy = worker.send.as_ref().unwrap().send(pass).is_ok();
+        if worker.submit(pass).is_err() {
+            self.worker = None;
+        }
     }
 
     pub(in crate::mvs) fn cancel(&mut self) {
         self.due = u64::MAX;
-        if std::mem::take(&mut self.busy) {
-            self.spare = self.worker.as_ref().unwrap().done.recv().ok();
+        if let Some(worker) = &mut self.worker
+            && worker.pending() != 0
+        {
+            self.spare = worker.receive().ok();
+            if self.spare.is_none() {
+                self.worker = None;
+            }
         }
     }
 
@@ -99,7 +101,7 @@ impl Renderer {
         } else {
             self.late.saturating_sub(1)
         };
-        let rendered = self.busy;
+        let rendered = self.running();
         self.cancel();
         if rendered && let Some(pass) = &mut self.spare {
             let copy = &mut pass.video;
@@ -137,42 +139,16 @@ impl Renderer {
     }
 }
 
-impl Worker {
-    fn new() -> Option<Self> {
-        let (send, work) = sync_channel::<Box<Pass>>(1);
-        let (finished, done) = sync_channel(1);
-        let thread = Builder::new()
-            .name("mvs-video".into())
-            .spawn(move || {
-                while let Ok(mut pass) = work.recv() {
-                    pass.video.pixels.resize(pass.gfx.width * 224, 0);
-                    pass.video.pixels.fill(pass.clear);
-                    pass.video.finish(&pass.gfx);
-                    #[cfg(feature = "profile")]
-                    crate::profile::count(|w| {
-                        pass.rows = std::mem::take(&mut w.sprite_rows);
-                        w.video_slices = 0;
-                    });
-                    if finished.send(pass).is_err() {
-                        break;
-                    }
-                }
-            })
-            .ok()?;
-        Some(Self {
-            send: Some(send),
-            done,
-            thread: Some(thread),
-        })
-    }
-}
-
-impl Drop for Worker {
-    fn drop(&mut self) {
-        drop(self.send.take());
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
+impl Pass {
+    fn render(&mut self) {
+        self.video.pixels.resize(self.gfx.width * 224, 0);
+        self.video.pixels.fill(self.clear);
+        self.video.finish(&self.gfx);
+        #[cfg(feature = "profile")]
+        crate::profile::count(|w| {
+            self.rows = std::mem::take(&mut w.sprite_rows);
+            w.video_slices = 0;
+        });
     }
 }
 
@@ -220,7 +196,7 @@ mod tests {
             }
             renderer.schedule(0, &live);
             renderer.start(&live, &gfx);
-            assert!(renderer.busy);
+            assert!(renderer.running());
             for video in [&mut live, &mut serial] {
                 match change {
                     1 => video.vram[0x8400] = 16 << 7,
@@ -309,6 +285,36 @@ mod tests {
     }
 
     #[test]
+    fn cancelled_pass_cannot_paint_a_later_display() {
+        let gfx = Graphics::new(
+            320,
+            vec![0; 0x20000],
+            vec![0; 0x20000],
+            vec![vec![0; 64]; 2],
+        );
+        let mut renderer = Renderer::default();
+        let mut video = Video::new(320);
+        video.begin_frame(&gfx);
+        renderer.start(&video, &gfx);
+        assert!(renderer.running());
+        renderer.cancel();
+
+        // The backdrop changes without touching a sprite or text tile.
+        let old = video.pixels[0];
+        video.paint(0x1ffe, 0x7f);
+        video.begin_frame(&gfx);
+        let clear = video.pixels[0];
+        assert_ne!(clear, old);
+        assert!(!renderer.finish(&mut video, &gfx));
+        assert_eq!(video.pixels[0], clear);
+
+        video.begin_frame(&gfx);
+        renderer.start(&video, &gfx);
+        assert!(renderer.finish(&mut video, &gfx));
+        assert_eq!(video.pixels[0], clear);
+    }
+
+    #[test]
     fn a_lost_worker_falls_back_to_live_rendering() {
         let gfx = Graphics::new(
             320,
@@ -317,16 +323,8 @@ mod tests {
             vec![vec![255; 64]; 2],
         );
         let mut renderer = Renderer::default();
-        for lost_before_send in [true, false] {
-            let (send, work) = sync_channel(1);
-            let (finished, done) = sync_channel(1);
-            drop(finished);
-            let work = (!lost_before_send).then_some(work);
-            renderer.worker = Some(Worker {
-                send: Some(send),
-                done,
-                thread: None,
-            });
+        for mode in [Mode::Inline, Mode::Thread] {
+            renderer.worker = Some(Worker::new("fault", mode, |_| panic!("lost picture")));
             let mut live = Video::new(320);
             let mut serial = Video::new(320);
             for video in [&mut live, &mut serial] {
@@ -336,12 +334,16 @@ mod tests {
                 video.begin_frame(&gfx);
             }
             renderer.start(&live, &gfx);
-            assert_eq!(renderer.running(), !lost_before_send);
+            assert_eq!(renderer.running(), mode == Mode::Thread);
             assert!(!renderer.finish(&mut live, &gfx));
             serial.finish(&gfx);
             assert!(live.pixels == serial.pixels);
             assert!(serial.pixels[0] != serial.pixels[16]);
-            drop(work);
+            // A failed spawn must not disable speculation on later displays.
+            live.begin_frame(&gfx);
+            renderer.start(&live, &gfx);
+            assert!(renderer.running());
+            assert!(renderer.finish(&mut live, &gfx));
         }
     }
 }

@@ -354,6 +354,7 @@ dependencies = [
  "retroflux-state",
  "retroflux-test-host",
  "retroflux-trace",
+ "retroflux-worker",
  "serde",
  "serde_json",
  "zip",
@@ -443,6 +444,11 @@ dependencies = [
  "retroflux-core",
  "triple_buffer",
 ]
+
+[[package]]
+name = "retroflux-worker"
+version = "0.2.0"
+source = "git+https://github.com/nchapman/retroflux.git?rev=3612d95d0fe3bdc1345219abd0ced47f3206eb5c#3612d95d0fe3bdc1345219abd0ced47f3206eb5c"
 
 [[package]]
 name = "rustix"
