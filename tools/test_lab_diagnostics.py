@@ -76,7 +76,14 @@ class SharedAcceptanceTest(unittest.TestCase):
         self.assertEqual(suite['mode'], 'mvs')
         self.assertEqual(suite.get('kind', 'frozen'), 'frozen')
         self.assertEqual(suite['workspace'], 'gameplay/shared-ng')
-        cases = json.loads((ROOT / suite['plan']).read_bytes())['cases']
+        stem = 'suites/gameplay/acceptance/shared-ng'
+        self.assertEqual(suite['plan'], stem + '.json')
+        self.assertEqual(suite['pins'], stem + '.sha256')
+        plan = (ROOT / suite['plan']).read_bytes()
+        plan_pin, lock_pin = (ROOT / suite['pins']).read_text().splitlines()
+        self.assertEqual(plan_pin, f"{hashlib.sha256(plan).hexdigest()}  {suite['plan']}")
+        self.assertRegex(lock_pin, r'^[a-f0-9]{64}  \.retroflux/gameplay/shared-ng/lock\.json$')
+        cases = json.loads(plan)['cases']
         self.assertEqual(len(cases), 40)
         self.assertEqual([case['id'] for case in cases if case.get('fast')], ['mslug'])
 
