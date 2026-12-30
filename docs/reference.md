@@ -288,7 +288,7 @@ across frames.
   Check `mslugRomDesc` sizes and CRCs for 201-P1, S1, C1–4, M1 and V1–2;
   do not substitute a clone, patched set or a different DAT revision.
 - `burner/libretro/libretro.cpp`: full path, extraction blocked. Keep the
-  shortname `mslug.zip` intact. The pinned [SDK loader](https://github.com/nchapman/retroflux/blob/d2020c65ac817a35f01d93a6a6b7f651e44a7f77/crates/retroflux-libretro/src/content.rs)
+  shortname `mslug.zip` intact. The pinned [SDK loader](https://github.com/nchapman/retroflux/blob/3612d95d0fe3bdc1345219abd0ced47f3206eb5c/crates/retroflux-libretro/src/content.rs)
   honors this. FBNeo searches the ROM directory before system/fbneo and the
   system root. Never let a neighboring set or embedded BIOS shadow the pin.
 - `burner/libretro/retro_common.cpp`: `MVS_EUR` takes the first available
