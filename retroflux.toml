@@ -31,6 +31,13 @@ pins = "suites/gameplay/acceptance/mvs-v1.sha256"
 [suites.mvs-v1.saves]
 minimum_routes = 12
 
+[suites.shared-ng]
+mode = "mvs"
+group = "acceptance"
+plan = "suites/gameplay/acceptance/shared-ng.json"
+workspace = "gameplay/shared-ng"
+pins = "suites/gameplay/acceptance/shared-ng.sha256"
+
 # Reviewed frozen diagnostics only. See docs/lab-diagnostics.md.
 
 [suites.mvs-pilot-04]

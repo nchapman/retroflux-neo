@@ -11,11 +11,12 @@ and [source and license notes](docs/reference.md).
   for benchmarks and profiling.
 - `mise run lab -- suite list` lists frozen routes. Build with
   `mise run build:export`, review `retroflux.local.toml`, then use the
-  [five named MVS suites](docs/lab-diagnostics.md). For one case:
+  [fourteen MVS diagnostics](docs/lab-diagnostics.md). For one case:
   `mise run lab -- --local retroflux.local.toml suite run --suite mvs-pilot-04 --case mslug-mission1`.
 - `mise run probe` compares generated programs with the private pinned core.
   See [generated programs](docs/quality.md#generated-programs-against-fbneo).
 - For configured acceptance, run `mise run doctor` and `mise run verify`.
+  Include `mvs-v1` and [shared-ng](suites/gameplay/README.md#shared-gameplay-acceptance).
   An empty selection is blocked, not a pass.
 
 ## Conventions

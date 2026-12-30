@@ -53,7 +53,8 @@ volatile state restore. Repeat lifecycle checks on every new path.
 ## 6. Acceptance
 
 Keep the [fourteen diagnostics](docs/lab-diagnostics.md) frozen. Twelve form
-the [acceptance suite](suites/gameplay/acceptance/review.md). Replace its weak
+[`mvs-v1`](suites/gameplay/acceptance/review.md), required alongside
+[shared-ng](suites/gameplay/README.md#shared-gameplay-acceptance). Replace weak
 routes with stronger recordings. The Metal Slug pilot doesn't get past the bridge crate. Identify missing gameplay by hardware behavior;
 request approval before [recording](suites/gameplay/README.md). Promote only
 reviewed cases. Run full acceptance separately from diagnostics.

@@ -79,5 +79,5 @@ SRAM before volatile state. Both adapters rejected a damaged state on each
 route. This does not establish save-only gameplay resumption, automatic
 persistence or FBNeo state compatibility.
 
-`mise run verify` replays only the twelve-route [acceptance suite](../suites/gameplay/acceptance/review.md).
+`mise run verify` replays [both acceptance suites](../suites/gameplay/README.md#shared-gameplay-acceptance).
 It is a separate gate, not a shortcut for these fourteen runs.

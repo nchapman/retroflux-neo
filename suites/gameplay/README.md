@@ -1,6 +1,6 @@
 # MVS recording runbook
 
-**Verification build only.** For acceptance see the [review](acceptance/review.md). Start with the
+**Verification build only.** See [acceptance](#shared-gameplay-acceptance). Start with the
 [fourteen MVS diagnostics](../../docs/lab-diagnostics.md). Reuse the approved
 locks and exact inputs offline. The first two pilots below document the
 recording process; do not regenerate them.
@@ -8,6 +8,50 @@ The pilots used [SDK and Lab revision b849c51](https://github.com/nchapman/retro
 The SDK stays at that revision for firmware archive and sibling BIOS support.
 [Lab](../../tools/lab.sh) now uses `655818ac76ba708111c8a20aeb2397050bbb9985`
 for shared profiling and benchmarks. This does not change the frozen inputs.
+
+## Shared gameplay acceptance
+
+`mise run verify` requires 52 gameplay routes: the original 12 in
+[`mvs-v1`](acceptance/review.md) plus 40 in `shared-ng`. The 12/12 result
+in the review covers only `mvs-v1`, including its system RAM comparisons.
+The shared routes compare video, audio and AV metadata from power-on.
+They are not neutral boot tests. Keep the ZIP archives intact and use the pinned verification clock.
+
+With trusted `retroflux.local.toml` paths and the private inputs installed,
+rebuild and replay the pilot by suite **and** case (IDs can repeat):
+
+```sh
+mise run build:export
+mise run lab -- --local retroflux.local.toml suite run --suite shared-ng --case mslug
+```
+
+Use `--fast` instead of `--case mslug` for the fast subset. Neither
+replaces full verification. Lab exits 0 for a match, 1 for differences and
+2 for blocked or invalid runs; the highest status wins across suites.
+
+### Restore shared-ng on a new checkout
+
+From the port root, set `ROM_LIBRARY` to the absolute path of the exact
+approved library. Use a **new** ignored workspace only. Copy the recordings
+and approved review; link only the media directory. No new recording is needed.
+
+```sh
+(
+  set -eu
+  umask 077
+  src=../retroflux/regressions/ng
+  dest=.retroflux/gameplay/shared-ng
+  mkdir -p .retroflux/gameplay
+  mkdir "$dest"
+  cp -R "$src/recordings" "$dest/recordings"
+  cp "$src/baseline.json" "$dest/review.json"
+  ln -s "${ROM_LIBRARY:?}" "$dest/roms"
+  mise run lab -- --local retroflux.local.toml suite freeze --suite shared-ng
+)
+```
+
+Project freeze enforces the committed `--expect-lock-sha256` pin. Stop on
+any mismatch; never repin or overwrite an existing workspace.
 
 ## Frozen private diagnostic
 

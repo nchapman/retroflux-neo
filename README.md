@@ -118,6 +118,12 @@ mise run lab -- core-info --core target/release/libretroflux_ng_libretro.dylib \
 `mise run check` runs formatting, lint, documentation and tests. It needs no
 ROMs, BIOS or reference emulator. Keep all of those out of Git.
 
+`mise run doctor:public` checks plans and pins. With trusted private inputs,
+run `mise run build:export` then `mise run doctor`. `mise run verify` rebuilds
+and replays all 52 routes: 12 in `mvs-v1` and 40 in `shared-ng`.
+See [gameplay acceptance](suites/gameplay/README.md#shared-gameplay-acceptance)
+for setup and a focused Metal Slug replay.
+
 - [Architecture](docs/architecture.md) and [port plan](PLAN.md): how the machine
   fits together.
 - [Hardware and test results](docs/mvs.md): what is emulated and how it was checked.

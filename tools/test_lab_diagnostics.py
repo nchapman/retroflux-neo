@@ -36,7 +36,7 @@ class DiagnosticsTest(unittest.TestCase):
         trials = reviewed_trials()
         self.assertEqual(len(trials), 14)
         self.assertEqual(set(PROJECT['modes']), {'mvs'})
-        self.assertEqual(set(PROJECT['suites']) - {'mvs-v1'}, set(trials))
+        self.assertEqual(set(PROJECT['suites']), set(trials) | {'mvs-v1', 'shared-ng'})
         self.assertEqual(PROJECT['project']['workspace'], '.retroflux')
         for name, (parent, digest) in trials.items():
             with self.subTest(name=name):
@@ -67,6 +67,18 @@ class DiagnosticsTest(unittest.TestCase):
                 plan = json.loads((ROOT / suite['plan']).read_bytes())
                 self.assertEqual(plan['reference_options'], profile['reference_options'])
                 self.assertEqual(plan['firmware'], profile['firmware'])
+
+
+class SharedAcceptanceTest(unittest.TestCase):
+    def test_shared_gameplay_is_required_in_mvs_mode(self):
+        suite = PROJECT['suites']['shared-ng']
+        self.assertEqual(suite['group'], 'acceptance')
+        self.assertEqual(suite['mode'], 'mvs')
+        self.assertEqual(suite.get('kind', 'frozen'), 'frozen')
+        self.assertEqual(suite['workspace'], 'gameplay/shared-ng')
+        cases = json.loads((ROOT / suite['plan']).read_bytes())['cases']
+        self.assertEqual(len(cases), 40)
+        self.assertEqual([case['id'] for case in cases if case.get('fast')], ['mslug'])
 
 
 class AcceptanceTest(unittest.TestCase):
