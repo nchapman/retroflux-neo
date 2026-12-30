@@ -98,11 +98,11 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use retroflux_sdk::Content;
+    use retroflux_sdk::{Content, Load};
 
     #[test]
     fn reject_unknown_versions_and_noncanonical_tails_even_with_a_valid_checksum() {
-        let mut core = Core::load(Content::None).unwrap();
+        let mut core = Load::content(Content::None).build::<Core>().unwrap();
         let mut original = vec![0; SIZE];
         core.serialize(&mut original).unwrap();
         // The last corruption is discovered only after decoding all devices.
@@ -141,7 +141,7 @@ mod tests {
 
     #[test]
     fn a_state_records_the_firmware_identity_of_earlier_releases() {
-        let core = Core::load(Content::None).unwrap();
+        let core = Load::content(Content::None).build::<Core>().unwrap();
         let mut state = vec![0; SIZE];
         core.serialize(&mut state).unwrap();
         // Digest, magic and version come first.
@@ -157,7 +157,7 @@ mod tests {
 
     #[test]
     fn reject_headers_and_input_history_from_another_configuration() {
-        let mut core = Core::load(Content::None).unwrap();
+        let mut core = Load::content(Content::None).build::<Core>().unwrap();
         let mut original = vec![0; SIZE];
         core.serialize(&mut original).unwrap();
         // Digest, magic and version, then firmware, set name and terminator.

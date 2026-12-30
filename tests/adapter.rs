@@ -1,16 +1,11 @@
 use native_retroflux_ng::Core;
-use retroflux_sdk::{Content, Control, Device, Emulator, NativeSession};
+use retroflux_sdk::{Button, Content, Control, Device, Emulator, Load, NativeSession};
 use retroflux_test_host::TestHost;
 
 #[test]
 fn generated_board_exercises_both_cpus_and_presents_immediately() {
     let mut host = TestHost::<Core>::load(Content::None).unwrap();
-    let b = Control {
-        device: Device::Joypad,
-        index: 0,
-        id: 0,
-    };
-    host.input.push([((0, b), 1)].into());
+    host.input.push([((0, Button::B.control()), 1)].into());
     host.run_frames(1).unwrap();
     assert_eq!(host.session().system_ram()[0], 0xef);
     let av = host.session().av_info();
@@ -36,9 +31,10 @@ fn relative_controller_selection_reaches_the_running_guest() {
         ("paddle", 2, 0x01),
         ("paddle", -250, 0x7f),
     ] {
-        let mut host =
-            TestHost::<Core>::load_with_options(Content::None, &[("retroflux_ng_panel", panel)])
-                .unwrap();
+        let mut host = TestHost::<Core>::load(
+            Load::content(Content::None).options(&[("retroflux_ng_panel", panel)]),
+        )
+        .unwrap();
         let x = Control {
             device: Device::Mouse,
             index: 0,
@@ -62,12 +58,7 @@ fn relative_controller_selection_reaches_the_running_guest() {
 #[test]
 fn reset_executes_a_hidden_interval_without_host_output() {
     let mut host = TestHost::<Core>::load(Content::None).unwrap();
-    let a = Control {
-        device: Device::Joypad,
-        index: 0,
-        id: 0,
-    };
-    host.input.push([((0, a), 1)].into());
+    host.input.push([((0, Button::B.control()), 1)].into());
     host.run_frames(1).unwrap();
     assert_eq!(host.session().system_ram()[0], 0xef);
     host.reset().unwrap();
@@ -109,18 +100,28 @@ fn host_owns_backup_ram_across_board_reset_and_reload() {
 fn the_fixed_clock_is_opt_in() {
     let option = Core::OPTIONS[0];
     assert_eq!(option.default, "utc");
-    let mut session =
-        NativeSession::<Core>::load_with_options(Content::None, &[(option.key, "verification")])
-            .unwrap();
-    assert!(session.set_option(option.key, "utc").is_err());
-    assert!(!session.is_failed());
+    let mut host = TestHost::<Core>::load(
+        Load::content(Content::None).options(&[(option.key, "verification")]),
+    )
+    .unwrap();
+    assert!(host.session_mut().set_option(option.key, "utc").is_err());
+    assert!(!host.session().is_failed());
 }
 
 #[test]
 fn every_declared_option_loads_and_unknown_values_fail() {
-    let load =
-        |key, value| NativeSession::<Core>::load_with_options(Content::None, &[(key, value)]);
+    let load = |key, value| {
+        NativeSession::<Core>::load(Load::content(Content::None).options(&[(key, value)]))
+    };
+    let mut session = NativeSession::<Core>::load(Content::None).unwrap();
     for option in Core::OPTIONS {
+        let alternate = option
+            .values
+            .iter()
+            .find(|&&v| v != option.default)
+            .unwrap();
+        assert!(session.set_option(option.key, alternate).is_err());
+        assert!(!session.is_failed());
         for value in option.values {
             assert!(load(option.key, value).is_ok(), "{value}");
         }
@@ -131,7 +132,8 @@ fn every_declared_option_loads_and_unknown_values_fail() {
         ("retroflux_ng_panel", "gambling", 0x12000),
         ("retroflux_ng_card", "1mbit", 0x30000),
     ] {
-        let mut host = TestHost::<Core>::load_with_options(Content::None, &[(key, value)]).unwrap();
+        let mut host =
+            TestHost::<Core>::load(Load::content(Content::None).options(&[(key, value)])).unwrap();
         assert_eq!(host.save_ram().unwrap().len(), bytes, "{value}");
     }
 }

@@ -26,7 +26,7 @@ def arguments(argv):
     parser.add_argument('--first', type=int, default=1, help='one-based start frame (default: 1)')
     parser.add_argument('--frames', type=int, help='measured steps (default: through the end)')
     parser.add_argument('--trials', type=int, default=3, help='timing trials per build (default: 3)')
-    parser.add_argument('--timeout', type=int, default=600, help='seconds per workload, doctor, timing or counting process')
+    parser.add_argument('--timeout', type=int, default=600, help='seconds per workload, timing or counting process')
     parser.add_argument('--timing-only', action='store_true', help='omit guest work counters')
     stack = parser.add_mutually_exclusive_group()
     stack.add_argument('--sample', action='store_true', help='sample the SDK thread for one --case')
@@ -49,7 +49,7 @@ def arguments(argv):
     return args
 
 
-def selection(args, config):
+def selection(args, config, preset):
     # Resolve a bare case ID without opening unrelated private workloads.
     selected = {}
     for name, suite in config['suites'].items():
@@ -64,6 +64,8 @@ def selection(args, config):
         if args.case is not None:
             ids = [key for key in ids if args.case in (key, f'{name}/{key}')]
         if ids:
+            if any(plan[key] != preset[key] for key in ('firmware', 'reference_options')):
+                raise ValueError(f'{name}: frozen MVS profile mismatch')
             selected[name] = ids
     if not selected:
         raise ValueError('No matching frozen MVS diagnostic; check --suite and --case')
@@ -74,35 +76,15 @@ def selection(args, config):
 
 def workloads(args, config):
     batches = []
-    for suite, ids in selection(args, config).items():
+    preset = json.loads((ROOT / config['modes']['mvs']['presets']).read_bytes())
+    for suite, ids in selection(args, config, preset).items():
         command = [*LAB, '--local', 'retroflux.local.toml', 'suite', 'workload',
-                   '--suite', suite, '--json']
+                   '--suite', suite, '--v2', '--reject-shutdown', '--json']
         if args.case:
             command += ['--case', ids[0]]
-        try:
-            export = json.loads(subprocess.check_output(command, cwd=ROOT, stderr=subprocess.PIPE,
-                                                        timeout=args.timeout))
-        except subprocess.CalledProcessError as error:
-            # The pinned Lab cannot represent BIOS-bearing plans. Only that
-            # specific limitation permits the port's pin-checked MVS adapter.
-            if b'native workload v1 cannot represent pinned firmware' not in (error.stderr or b''):
-                if error.stderr:
-                    print(error.stderr.decode(errors='replace'), file=sys.stderr)
-                raise
-            subprocess.run([*LAB, '--local', 'retroflux.local.toml', 'doctor', '--suite', suite],
-                           cwd=ROOT, check=True, stdout=subprocess.DEVNULL, timeout=args.timeout)
-            export = mvs_workload.workload(ROOT, config, suite, ids)
-        else:
-            if export['schema'] != 'retroflux.workload.v1' or any(r.get('zip_member') for r in export['cases']):
-                raise ValueError(f'{suite}: expected a Lab workload with intact MVS archives')
-            local = tomllib.loads((ROOT / 'retroflux.local.toml').read_text())
-            export.update(schema='retroflux.mvs-profile.v1',
-                          firmware=str(ROOT / local['paths']['firmware']['neogeo.zip']))
-        routes = export['cases']
-        if (export['schema'] != 'retroflux.mvs-profile.v1' or export['project'] != config['project']['name']
-                or [(r['suite'], r['id']) for r in routes] != [(suite, key) for key in ids]):
-            raise ValueError(f'{suite}: Lab workload does not match registered cases')
-        for route in routes:
+        export = json.loads(subprocess.check_output(command, cwd=ROOT, timeout=args.timeout))
+        mvs_workload.validate(export, config, suite, ids, preset)
+        for route in export['cases']:
             count = route['frames']
             if type(count) is not int or args.first + (args.frames or 1) - 1 > count:
                 raise ValueError(f"{suite}/{route['id']}: window exceeds {count} frames")
@@ -113,8 +95,7 @@ def workloads(args, config):
 def sources():
     # A stable replay digest does not prove the builds used the same sources.
     files = [ROOT / 'Cargo.toml', ROOT / 'Cargo.lock', ROOT / 'examples/mvs_profile.rs']
-    for directory in (ROOT / 'src', ROOT / 'examples/mvs_profile'):
-        files.extend(directory.rglob('*.rs'))
+    files.extend((ROOT / 'src').rglob('*.rs'))
     return {path: hashlib.sha256(path.read_bytes()).digest() for path in files}
 
 
@@ -125,13 +106,12 @@ def main(argv=None):
         raise ValueError('Choose a new output directory')
     config = tomllib.loads((ROOT / 'retroflux.toml').read_text())
     batches = workloads(args, config)
-    # The worker takes one firmware path for all routes in the envelope.
-    if any(batch['firmware'] != batches[0]['firmware'] for batch in batches):
-        raise ValueError('MVS firmware changed between suites')
     routes = [route for batch in batches for route in batch['cases']]
+    if any(route['native']['firmware'] != routes[0]['native']['firmware'] for route in routes):
+        raise ValueError('MVS firmware changed between suites')
     payload = json.dumps(dict(batches[0], cases=routes), allow_nan=False).encode()
     command = [*LAB, 'profile', 'capture', '--workload', '-', '--example', 'mvs_profile',
-               '--source', 'examples/mvs_profile/transcript.rs', '--drilldowns', 'tools/mvs_drilldowns.json',
+               '--drilldowns', 'tools/mvs_drilldowns.json',
                '--trials', str(args.trials), '--timeout', str(args.timeout), '--first', str(args.first)]
     if args.case:
         command.extend(['--case', routes[0]['id']])

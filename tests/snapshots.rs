@@ -1,18 +1,14 @@
 use native_retroflux_ng::Core;
-use retroflux_sdk::{Content, Control, Device};
+use retroflux_sdk::{Button, Content, Load};
 use retroflux_test_host::TestHost;
 
 fn cold() -> TestHost<Core> {
-    TestHost::load_with_options(Content::None, &[("retroflux_ng_clock", "verification")]).unwrap()
+    TestHost::load(Load::content(Content::None).options(&[("retroflux_ng_clock", "verification")]))
+        .unwrap()
 }
 
-fn direction(host: &mut TestHost<Core>, id: u32) {
-    let pad = Control {
-        device: Device::Joypad,
-        index: 0,
-        id,
-    };
-    host.input.push([((0, pad), 1)].into());
+fn direction(host: &mut TestHost<Core>, button: Button) {
+    host.input.push([((0, button.control()), 1)].into());
     host.run_frames(1).unwrap();
 }
 
@@ -27,20 +23,42 @@ fn verification_boot_and_restored_branch_match_an_uninterrupted_machine() {
     same_machine(&mut source, &mut witness);
     for host in [&mut source, &mut witness] {
         host.run_frames(67).unwrap();
-        direction(host, 6);
+        direction(host, Button::Left);
     }
     same_machine(&mut source, &mut witness);
     let checkpoint = source.capture_state().unwrap();
     let mut branch = cold();
     branch.restore_state(&checkpoint).unwrap();
     same_machine(&mut branch, &mut witness);
-    for id in [7, 7, 6, 4, 5] {
+    for id in [
+        Button::Right,
+        Button::Right,
+        Button::Left,
+        Button::Up,
+        Button::Down,
+    ] {
         direction(&mut witness, id);
         direction(&mut branch, id);
         assert_eq!(branch.video.last_frame(), witness.video.last_frame());
         assert_eq!(branch.audio.samples(), &witness.audio.samples()[68 * 811..]);
         same_machine(&mut branch, &mut witness);
     }
+}
+
+#[test]
+fn four_player_cabinet_with_card_resumes_on_a_fresh_load() {
+    use retroflux_test_host::conformance::{Channel, Checks, Frame};
+
+    let load = Load::content(Content::None).options(&[
+        ("retroflux_ng_clock", "verification"),
+        ("retroflux_ng_panel", "four-player"),
+        ("retroflux_ng_card", "normal"),
+    ]);
+    Checks::<Core>::new(load, &[Frame::default(); 3])
+        .memory(&[Channel::System, Channel::Save])
+        .with_state()
+        .restore(1)
+        .unwrap();
 }
 
 #[test]
@@ -59,13 +77,10 @@ fn restoring_volatile_state_does_not_roll_back_host_storage() {
 #[test]
 fn memory_card_is_host_owned_and_snapshots_require_the_same_wiring() {
     let load = |mode| {
-        TestHost::<Core>::load_with_options(
-            Content::None,
-            &[
-                ("retroflux_ng_clock", "verification"),
-                ("retroflux_ng_card", mode),
-            ],
-        )
+        TestHost::<Core>::load(Load::content(Content::None).options(&[
+            ("retroflux_ng_clock", "verification"),
+            ("retroflux_ng_card", mode),
+        ]))
         .unwrap()
     };
     let mut host = load("normal");

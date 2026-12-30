@@ -5,9 +5,10 @@
 locks and exact inputs offline. The first two pilots below document the
 recording process; do not regenerate them.
 The pilots used [SDK and Lab revision b849c51](https://github.com/nchapman/retroflux/blob/b849c518b06e27063c3b895ec0eb8c48230013de/docs/projects.md).
-The SDK stays at that revision for firmware archive and sibling BIOS support.
-[Lab](../../tools/lab.sh) now uses `655818ac76ba708111c8a20aeb2397050bbb9985`
-for shared profiling and benchmarks. This does not change the frozen inputs.
+The SDK and [Lab](../../tools/lab.sh) now share one revision. The adapter
+declares `neogeo.zip` as a bounded archive and opts into sibling BIOS lookup
+for libretro. Native hosts still pass the archive bytes explicitly.
+This does not change the frozen inputs.
 
 ## Shared gameplay acceptance
 

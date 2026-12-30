@@ -271,7 +271,7 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 [[package]]
 name = "retroflux-audio"
 version = "0.2.0"
-source = "git+https://github.com/nchapman/retroflux.git?rev=b849c518b06e27063c3b895ec0eb8c48230013de#b849c518b06e27063c3b895ec0eb8c48230013de"
+source = "git+https://github.com/nchapman/retroflux.git?rev=7a420b039e894439bbb07da92de230f6a24feb1a#7a420b039e894439bbb07da92de230f6a24feb1a"
 dependencies = [
  "retroflux-core",
 ]
@@ -279,7 +279,7 @@ dependencies = [
 [[package]]
 name = "retroflux-compare"
 version = "0.2.0"
-source = "git+https://github.com/nchapman/retroflux.git?rev=b849c518b06e27063c3b895ec0eb8c48230013de#b849c518b06e27063c3b895ec0eb8c48230013de"
+source = "git+https://github.com/nchapman/retroflux.git?rev=7a420b039e894439bbb07da92de230f6a24feb1a#7a420b039e894439bbb07da92de230f6a24feb1a"
 dependencies = [
  "retroflux-core",
  "retroflux-recording",
@@ -291,7 +291,7 @@ dependencies = [
 [[package]]
 name = "retroflux-core"
 version = "0.2.0"
-source = "git+https://github.com/nchapman/retroflux.git?rev=b849c518b06e27063c3b895ec0eb8c48230013de#b849c518b06e27063c3b895ec0eb8c48230013de"
+source = "git+https://github.com/nchapman/retroflux.git?rev=7a420b039e894439bbb07da92de230f6a24feb1a#7a420b039e894439bbb07da92de230f6a24feb1a"
 dependencies = [
  "bytemuck",
 ]
@@ -299,7 +299,7 @@ dependencies = [
 [[package]]
 name = "retroflux-cpu"
 version = "0.2.0"
-source = "git+https://github.com/nchapman/retroflux.git?rev=b849c518b06e27063c3b895ec0eb8c48230013de#b849c518b06e27063c3b895ec0eb8c48230013de"
+source = "git+https://github.com/nchapman/retroflux.git?rev=7a420b039e894439bbb07da92de230f6a24feb1a#7a420b039e894439bbb07da92de230f6a24feb1a"
 dependencies = [
  "retroflux-cpu-macros",
 ]
@@ -307,7 +307,7 @@ dependencies = [
 [[package]]
 name = "retroflux-cpu-macros"
 version = "0.2.0"
-source = "git+https://github.com/nchapman/retroflux.git?rev=b849c518b06e27063c3b895ec0eb8c48230013de#b849c518b06e27063c3b895ec0eb8c48230013de"
+source = "git+https://github.com/nchapman/retroflux.git?rev=7a420b039e894439bbb07da92de230f6a24feb1a#7a420b039e894439bbb07da92de230f6a24feb1a"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -317,12 +317,12 @@ dependencies = [
 [[package]]
 name = "retroflux-dsp"
 version = "0.2.0"
-source = "git+https://github.com/nchapman/retroflux.git?rev=b849c518b06e27063c3b895ec0eb8c48230013de#b849c518b06e27063c3b895ec0eb8c48230013de"
+source = "git+https://github.com/nchapman/retroflux.git?rev=7a420b039e894439bbb07da92de230f6a24feb1a#7a420b039e894439bbb07da92de230f6a24feb1a"
 
 [[package]]
 name = "retroflux-input"
 version = "0.2.0"
-source = "git+https://github.com/nchapman/retroflux.git?rev=b849c518b06e27063c3b895ec0eb8c48230013de#b849c518b06e27063c3b895ec0eb8c48230013de"
+source = "git+https://github.com/nchapman/retroflux.git?rev=7a420b039e894439bbb07da92de230f6a24feb1a#7a420b039e894439bbb07da92de230f6a24feb1a"
 dependencies = [
  "retroflux-core",
 ]
@@ -330,7 +330,7 @@ dependencies = [
 [[package]]
 name = "retroflux-libretro-export"
 version = "0.2.0"
-source = "git+https://github.com/nchapman/retroflux.git?rev=b849c518b06e27063c3b895ec0eb8c48230013de#b849c518b06e27063c3b895ec0eb8c48230013de"
+source = "git+https://github.com/nchapman/retroflux.git?rev=7a420b039e894439bbb07da92de230f6a24feb1a#7a420b039e894439bbb07da92de230f6a24feb1a"
 dependencies = [
  "retroflux-core",
  "retroflux-libretro-sys",
@@ -340,14 +340,13 @@ dependencies = [
 [[package]]
 name = "retroflux-libretro-sys"
 version = "0.2.0"
-source = "git+https://github.com/nchapman/retroflux.git?rev=b849c518b06e27063c3b895ec0eb8c48230013de#b849c518b06e27063c3b895ec0eb8c48230013de"
+source = "git+https://github.com/nchapman/retroflux.git?rev=7a420b039e894439bbb07da92de230f6a24feb1a#7a420b039e894439bbb07da92de230f6a24feb1a"
 
 [[package]]
 name = "retroflux-ng"
 version = "0.1.0"
 dependencies = [
  "blake3",
- "retroflux-core",
  "retroflux-cpu",
  "retroflux-dsp",
  "retroflux-recording",
@@ -371,7 +370,7 @@ dependencies = [
 [[package]]
 name = "retroflux-recording"
 version = "0.2.0"
-source = "git+https://github.com/nchapman/retroflux.git?rev=b849c518b06e27063c3b895ec0eb8c48230013de#b849c518b06e27063c3b895ec0eb8c48230013de"
+source = "git+https://github.com/nchapman/retroflux.git?rev=7a420b039e894439bbb07da92de230f6a24feb1a#7a420b039e894439bbb07da92de230f6a24feb1a"
 dependencies = [
  "blake3",
  "retroflux-core",
@@ -382,10 +381,11 @@ dependencies = [
 [[package]]
 name = "retroflux-runtime"
 version = "0.2.0"
-source = "git+https://github.com/nchapman/retroflux.git?rev=b849c518b06e27063c3b895ec0eb8c48230013de#b849c518b06e27063c3b895ec0eb8c48230013de"
+source = "git+https://github.com/nchapman/retroflux.git?rev=7a420b039e894439bbb07da92de230f6a24feb1a#7a420b039e894439bbb07da92de230f6a24feb1a"
 dependencies = [
  "blake3",
  "retroflux-core",
+ "rustix",
  "tempfile",
  "toml",
 ]
@@ -393,7 +393,7 @@ dependencies = [
 [[package]]
 name = "retroflux-sdk"
 version = "0.2.0"
-source = "git+https://github.com/nchapman/retroflux.git?rev=b849c518b06e27063c3b895ec0eb8c48230013de#b849c518b06e27063c3b895ec0eb8c48230013de"
+source = "git+https://github.com/nchapman/retroflux.git?rev=7a420b039e894439bbb07da92de230f6a24feb1a#7a420b039e894439bbb07da92de230f6a24feb1a"
 dependencies = [
  "blake3",
  "bytemuck",
@@ -403,12 +403,12 @@ dependencies = [
 [[package]]
 name = "retroflux-state"
 version = "0.2.0"
-source = "git+https://github.com/nchapman/retroflux.git?rev=b849c518b06e27063c3b895ec0eb8c48230013de#b849c518b06e27063c3b895ec0eb8c48230013de"
+source = "git+https://github.com/nchapman/retroflux.git?rev=7a420b039e894439bbb07da92de230f6a24feb1a#7a420b039e894439bbb07da92de230f6a24feb1a"
 
 [[package]]
 name = "retroflux-test-host"
 version = "0.2.0"
-source = "git+https://github.com/nchapman/retroflux.git?rev=b849c518b06e27063c3b895ec0eb8c48230013de#b849c518b06e27063c3b895ec0eb8c48230013de"
+source = "git+https://github.com/nchapman/retroflux.git?rev=7a420b039e894439bbb07da92de230f6a24feb1a#7a420b039e894439bbb07da92de230f6a24feb1a"
 dependencies = [
  "blake3",
  "retroflux-audio",
@@ -426,7 +426,7 @@ dependencies = [
 [[package]]
 name = "retroflux-trace"
 version = "0.2.0"
-source = "git+https://github.com/nchapman/retroflux.git?rev=b849c518b06e27063c3b895ec0eb8c48230013de#b849c518b06e27063c3b895ec0eb8c48230013de"
+source = "git+https://github.com/nchapman/retroflux.git?rev=7a420b039e894439bbb07da92de230f6a24feb1a#7a420b039e894439bbb07da92de230f6a24feb1a"
 dependencies = [
  "blake3",
  "retroflux-core",
@@ -438,7 +438,7 @@ dependencies = [
 [[package]]
 name = "retroflux-video"
 version = "0.2.0"
-source = "git+https://github.com/nchapman/retroflux.git?rev=b849c518b06e27063c3b895ec0eb8c48230013de#b849c518b06e27063c3b895ec0eb8c48230013de"
+source = "git+https://github.com/nchapman/retroflux.git?rev=7a420b039e894439bbb07da92de230f6a24feb1a#7a420b039e894439bbb07da92de230f6a24feb1a"
 dependencies = [
  "retroflux-core",
  "triple_buffer",
@@ -769,27 +769,27 @@ checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[package]]
 name = "zstd"
-version = "0.13.6"
+version = "0.14.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b04655dc7bf4abd8ebe23dac6bef20fceea52a29ad19e37a4101b3951d7e8b45"
+checksum = "d25f36787002b70aac879a442581115c6e081666bcb8c3ed9e84ce39d7808e7f"
 dependencies = [
  "zstd-safe",
 ]
 
 [[package]]
 name = "zstd-safe"
-version = "7.4.2"
+version = "8.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "df2575690b2a3eccad509fe7898cdde32a5afca06a06449ff4dcfb318c7b7281"
+checksum = "0f95732a2aa71ff534f91aeeab9563307c63f6cf74e84c6dac899e6bcdec8fcc"
 dependencies = [
  "zstd-sys",
 ]
 
 [[package]]
 name = "zstd-sys"
-version = "2.2.0+zstd.1.6.0"
+version = "2.2.1+zstd.1.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c3f4089cda6dda4dc43c43dd9f8964140064fd2f752f3da46c3a483c3c175160"
+checksum = "f2942abde77c8e89708627091e1001f664c8f50e4979ca99d0d30a4ee5f40127"
 dependencies = [
  "cc",
  "pkg-config",

@@ -19,8 +19,11 @@ mise run lab -- profile explain --input "$map" --case neobombe-pilot-02/neobombe
 ```
 
 Both profile tasks use the [MVS adapter](../tools/mvs_profile.py) to select
-frozen diagnostics (not the acceptance duplicates). It passes the checked
-routes and BIOS path on stdin to `sh tools/lab.sh profile capture`, with the
+frozen diagnostics (not the acceptance duplicates). For each selected suite it
+runs `sh tools/lab.sh --local retroflux.local.toml suite workload --v2 --json`.
+Only Lab reads the private configuration and locks. Export errors stop capture;
+there is no v1 fallback. The adapter passes the combined v2 rows, including
+private BIOS paths, on stdin to `sh tools/lab.sh profile capture`, with the
 `mvs_profile` example and [counter groups](../tools/mvs_drilldowns.json).
 Lab runs each timing or counting pass over the whole selection in one process;
 `--timeout` now bounds that entire pass (default 600 seconds). The adapter
@@ -49,11 +52,15 @@ mise run lab -- profile report --input target/profiles/drift-131/capture.json \
 
 ## What the hooks measure
 
-- The pinned Lab workload v1 cannot represent firmware and intact MVS ZIPs.
-  For that specific error, run the local Lab doctor on the selected suite
-  and check both SHA-256 pins, plan equality, firmware and reference settings
-  before preparing the port's private input envelope. The worker verifies
-  BIOS digest, recording checksum, content ID, frame count and clock options.
+- Lab verifies the frozen plans, locks and files. The adapter matches the
+  selection, firmware pins and reference settings to the public MVS profile.
+  The worker uses test-host `read_checked` and `load_checked` to recheck the
+  intact cartridge ZIP, recording identity, length, controller layout and
+  pinned `neogeo.zip` bytes. It rejects single-pad overrides and applies only
+  the verification clock. Limits: 4 MiB of JSON, 128 MiB per file and
+  1,000,000 frames across the full recordings, not just the timed windows.
+  Unexpected candidate shutdown fails replay; v2 does not report whether
+  the reference shut down at the end of a recording.
 - Time only release SDK steps with counting sinks. The window is one-based;
   cold boot and pre-roll are untimed. Each timing or counting trial also
   runs a separate full replay from cold, hashing the native-bench.v1 output
@@ -81,8 +88,11 @@ mise run lab -- profile report --input target/profiles/drift-131/capture.json \
 ## Test a change
 
 `mise run profile:compare -- --base REV --trials 8 --timing-only` alternates
-base/candidate and candidate/base. Use a trusted revision with compatible
-locked profiling dependencies. The same harness runs on both builds. Omit
+base/candidate and candidate/base. Lab builds the current harness against
+both revisions using each revision's own lockfile. Choose a trusted base
+whose locked `retroflux-test-host` supports workload v2 (`read_checked` and
+`load_checked`), the profile worker protocol and `bench::replay_digest`.
+Older bases cannot build the harness, even with `--timing-only`. Omit
 `--timing-only` for candidate counters; use `--suite` or `--case`, `--first`
 and `--frames` to focus on a workload. Inspect the paired report for route
 regressions and uncertainty. Compare full release exports separately using

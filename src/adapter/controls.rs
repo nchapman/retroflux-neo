@@ -1,7 +1,8 @@
 //! Translate host controls to active-high contacts. The cabinet, not the
 //! frontend, resolves which contacts appear on the currently selected bank.
 
-use super::{Control, Device, Inputs, Panel, Stick, pad};
+use super::{Inputs, Panel, Stick};
+use retroflux_sdk::{AnalogAxis, AnalogStick, Button, Control, Device};
 
 pub(super) fn sample(
     panel: Panel,
@@ -10,9 +11,21 @@ pub(super) fn sample(
 ) -> Inputs {
     let mut input = Inputs::default();
     for (port, stick) in sticks[..panel.ports()].iter_mut().enumerate() {
-        let pressed = |id| u8::from(read(port as u32, pad(id)) != 0);
+        let pressed = |button: Button| u8::from(read(port as u32, button.control()) != 0);
         let mut raw = 0;
-        for (bit, id) in [4, 5, 6, 7, 0, 8, 1, 9].into_iter().enumerate() {
+        for (bit, id) in [
+            Button::Up,
+            Button::Down,
+            Button::Left,
+            Button::Right,
+            Button::B,
+            Button::A,
+            Button::Y,
+            Button::X,
+        ]
+        .into_iter()
+        .enumerate()
+        {
             raw |= pressed(id) << bit;
         }
         let (players, coins, buttons) = if port < 2 {
@@ -26,11 +39,11 @@ pub(super) fn sample(
         };
         let socket = port & 1;
         players[socket] = stick.filter(raw);
-        *coins |= pressed(2) << socket;
-        *buttons |= (pressed(3) | (pressed(10) << 1)) << (socket * 2);
+        *coins |= pressed(Button::Select) << socket;
+        *buttons |= (pressed(Button::Start) | (pressed(Button::L) << 1)) << (socket * 2);
         if socket == 0 {
-            *coins |= pressed(11) << 2;
-            input.test[port / 2] = pressed(12) != 0;
+            *coins |= pressed(Button::R) << 2;
+            input.test[port / 2] = pressed(Button::L2) != 0;
         }
     }
     let mouse = |port, id| {
@@ -49,32 +62,26 @@ pub(super) fn sample(
             .saturating_mul(256)
             .saturating_add(speed(stick))
     };
-    let analog = |port, id| {
-        read(
-            port,
-            Control {
-                device: Device::Analog,
-                index: 0,
-                id,
-            },
-        )
-    };
+    let analog = |port, axis| read(port, Control::analog(AnalogStick::Left, axis));
     match panel {
         Panel::Paddle => {
-            input.axes = [0, 1].map(|port| movement(port, 0, analog(port, 0)));
+            input.axes = [0, 1].map(|port| movement(port, 0, analog(port, AnalogAxis::X)));
         }
         Panel::Trackball => {
-            input.axes = [0, 1].map(|axis| {
+            input.axes = [AnalogAxis::X, AnalogAxis::Y].map(|axis| {
                 // This panel has no other use for the directions: Y, then X.
-                let [back, forward] = [[6, 7], [4, 5]][axis as usize];
-                let stick = if read(0, pad(forward)) != 0 {
+                let [back, forward] = match axis {
+                    AnalogAxis::X => [Button::Left, Button::Right],
+                    AnalogAxis::Y => [Button::Up, Button::Down],
+                };
+                let stick = if read(0, forward.control()) != 0 {
                     i16::MAX
-                } else if read(0, pad(back)) != 0 {
+                } else if read(0, back.control()) != 0 {
                     -i16::MAX
                 } else {
                     analog(0, axis)
                 };
-                movement(0, axis, stick)
+                movement(0, axis as u32, stick)
             });
             let pair = |i: usize| input.players[i] & 0x30;
             input.players[1] = pair(0)
@@ -93,9 +100,9 @@ pub(super) fn sample(
             }
         }
         Panel::Gambling => {
-            input.coins |= u8::from(read(0, pad(13)) != 0) << 4;
-            input.coins |= u8::from(read(0, pad(14)) != 0) << 5;
-            input.coins |= u8::from(read(0, pad(15)) != 0) << 7;
+            input.coins |= u8::from(read(0, Button::R2.control()) != 0) << 4;
+            input.coins |= u8::from(read(0, Button::L3.control()) != 0) << 5;
+            input.coins |= u8::from(read(0, Button::R3.control()) != 0) << 7;
         }
         // FBNeo ships these cabinets with one hard DIP on: the mahjong panel,
         // which bpanicdx needs, and four players.
@@ -137,9 +144,9 @@ mod tests {
 
     #[test]
     fn hopper_contact_is_independent_of_operator_and_clear_credit() {
-        for (id, coins) in [(13, 0x10), (14, 0x20), (15, 0x80)] {
-            assert_eq!(hold(Panel::Gambling, &[(0, pad(id), 1)]).coins, coins);
-            assert_eq!(hold(Panel::Standard, &[(0, pad(id), 1)]).coins, 0);
+        for (id, coins) in [(Button::R2, 0x10), (Button::L3, 0x20), (Button::R3, 0x80)] {
+            assert_eq!(hold(Panel::Gambling, &[(0, id.control(), 1)]).coins, coins);
+            assert_eq!(hold(Panel::Standard, &[(0, id.control(), 1)]).coins, 0);
         }
     }
 
@@ -179,12 +186,12 @@ mod tests {
     #[test]
     fn third_and_fourth_sticks_have_separate_contacts() {
         let held = [
-            (2, pad(4), 1),  // up
-            (2, pad(3), 1),  // start
-            (3, pad(0), 1),  // A
-            (3, pad(10), 1), // select
-            (3, pad(2), 1),  // coin
-            (2, pad(12), 1), // test
+            (2, Button::Up.control(), 1),     // up
+            (2, Button::Start.control(), 1),  // start
+            (3, Button::B.control(), 1),      // A
+            (3, Button::L.control(), 1),      // select
+            (3, Button::Select.control(), 1), // coin
+            (2, Button::L2.control(), 1),     // test
         ];
         let input = hold(Panel::FourPlayer, &held);
         assert_eq!(input.extra_players, [1, 0x10]);
@@ -193,14 +200,6 @@ mod tests {
         assert_eq!((input.players, input.buttons, input.coins), ([0; 2], 0, 0));
         let input = hold(Panel::Standard, &held);
         assert_eq!((input.extra_players, input.extra_buttons), ([0; 2], 0));
-    }
-
-    fn stick(id: u32) -> Control {
-        Control {
-            device: Device::Analog,
-            index: 0,
-            id,
-        }
     }
 
     #[test]
@@ -213,29 +212,47 @@ mod tests {
             (i16::MAX, 1023),
             (i16::MIN, -1024),
         ] {
-            let x = [(0, stick(0), held)];
+            let x = [(0, Control::analog(AnalogStick::Left, AnalogAxis::X), held)];
             assert_eq!(hold(Panel::Trackball, &x).axes, [moved, 0], "{held}");
             assert_eq!(hold(Panel::Paddle, &x).axes, [moved, 0], "{held}");
             assert_eq!(
-                hold(Panel::Trackball, &[(0, stick(1), held)]).axes[1],
+                hold(
+                    Panel::Trackball,
+                    &[(0, Control::analog(AnalogStick::Left, AnalogAxis::Y), held)]
+                )
+                .axes[1],
                 moved
             );
-            assert_eq!(hold(Panel::Paddle, &[(1, stick(0), held)]).axes[1], moved);
+            assert_eq!(
+                hold(
+                    Panel::Paddle,
+                    &[(1, Control::analog(AnalogStick::Left, AnalogAxis::X), held)]
+                )
+                .axes[1],
+                moved
+            );
         }
-        let both = [(0, stick(0), i16::MAX), (0, mouse(0), 1)];
+        let both = [
+            (
+                0,
+                Control::analog(AnalogStick::Left, AnalogAxis::X),
+                i16::MAX,
+            ),
+            (0, mouse(0), 1),
+        ];
         assert_eq!(hold(Panel::Trackball, &both).axes[0], 1023 + 256);
     }
 
     #[test]
     fn directions_roll_the_ball_at_full_speed_but_leave_paddles_alone() {
         for (id, axes) in [
-            (4, [0, -1024]),
-            (5, [0, 1023]),
-            (6, [-1024, 0]),
-            (7, [1023, 0]),
+            (Button::Up, [0, -1024]),
+            (Button::Down, [0, 1023]),
+            (Button::Left, [-1024, 0]),
+            (Button::Right, [1023, 0]),
         ] {
-            assert_eq!(hold(Panel::Trackball, &[(0, pad(id), 1)]).axes, axes);
-            assert_eq!(hold(Panel::Paddle, &[(0, pad(id), 1)]).axes, [0; 2]);
+            assert_eq!(hold(Panel::Trackball, &[(0, id.control(), 1)]).axes, axes);
+            assert_eq!(hold(Panel::Paddle, &[(0, id.control(), 1)]).axes, [0; 2]);
         }
     }
 
@@ -246,7 +263,7 @@ mod tests {
             (0, mouse(1), -200),
             (1, mouse(0), 200),
             (0, mouse(2), 1),
-            (1, pad(8), 1),
+            (1, Button::A.control(), 1),
         ];
         assert_eq!(hold(Panel::Paddle, &held).axes, [256, i16::MAX]);
         let input = hold(Panel::Trackball, &held);

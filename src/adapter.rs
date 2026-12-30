@@ -12,10 +12,9 @@ use crate::{
     media::{self, Archive},
 };
 use retroflux_sdk::{
-    AvInfo, Content, Control, CoreError, CoreInfo, CoreOption, Device, Emulator, Firmware,
-    FirmwareRequirement, FrameContext, Geometry, InputDescriptor, Step,
+    AvInfo, Button, CoreError, CoreInfo, CoreOption, Emulator, FirmwareRequirement, FrameContext,
+    Geometry, InputDescriptor, LoadConfig, LoadContent, PixelFormat, Step, Video,
 };
-use std::time::SystemTime;
 
 const BIOS: &str = "neogeo.zip";
 const PANEL: &str = "retroflux_ng_panel";
@@ -30,7 +29,6 @@ pub struct Core {
     cartridge: bool,
     skip_image: bool,
     verification: bool,
-    reset_error: Option<String>,
 }
 
 impl Core {
@@ -78,37 +76,17 @@ impl Core {
         input
     }
 
-    fn check_reset(&self) -> Result<(), CoreError> {
-        if let Some(error) = &self.reset_error {
-            return Err(format!("board reset failed: {error}").into());
-        }
-        Ok(())
-    }
-
     fn start(program: ProgramBus, verification: bool, cartridge: bool) -> Result<Self, CoreError> {
         Self::start_board(Boot::verification(program), verification, cartridge)
     }
 
-    fn start_board(
-        mut board: Boot,
-        verification: bool,
-        cartridge: bool,
-    ) -> Result<Self, CoreError> {
-        if !verification {
-            // Sample host UTC once, never in the machine's execution loop.
-            board.set_utc(
-                SystemTime::now()
-                    .duration_since(SystemTime::UNIX_EPOCH)?
-                    .as_secs(),
-            )?;
-        }
+    fn start_board(board: Boot, verification: bool, cartridge: bool) -> Result<Self, CoreError> {
         Ok(Self {
             board: Box::new(board),
             sticks: Default::default(),
             cartridge,
             skip_image: cartridge,
             verification,
-            reset_error: None,
         })
     }
 }
@@ -128,49 +106,55 @@ impl Emulator for Core {
     }
 
     fn serialize(&self, bytes: &mut [u8]) -> Result<(), CoreError> {
-        self.check_reset()?;
         self.save(bytes)
     }
 
     fn unserialize(&mut self, bytes: &[u8]) -> Result<(), CoreError> {
-        self.restore(bytes)?;
-        self.reset_error = None;
-        Ok(())
+        self.restore(bytes)
     }
 
     const SAVE_RAM_BYTES: usize = 65536;
     // Any repacked neogeo.zip will do. Each chip is checked by size and CRC.
-    const FIRMWARE: &'static [FirmwareRequirement] = &[FirmwareRequirement {
-        name: BIOS,
-        size: media::MAX_FIRMWARE,
-        required: false,
-    }];
-    const FIRMWARE_ARCHIVES: &'static [&'static str] = &[BIOS];
-    const FIRMWARE_BESIDE_CONTENT: bool = true;
+    const FIRMWARE: &'static [FirmwareRequirement] =
+        &[FirmwareRequirement::optional(BIOS, media::MAX_FIRMWARE)
+            .archive()
+            .beside_content()];
+    const BLOCK_EXTRACT: bool = true;
+    const VIDEO: Video = Video::software(PixelFormat::Xrgb8888);
     const OPTIONS: &'static [CoreOption] = &[
-        CoreOption {
-            key: CLOCK,
-            description: "MVS clock at power-on (reload required)",
-            default: "utc",
-            values: &["utc", "verification"],
-        },
-        CoreOption {
-            key: CARD,
-            description: "MVS memory card (changes save size, reload required)",
-            default: "disabled",
-            values: &[
+        CoreOption::new(
+            CLOCK,
+            "MVS clock at power-on (reload required)",
+            "utc",
+            &["utc", "verification"],
+        )
+        .labels(&["UTC", "Verification"])
+        .startup_only(),
+        CoreOption::new(
+            CARD,
+            "MVS memory card (changes save size, reload required)",
+            "disabled",
+            &[
                 "disabled",
                 "normal",
                 "normal-protected",
                 "1mbit",
                 "1mbit-protected",
             ],
-        },
-        CoreOption {
-            key: PANEL,
-            description: "MVS controller wiring (gambling changes save size, reload required)",
-            default: "auto",
-            values: &[
+        )
+        .labels(&[
+            "Disabled",
+            "Normal",
+            "Normal (protected)",
+            "1 Mbit",
+            "1 Mbit (protected)",
+        ])
+        .startup_only(),
+        CoreOption::new(
+            PANEL,
+            "MVS controller wiring (gambling changes save size, reload required)",
+            "auto",
+            &[
                 "auto",
                 "standard",
                 "paddle",
@@ -181,64 +165,53 @@ impl Emulator for Core {
                 "neotap",
                 "ftc1b",
             ],
-        },
-        CoreOption {
-            key: SYSTEM,
-            description: "MVS BIOS (reload required)",
-            default: catalog::BIOS_NAMES[0],
-            values: &catalog::BIOS_NAMES,
-        },
+        )
+        .labels(&[
+            "Automatic",
+            "Standard",
+            "Paddle",
+            "Trackball",
+            "Four players",
+            "Mahjong",
+            "Gambling",
+            "NeoTap",
+            "FTC1B",
+        ])
+        .startup_only(),
+        CoreOption::new(
+            SYSTEM,
+            "MVS BIOS (reload required)",
+            catalog::BIOS_NAMES[0],
+            &catalog::BIOS_NAMES,
+        )
+        .startup_only(),
     ];
-    const STARTUP_ONLY_OPTIONS: &'static [&'static str] = &[CLOCK, CARD, PANEL, SYSTEM];
     const INPUT_DESCRIPTORS: &'static [InputDescriptor] = &descriptors();
 
-    fn load(content: Content<'_>) -> Result<Self, CoreError> {
-        match content {
-            Content::None => Self::start(ProgramBus::self_test(), false, false),
-            Content::Bytes(game) => Self::load_zip(game, None, false, 0),
-        }
-    }
-
-    fn load_with_firmware(
-        content: Content<'_>,
-        options: &[(&str, &str)],
-        firmware: Firmware<'_>,
-    ) -> Result<Self, CoreError> {
-        let verification = options.contains(&(CLOCK, "verification"));
-        let card = match options
-            .iter()
-            .find(|(key, _)| *key == CARD)
-            .map(|(_, value)| *value)
-        {
-            None | Some("disabled") => Card::Absent,
+    fn load(content: LoadContent<'_>, config: LoadConfig<'_>) -> Result<Self, CoreError> {
+        let verification = config.option(CLOCK) == Some("verification");
+        let card = match config.option(CARD) {
+            Some("disabled") => Card::Absent,
             Some("normal") => Card::Normal,
             Some("normal-protected") => Card::NormalProtected,
             Some("1mbit") => Card::Wide,
             Some("1mbit-protected") => Card::WideProtected,
             _ => return Err("invalid MVS memory card option".into()),
         };
-        let system =
-            options
-                .iter()
-                .find(|(key, _)| *key == SYSTEM)
-                .map_or(Ok(0), |(_, value)| {
-                    catalog::BIOS_NAMES
-                        .iter()
-                        .position(|name| name == value)
-                        .ok_or("invalid MVS BIOS option")
-                })?;
-        let mut core = match content {
-            Content::None => Self::start(ProgramBus::self_test(), verification, false),
-            Content::Bytes(game) => {
-                Self::load_zip(game, firmware.get(BIOS), verification, system as u8)
-            }
-        }?;
-        let panel = match options
+        let bios = config.option(SYSTEM).ok_or("missing MVS BIOS option")?;
+        let system = catalog::BIOS_NAMES
             .iter()
-            .find(|(key, _)| *key == PANEL)
-            .map(|(_, value)| *value)
-        {
-            None | Some("auto") => core.board.own_panel(),
+            .position(|&name| name == bios)
+            .ok_or("invalid MVS BIOS option")?;
+        let mut core = match content {
+            LoadContent::None => Self::start(ProgramBus::self_test(), verification, false),
+            LoadContent::Bytes(game) => {
+                Self::load_zip(game, config.firmware(BIOS), verification, system as u8)
+            }
+            LoadContent::Path(_) => return Err("MVS requires ZIP bytes".into()),
+        }?;
+        let panel = match config.option(PANEL) {
+            Some("auto") => core.board.own_panel(),
             Some("standard") => Panel::Standard,
             Some("paddle") => Panel::Paddle,
             Some("trackball") => Panel::Trackball,
@@ -249,6 +222,10 @@ impl Emulator for Core {
             Some("ftc1b") => Panel::Ftc1b,
             _ => return Err("invalid MVS controller panel".into()),
         };
+        if !verification {
+            // Sample UTC once, never in the machine's execution loop.
+            core.board.set_utc(config.clock().unix_seconds()?)?;
+        }
         core.board.set_panel(panel);
         core.board.mount_card(card);
         Ok(core)
@@ -276,7 +253,6 @@ impl Emulator for Core {
     }
 
     fn run_frame(&mut self, frame: &mut FrameContext<'_>) -> Result<Step, CoreError> {
-        self.check_reset()?;
         let board = &mut self.board;
         let input = controls::sample(board.panel(), &mut self.sticks, |port, control| {
             frame.input(port, control)
@@ -297,21 +273,16 @@ impl Emulator for Core {
         Ok(Step::Continue)
     }
 
-    fn reset(&mut self) {
+    fn reset(&mut self) -> Result<(), CoreError> {
         // FBNeo 88e7f4a5 retro_reset calls ForceFrameStep with drawing disabled
-        // and no host callbacks. The SDK reset hook cannot return an error.
+        // and no host callbacks.
         self.board.reset();
         let held = self.held_after_reset();
-        self.reset_error = self.board.advance(held).err();
+        self.board
+            .advance(held)
+            .map_err(|error| format!("board reset failed: {error}"))?;
         self.skip_image = self.cartridge;
-    }
-}
-
-const fn pad(id: u32) -> Control {
-    Control {
-        device: Device::Joypad,
-        index: 0,
-        id,
+        Ok(())
     }
 }
 
@@ -319,18 +290,11 @@ const fn descriptors() -> [InputDescriptor; 20] {
     let names = [
         "B", "Y", "Coin", "Start", "Up", "Down", "Left", "Right", "A", "X",
     ];
-    let mut result = [InputDescriptor {
-        port: 0,
-        control: pad(0),
-        description: "",
-    }; 20];
+    let mut result = [InputDescriptor::button(0, Button::B, "B"); 20];
     let mut i = 0;
     while i < result.len() {
-        result[i] = InputDescriptor {
-            port: (i / names.len()) as u32,
-            control: pad((i % names.len()) as u32),
-            description: names[i % names.len()],
-        };
+        let id = i % names.len();
+        result[i] = InputDescriptor::button((i / names.len()) as u32, Button::ALL[id], names[id]);
         i += 1;
     }
     result
@@ -385,7 +349,7 @@ mod tests {
         let mut core = Core::start(ProgramBus::self_test(), true, true).unwrap();
         core.board.advance(Inputs::default()).unwrap();
         core.skip_image = false;
-        core.reset();
+        core.reset().unwrap();
         assert!(core.skip_image);
         let mut checkpoint = vec![0; Core::STATE_BYTES];
         core.serialize(&mut checkpoint).unwrap();
@@ -434,7 +398,7 @@ mod tests {
             ..Inputs::default()
         };
         core.board.advance(held).unwrap();
-        core.reset();
+        core.reset().unwrap();
         assert_eq!(core.system_ram()[0], !0x11);
     }
 
@@ -450,7 +414,7 @@ mod tests {
         };
         core.board.advance(held).unwrap();
         assert_eq!(core.system_ram()[0], !2);
-        core.reset();
+        core.reset().unwrap();
         assert_eq!(core.system_ram()[0], !0);
     }
 
@@ -488,7 +452,7 @@ mod tests {
             for id in 0..10 {
                 let descriptor = &descriptors[port * 10 + id];
                 assert_eq!(descriptor.port, port as u32);
-                assert_eq!(descriptor.control, pad(id as u32));
+                assert_eq!(descriptor.control, Button::ALL[id].control());
             }
         }
     }

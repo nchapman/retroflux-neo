@@ -146,7 +146,7 @@ comparisons, keep captures private, and treat work counts as leads, not time.
 
 ## Extending the fixture
 
-- The [adapter](../src/lib.rs) decodes and validates the one-byte column
+- The [synthetic fixture](../src/fixture.rs) decodes and validates the one-byte column
   before committing it. Pin exact bytes, reject invalid values, and replay
   after a checkpoint as in [the headless tests](../tests/headless.rs).
   Keep host-owned battery data out of snapshots.
@@ -154,7 +154,8 @@ comparisons, keep captures private, and treat work counts as leads, not time.
   one real store per step. For a CPU, observe at the bus, resolve physical
   aliases at access time, and leave unknown instruction PCs absent. Keep
   `retroflux-trace` optional; never ship a diagnostic build as the export.
-- The no-content probe rejects cartridge inputs. When the core can load a
-  cartridge, add `--workload` to the probe with the [bounded reader](https://github.com/nchapman/retroflux/blob/b849c518b06e27063c3b895ec0eb8c48230013de/docs/native-workloads.md).
-  Supply a bounded ZIP resolver matching Lab. Use `bench:suite` on frozen,
-  verified routes for gameplay timing. Never commit workload JSON.
+- The synthetic benchmark rejects cartridge inputs. For native MVS timing,
+  the [profiling worker](../examples/mvs_profile.rs) reuses one SDK `Load`
+  with cartridge bytes, verification clock and BIOS for both timed steps
+  and `bench::replay_digest`. Use `bench:suite` on frozen, verified routes
+  for gameplay timing. Never commit workload JSON.

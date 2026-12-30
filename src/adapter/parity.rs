@@ -7,6 +7,7 @@
 use super::*;
 use crate::catalog::tests::{cartridge_with, firmware_with};
 use crate::media::tests::crc32;
+use retroflux_sdk::{Content, Control, Device, Load};
 use retroflux_test_host::TestHost;
 
 #[derive(Default)]
@@ -89,15 +90,15 @@ impl<'a> Case<'a> {
                 noise(100, 0x1fff0),
             ],
         );
-        TestHost::load_with_firmware(
-            Content::Bytes(&game),
-            &[
-                (CLOCK, "verification"),
-                (PANEL, self.panel),
-                (CARD, self.card),
-                (SYSTEM, self.bios),
-            ],
-            &[(BIOS, &system)],
+        TestHost::load(
+            Load::content(Content::Bytes(&game))
+                .options(&[
+                    (CLOCK, "verification"),
+                    (PANEL, self.panel),
+                    (CARD, self.card),
+                    (SYSTEM, self.bios),
+                ])
+                .firmware(&[(BIOS, &system)]),
         )
         .unwrap()
     }
@@ -175,11 +176,14 @@ fn contacts(frame: u32, panel: &str) -> Contacts {
     for port in 0..4 {
         let buttons = hashed(frame * 8 + port + 1) & wired;
         for id in 0..10 {
-            held.insert((port, pad(id)), (buttons >> id & 1) as i16);
+            held.insert(
+                (port, Button::ALL[id].control()),
+                (buttons >> id & 1) as i16,
+            );
         }
         if !matches!(panel, "gambling" | "trackball") {
             let select = hashed(0x10000 + frame * 8 + port) & 1;
-            held.insert((port, pad(10)), select as i16);
+            held.insert((port, Button::L.control()), select as i16);
         }
     }
     for port in 0..2 {

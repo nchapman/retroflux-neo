@@ -1,19 +1,15 @@
 //! Native SDK adapter for the synthetic machine.
 use crate::machine::{HEIGHT, Machine, WIDTH};
 use retroflux_sdk::{
-    AvInfo, Content, Control, CoreError, CoreInfo, Device, Emulator, FrameContext, Geometry,
-    Pixels, Step, StereoSample,
+    AvInfo, Button, Control, CoreError, CoreInfo, Emulator, FrameContext, Geometry, LoadConfig,
+    LoadContent, PixelFormat, Pixels, Step, StereoSample, Video,
 };
 
 const FPS: usize = 60;
 const SAMPLE_RATE: usize = 48_000;
 
 /// Joypad B reverses the bar.
-pub const REVERSE: Control = Control {
-    device: Device::Joypad,
-    index: 0,
-    id: 0,
-};
+pub const REVERSE: Control = Button::B.control();
 
 /// No-content microbenchmark, separate from the MVS core.
 pub struct Fixture(Machine);
@@ -41,10 +37,14 @@ impl Emulator for Fixture {
         supports_no_content: true,
     };
 
-    fn load(content: Content<'_>) -> Result<Self, CoreError> {
+    const VIDEO: Video = Video::software(PixelFormat::Rgb565);
+
+    fn load(content: LoadContent<'_>, _: LoadConfig<'_>) -> Result<Self, CoreError> {
         match content {
-            Content::None => Ok(Self(Machine::default())),
-            Content::Bytes(_) => Err("the synthetic fixture takes no content".into()),
+            LoadContent::None => Ok(Self(Machine::default())),
+            LoadContent::Bytes(_) | LoadContent::Path(_) => {
+                Err("the synthetic fixture takes no content".into())
+            }
         }
     }
 
@@ -62,7 +62,7 @@ impl Emulator for Fixture {
 
     fn run_frame(&mut self, frame: &mut FrameContext<'_>) -> Result<Step, CoreError> {
         let pixels = self.0.step(frame.input(0, REVERSE) != 0);
-        frame.present(Pixels::Rgb565(&pixels));
+        frame.present(Pixels::Rgb565(&pixels))?;
         let samples: [_; SAMPLE_RATE / FPS] = std::array::from_fn(|i| {
             let left = if i % 100 < 50 { 2048 } else { -2048 };
             StereoSample { left, right: -left }
@@ -71,8 +71,9 @@ impl Emulator for Fixture {
         Ok(Step::Continue)
     }
 
-    fn reset(&mut self) {
+    fn reset(&mut self) -> Result<(), CoreError> {
         self.0 = Machine::default();
+        Ok(())
     }
 }
 
