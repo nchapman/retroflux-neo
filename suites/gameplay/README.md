@@ -40,7 +40,7 @@ and approved review; link only the media directory. No new recording is needed.
 (
   set -eu
   umask 077
-  src=../retroflux/regressions/ng
+  src=../retroflux-sdk/regressions/ng
   dest=.retroflux/gameplay/shared-ng
   test -d "${ROM_LIBRARY:?}"
   test -d "$src/recordings"
