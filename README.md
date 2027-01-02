@@ -4,10 +4,13 @@ A Neo Geo arcade (MVS) emulator for Retroflux, RetroArch and other libretro
 frontends, ported from [FBNeo](https://github.com/libretro/FBNeo) to Rust.
 
 It recognizes 305 cartridge sets, counting regional and alternate versions
-separately. [Download the v0.1.0 technical preview](https://github.com/nchapman/retroflux-ng/releases/tag/v0.1.0)
+separately. [Download the v0.2.0 technical preview](https://github.com/nchapman/retroflux-ng/releases/tag/v0.2.0)
 or [build it](#build). Verify the ZIP against `SHA256SUMS`. No games or BIOS
 files are included. Noncommercial use only. Keep the notices and matching
 `source-vendored.tar.gz` archive with the binaries when redistributing.
+
+Choose from six builds: Linux x86-64, Linux ARM64 (glibc 2.28+), Linux ARMv7,
+macOS ARM64, Windows x86-64 and Android ARM64.
 
 ## Quick start
 
